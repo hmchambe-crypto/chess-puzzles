@@ -1,0 +1,43 @@
+# Downloads the Lichess puzzle database and rebuilds puzzles/puzzles.json.
+# Run it any time from the Actions tab ("Build puzzles" > "Run workflow")
+# to refresh the puzzle set or change how many puzzles are bundled.
+name: Build puzzles
+
+on:
+  workflow_dispatch:
+    inputs:
+      count:
+        description: "How many puzzles to bundle"
+        default: "6000"
+  push:
+    branches-ignore: [main]
+    paths:
+      - scripts/build_puzzles.py
+      - .github/workflows/build-puzzles.yml
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install zstd
+        run: sudo apt-get update && sudo apt-get install -y zstd
+      - name: Download and filter puzzles
+        run: |
+          curl -fsSL https://database.lichess.org/lichess_db_puzzle.csv.zst \
+            | zstdcat \
+            | python3 scripts/build_puzzles.py --count "${{ github.event.inputs.count || '6000' }}"
+      - name: Commit puzzles
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add puzzles/puzzles.json
+          if git diff --cached --quiet; then
+            echo "No changes"
+          else
+            git commit -m "Update bundled puzzles from the Lichess database"
+            git push
+          fi

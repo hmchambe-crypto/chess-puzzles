@@ -1,0 +1,7 @@
+{
+  "name": "Coral",
+  "light": "#f6e7dc",
+  "dark": "#d9826b",
+  "lastMove": "rgba(120, 200, 180, 0.5)",
+  "selected": "rgba(120, 40, 20, 0.4)"
+}

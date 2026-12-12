@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>Chess Puzzles</title>
+  <meta name="description" content="Chess puzzles that adapt to your rating. Works offline.">
+  <meta name="theme-color" content="#1f1d1b">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Puzzles">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">♞ Puzzles</div>
+    <div class="stats">
+      <div class="stat"><span class="stat-label">Rating</span><span class="stat-value" id="rating">1200</span></div>
+      <div class="stat"><span class="stat-label">Streak</span><span class="stat-value" id="streak">0</span></div>
+    </div>
+    <button class="icon-btn" id="settings-btn" aria-label="Settings">
+      <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path fill="currentColor" d="M19.14 12.94a7.5 7.5 0 0 0 0-1.88l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.6-.22l-2.39.96a7.3 7.3 0 0 0-1.62-.94l-.36-2.54a.5.5 0 0 0-.5-.42h-3.84a.5.5 0 0 0-.5.42l-.36 2.54c-.58.24-1.12.55-1.62.94l-2.39-.96a.5.5 0 0 0-.6.22L2.67 8.84a.5.5 0 0 0 .12.64l2.03 1.58a7.5 7.5 0 0 0 0 1.88l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32c.13.22.39.3.6.22l2.39-.96c.5.39 1.04.7 1.62.94l.36 2.54c.05.24.26.42.5.42h3.84c.25 0 .45-.18.5-.42l.36-2.54c.58-.24 1.12-.55 1.62-.94l2.39.96c.22.08.47 0 .6-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.03-1.58ZM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Z"/></svg>
+    </button>
+  </header>
+
+  <main class="layout">
+    <section class="board-area">
+      <div class="board-wrap">
+        <div class="board" id="board" aria-label="Chess board"></div>
+      </div>
+    </section>
+
+    <aside class="panel">
+      <div class="status" id="status">
+        <div class="status-title" id="status-title">Loading puzzles…</div>
+        <div class="status-sub" id="status-sub"></div>
+      </div>
+
+      <div class="actions">
+        <button class="btn" id="hint-btn">Hint</button>
+        <button class="btn" id="solution-btn">Solution</button>
+        <button class="btn primary" id="next-btn">Next puzzle</button>
+      </div>
+
+      <div class="info" id="info" hidden>
+        <div class="info-row"><span>Puzzle rating</span><strong id="puzzle-rating">?</strong></div>
+        <div class="info-row" id="themes-row"><span>Themes</span><span id="puzzle-themes" class="themes"></span></div>
+        <a class="link" id="lichess-link" target="_blank" rel="noopener">View on Lichess</a>
+      </div>
+
+      <div class="summary">
+        <div><span class="stat-label">Solved</span><strong id="solved-count">0</strong></div>
+        <div><span class="stat-label">Missed</span><strong id="failed-count">0</strong></div>
+        <div><span class="stat-label">Best streak</span><strong id="best-streak">0</strong></div>
+      </div>
+      <div class="history" id="history" aria-label="Recent puzzles"></div>
+    </aside>
+  </main>
+
+  <div class="sheet" id="settings" hidden>
+    <div class="sheet-inner">
+      <div class="sheet-head">
+        <h2>Settings</h2>
+        <button class="btn" id="settings-close">Done</button>
+      </div>
+
+      <h3>Pieces</h3>
+      <div class="choices" id="piece-choices"></div>
+
+      <h3>Board</h3>
+      <div class="choices" id="board-choices"></div>
+
+      <h3>App style</h3>
+      <div class="choices" id="style-choices"></div>
+
+      <h3>Practice</h3>
+      <label class="row">
+        <span>Focus on</span>
+        <select id="focus-select"></select>
+      </label>
+      <label class="row"><span>Show coordinates</span><input type="checkbox" id="coords-toggle"></label>
+      <label class="row"><span>Move sounds</span><input type="checkbox" id="sound-toggle"></label>
+      <label class="row"><span>Go to next puzzle automatically</span><input type="checkbox" id="autonext-toggle"></label>
+
+      <h3>Progress</h3>
+      <button class="btn danger" id="reset-btn">Reset rating and history</button>
+
+      <p class="credits">
+        Puzzles from the <a href="https://database.lichess.org/#puzzles" target="_blank" rel="noopener">Lichess puzzle database</a> (CC0).
+        Move rules by <a href="https://github.com/jhlywa/chess.js" target="_blank" rel="noopener">chess.js</a> (BSD-2).
+        <span id="piece-credit"></span>
+      </p>
+    </div>
+  </div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

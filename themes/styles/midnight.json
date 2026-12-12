@@ -1,0 +1,10 @@
+{
+  "name": "Midnight",
+  "background": "#0f1626",
+  "surface": "#1a2338",
+  "text": "#e6ecf7",
+  "muted": "#8e9bb5",
+  "accent": "#5aa0ff",
+  "good": "#4cc38a",
+  "bad": "#ff6b6b"
+}

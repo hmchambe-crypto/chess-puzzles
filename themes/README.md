@@ -1,0 +1,66 @@
+# Themes
+
+Everything the app can look like lives in this folder. There are three kinds:
+
+| Kind | Where | What it is |
+|------|-------|------------|
+| Piece set | `pieces/<id>/` | A folder of 12 SVG images |
+| Board | `boards/<id>.json` | Square colors (or a picture) |
+| App style | `styles/<id>.json` | Colors for the rest of the app |
+
+`themes.json` is the list the app reads. **A theme only shows up in Settings once it has a line in `themes.json`.**
+
+## Add a piece set
+
+1. Make a folder `pieces/<id>/`, for example `pieces/wooden/`.
+2. Put 12 SVG files in it, named exactly:
+   `wK.svg wQ.svg wR.svg wB.svg wN.svg wP.svg bK.svg bQ.svg bR.svg bB.svg bN.svg bP.svg`
+   (`w`/`b` = white/black, `K Q R B N P` = king, queen, rook, bishop, knight, pawn).
+   Square images look best. Give each SVG a `viewBox` so it scales cleanly.
+3. Add a line to the `pieces` list in `themes.json`:
+   ```json
+   { "id": "wooden", "name": "Wooden", "credit": "Your name" }
+   ```
+
+## Add a board
+
+1. Make `boards/<id>.json`:
+   ```json
+   {
+     "name": "Mint",
+     "light": "#e8f5e9",
+     "dark": "#66bb6a",
+     "lastMove": "rgba(255, 235, 59, 0.45)",
+     "selected": "rgba(20, 85, 30, 0.5)"
+   }
+   ```
+   `lastMove` and `selected` are optional. To use a picture instead of flat colors,
+   add `"image": "mint.jpg"` and put the picture in the `boards/` folder. It should
+   be a square image of a whole 8×8 board with a1 dark, in the bottom-left corner.
+   `light` and `dark` are still used for the coordinate letters.
+2. Add a line to the `boards` list in `themes.json`:
+   ```json
+   { "id": "mint", "name": "Mint" }
+   ```
+
+## Add an app style
+
+1. Make `styles/<id>.json` with these colors:
+   ```json
+   {
+     "name": "Forest",
+     "background": "#14201a",
+     "surface": "#1e2e25",
+     "text": "#e9f2ec",
+     "muted": "#93a89a",
+     "accent": "#5fbf7f",
+     "good": "#5fbf7f",
+     "bad": "#e66a5c"
+   }
+   ```
+2. Add a line to the `styles` list in `themes.json`.
+
+## Licenses
+
+Only add artwork you made yourself or that has a license allowing reuse, and
+put the author and license in the `credit` field and in `CREDITS.md`.

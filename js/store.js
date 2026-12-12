@@ -1,0 +1,46 @@
+// Progress and settings, saved in this browser's localStorage.
+
+const KEY = 'chess-puzzles:v1';
+
+const DEFAULTS = {
+  rating: 1200,
+  games: 0,
+  solved: 0,
+  failed: 0,
+  streak: 0,
+  bestStreak: 0,
+  seen: [],      // recent puzzle ids, so puzzles don't repeat too soon
+  history: [],   // last results: { id, result: 'win'|'loss'|'assist', delta, rating }
+  settings: {
+    pieces: 'cburnett',
+    board: 'green',
+    style: 'dark',
+    coords: true,
+    sound: true,
+    autoNext: false,
+    focus: 'all',
+  },
+};
+
+export function load() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(KEY) || '{}');
+    return { ...structuredClone(DEFAULTS), ...raw, settings: { ...DEFAULTS.settings, ...(raw.settings || {}) } };
+  } catch {
+    return structuredClone(DEFAULTS);
+  }
+}
+
+export function save(state) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(state));
+  } catch {
+    // Storage full or disabled (private browsing): keep going without saving.
+  }
+}
+
+export function resetProgress(state) {
+  const fresh = structuredClone(DEFAULTS);
+  fresh.settings = state.settings;
+  return fresh;
+}
