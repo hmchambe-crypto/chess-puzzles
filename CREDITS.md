@@ -1,0 +1,6 @@
+# Credits
+
+- **Puzzles:** [Lichess puzzle database](https://database.lichess.org/#puzzles), released under CC0 (public domain).
+- **Move rules:** [chess.js](https://github.com/jhlywa/chess.js) by Jeff Hlywa, BSD-2-Clause license (see `js/vendor/chess.js-LICENSE.txt`).
+- **Cburnett pieces** (`themes/pieces/cburnett/`): by [Colin M.L. Burnett](https://en.wikipedia.org/wiki/User:Cburnett), GPLv2 or later, taken from [Lichess](https://github.com/lichess-org/lila) (via the `@lichess-org/chessground` package). A `viewBox` was added to each file so it scales.
+- **Board colors and app styles:** made for this project.

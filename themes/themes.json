@@ -1,0 +1,18 @@
+{
+  "pieces": [
+    { "id": "cburnett", "name": "Cburnett", "credit": "Colin M.L. Burnett, GPLv2+ (via Lichess)" }
+  ],
+  "boards": [
+    { "id": "green", "name": "Tournament Green" },
+    { "id": "brown", "name": "Classic Brown" },
+    { "id": "blue", "name": "Ice Blue" },
+    { "id": "gray", "name": "Slate" },
+    { "id": "purple", "name": "Royal Purple" },
+    { "id": "coral", "name": "Coral" }
+  ],
+  "styles": [
+    { "id": "dark", "name": "Dark" },
+    { "id": "light", "name": "Light" },
+    { "id": "midnight", "name": "Midnight" }
+  ]
+}

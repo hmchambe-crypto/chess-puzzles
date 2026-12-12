@@ -1,1 +1,51 @@
-# chess-puzzles
+# Chess Puzzles
+
+A chess puzzle app for iPad (and any browser). It runs entirely in the browser, works offline,
+and can be added to the iPad Home Screen like a normal app.
+
+**Play it:** https://hmchambe-crypto.github.io/chess-puzzles/
+
+## Features
+
+- Thousands of rated puzzles from the Lichess puzzle database, bundled in the app
+- Your rating adapts as you play, and puzzles are picked near your rating
+- Hints (first the piece, then the square), full solutions, streaks and history
+- Practice a focus such as mate in 2, forks or endgames
+- Swappable piece sets, boards and app colors in Settings, remembered on your device
+- Works offline after the first visit
+
+## Put it on your iPad
+
+1. Open the link above in **Safari**.
+2. Tap the **Share** button, then **Add to Home Screen**.
+3. Open it from the new icon. It runs full screen and works without internet.
+
+Progress is saved in Safari on that device. Clearing website data resets it.
+
+## Add your own designs
+
+See [themes/README.md](themes/README.md). In short: add a folder or file under `themes/`,
+add one line to `themes/themes.json`, and commit. The new design appears in Settings.
+
+## Refresh the puzzles
+
+The puzzle set is built by a GitHub Action. Go to the **Actions** tab, pick **Build puzzles**,
+press **Run workflow**, and choose how many puzzles to include. It downloads the latest Lichess
+database and commits a new `puzzles/puzzles.json`.
+
+## How it's built
+
+Plain HTML, CSS and JavaScript with no build step, so GitHub Pages serves the files as they are.
+
+| Path | What |
+|------|------|
+| `index.html`, `css/`, `js/` | The app |
+| `js/vendor/chess.js` | Chess rules ([chess.js](https://github.com/jhlywa/chess.js)) |
+| `puzzles/puzzles.json` | Bundled puzzles |
+| `themes/` | Piece sets, boards and app styles |
+| `sw.js`, `manifest.webmanifest`, `icons/` | Offline support and Home Screen install |
+| `scripts/build_puzzles.py` | Picks puzzles from the Lichess database |
+
+To try it on a computer, run `python3 -m http.server` in this folder and open http://localhost:8000.
+
+See [CREDITS.md](CREDITS.md) for licenses.

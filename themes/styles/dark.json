@@ -1,0 +1,10 @@
+{
+  "name": "Dark",
+  "background": "#1f1d1b",
+  "surface": "#2c2a27",
+  "text": "#ece9e4",
+  "muted": "#a39e96",
+  "accent": "#7fa650",
+  "good": "#7fa650",
+  "bad": "#e0574f"
+}

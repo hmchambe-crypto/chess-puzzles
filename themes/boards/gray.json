@@ -1,0 +1,7 @@
+{
+  "name": "Slate",
+  "light": "#d9d9d9",
+  "dark": "#8a8f98",
+  "lastMove": "rgba(120, 190, 255, 0.45)",
+  "selected": "rgba(40, 40, 60, 0.4)"
+}

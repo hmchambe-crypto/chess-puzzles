@@ -1,0 +1,84 @@
+// Service worker: makes the app work offline.
+// Everything is served from the cache first, and refreshed in the background,
+// so a new version shows up the next time the app is opened.
+// Bump VERSION when you want every device to drop its old cache.
+const VERSION = 'v1';
+const CACHE = `chess-puzzles-${VERSION}`;
+
+const SHELL = [
+  './',
+  'index.html',
+  'manifest.webmanifest',
+  'css/app.css',
+  'js/app.js',
+  'js/board.js',
+  'js/puzzles.js',
+  'js/sound.js',
+  'js/store.js',
+  'js/themes.js',
+  'js/vendor/chess.js',
+  'puzzles/puzzles.json',
+  'themes/themes.json',
+  'icons/icon-192.png',
+  'icons/icon-512.png',
+  'icons/apple-touch-icon.png',
+];
+
+const PIECE_CODES = ['wK', 'wQ', 'wR', 'wB', 'wN', 'wP', 'bK', 'bQ', 'bR', 'bB', 'bN', 'bP'];
+
+// Every registered piece set, board and style gets cached too.
+async function themeFiles() {
+  try {
+    const reg = await (await fetch('themes/themes.json', { cache: 'no-cache' })).json();
+    const files = [];
+    for (const p of reg.pieces || []) for (const c of PIECE_CODES) files.push(`themes/pieces/${p.id}/${c}.svg`);
+    for (const b of reg.boards || []) files.push(`themes/boards/${b.id}.json`);
+    for (const s of reg.styles || []) files.push(`themes/styles/${s.id}.json`);
+    return files;
+  } catch {
+    return [];
+  }
+}
+
+self.addEventListener('install', (event) => {
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE);
+    await cache.addAll(SHELL.map((u) => new Request(u, { cache: 'no-cache' })));
+    // Theme files are cached one by one so a single missing file doesn't break install.
+    const extra = await themeFiles();
+    await Promise.all(extra.map((u) => cache.add(new Request(u, { cache: 'no-cache' })).catch(() => {})));
+    await self.skipWaiting();
+  })());
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil((async () => {
+    for (const key of await caches.keys()) {
+      if (key.startsWith('chess-puzzles-') && key !== CACHE) await caches.delete(key);
+    }
+    await self.clients.claim();
+  })());
+});
+
+self.addEventListener('fetch', (event) => {
+  const req = event.request;
+  if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE);
+    const cached = await cache.match(req, { ignoreSearch: true });
+    const network = fetch(req, { cache: 'no-cache' })
+      .then((res) => {
+        if (res.ok) cache.put(req, res.clone());
+        return res;
+      })
+      .catch(() => null);
+    if (cached) {
+      event.waitUntil(network);
+      return cached;
+    }
+    const res = await network;
+    if (res) return res;
+    if (req.mode === 'navigate') return (await cache.match('index.html')) || Response.error();
+    return Response.error();
+  })());
+});

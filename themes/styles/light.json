@@ -1,0 +1,10 @@
+{
+  "name": "Light",
+  "background": "#f3f1ec",
+  "surface": "#ffffff",
+  "text": "#262421",
+  "muted": "#6e6a63",
+  "accent": "#3f7fbf",
+  "good": "#3d9142",
+  "bad": "#c8382f"
+}
