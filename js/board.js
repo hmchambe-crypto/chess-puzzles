@@ -11,6 +11,7 @@ export class Board {
    * @param {(sq: string) => string[]} opts.destsFor  legal target squares for the piece on sq
    * @param {(from: string, to: string) => void} opts.onMove
    * @param {(sq: string) => string} opts.pieceUrl     image URL for a piece code like "wK"
+   * @param {(sq: string) => void} [opts.onTap]       called for every tap while in tap mode
    */
   constructor(el, opts) {
     this.el = el;
@@ -21,6 +22,7 @@ export class Board {
     this.squareEls = {};
     this.selected = null;
     this.interactive = false;
+    this.tapMode = false;
     this.marks = { last: [], check: null, hint: [], wrong: [], right: [] };
     this.drag = null;
     this.buildSquares();
@@ -195,6 +197,12 @@ export class Board {
     }
   }
 
+  /** In tap mode every tap reports its square (used by the square trainer). */
+  setTapMode(on) {
+    this.tapMode = on;
+    if (on) this.setInteractive(false);
+  }
+
   squareAt(clientX, clientY) {
     const rect = this.el.getBoundingClientRect();
     const x = Math.floor(((clientX - rect.left) / rect.width) * 8);
@@ -214,6 +222,11 @@ export class Board {
   }
 
   onDown(e) {
+    if (this.tapMode) {
+      const sq = this.squareAt(e.clientX, e.clientY);
+      if (sq && (e.button === undefined || e.button === 0)) this.opts.onTap?.(sq);
+      return;
+    }
     if (!this.interactive || this.promoEl || (e.button !== undefined && e.button !== 0)) return;
     const sq = this.squareAt(e.clientX, e.clientY);
     if (!sq) return;
