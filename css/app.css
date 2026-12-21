@@ -92,7 +92,7 @@ button, select { font: inherit; color: inherit; }
 }
 .board-area { flex: 1; display: flex; flex-direction: column; align-items: center; min-width: 0; --extra-h: 0px; --bar-w: 0px; }
 body.coach-board .board-area { --extra-h: 40px; }
-body.coach-board .board-area:has(.evalbar:not([hidden])) { --bar-w: 30px; }
+body.coach-board .board-area:has(.evalbar:not([hidden])) { --bar-w: 42px; }
 .board-row { display: flex; gap: 8px; width: 100%; justify-content: center; }
 .board-wrap {
   /* Largest square that fits next to the panel and under the header. */
@@ -111,14 +111,14 @@ body.coach-board .material {
 .mat-side .lead { margin-left: 10px; font-weight: 700; color: var(--good); font-variant-numeric: tabular-nums; }
 
 .evalbar {
-  position: relative; width: 22px; flex: none; border-radius: 6px; overflow: hidden;
+  position: relative; width: 34px; flex: none; border-radius: 6px; overflow: hidden;
   background: #403d39; box-shadow: 0 6px 24px rgba(0, 0, 0, .35);
 }
 .eval-fill { position: absolute; left: 0; right: 0; bottom: 0; height: 50%; background: #f2f0ea; transition: height .5s ease; }
 .evalbar.flipped .eval-fill { bottom: auto; top: 0; }
 .evalbar.pending { opacity: .6; }
 #eval-label {
-  position: absolute; left: 0; right: 0; text-align: center; font-size: 10px; font-weight: 800;
+  position: absolute; left: 0; right: 0; text-align: center; font-size: 11px; font-weight: 800; white-space: nowrap; letter-spacing: -.02em;
   writing-mode: horizontal-tb; font-variant-numeric: tabular-nums;
 }
 #eval-label.top-white { bottom: 4px; color: #333; }
