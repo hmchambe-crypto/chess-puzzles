@@ -401,6 +401,28 @@ export class Position {
     return (this.side === 0 ? score : -score) | 0;
   }
 
+  toFen() {
+    let out = '';
+    for (let r = 7; r >= 0; r--) {
+      let empty = 0;
+      for (let f = 0; f < 8; f++) {
+        const p = this.b[r * 16 + f];
+        if (!p) { empty++; continue; }
+        if (empty) { out += empty; empty = 0; }
+        const ch = 'pnbrqk'[(p & 7) - 1];
+        out += p >> 3 ? ch : ch.toUpperCase();
+      }
+      if (empty) out += empty;
+      if (r) out += '/';
+    }
+    let c = '';
+    if (this.castling & 1) c += 'K';
+    if (this.castling & 2) c += 'Q';
+    if (this.castling & 4) c += 'k';
+    if (this.castling & 8) c += 'q';
+    return `${out} ${this.side ? 'b' : 'w'} ${c || '-'} ${this.ep >= 0 ? sqName(this.ep) : '-'} ${this.half} 1`;
+  }
+
   moveToUci(m) {
     const promo = (m >> 14) & 7;
     return sqName(m & 127) + sqName((m >> 7) & 127) + (promo ? PROMO_CHAR[promo] : '');
@@ -578,6 +600,24 @@ export class Searcher {
     return result;
   }
 
+  /** Follows the best moves stored in the table from this position (UCI list). */
+  principalVariation(pos, maxLen) {
+    const line = [];
+    let made = 0;
+    for (let i = 0; i < maxLen; i++) {
+      const idx = pos.h1 & TT_MASK;
+      if (this.ttKey[idx] !== pos.h2 || !this.ttMove[idx]) break;
+      const m = this.ttMove[idx];
+      if (!pos.legalMoves().includes(m)) break;
+      line.push(pos.moveToUci(m));
+      pos.make(m);
+      made++;
+      if (pos.isRepetition()) break;
+    }
+    while (made--) pos.unmake();
+    return line;
+  }
+
   /** Scores every root move at the given depth: [{ move, score }], best first. */
   scoreAll(pos, depth, timeMs = Infinity) {
     // Warm the table so the per-move searches are cheap.
@@ -600,11 +640,13 @@ export class Searcher {
 // depth: how far it looks. spread: how much worse (in centipawns) a move may be
 // and still get picked sometimes. blunder: chance of a careless random move.
 export const LEVELS = [
-  { id: 1, name: 'Beginner', blurb: 'Often leaves pieces hanging', depth: 1, spread: 250, blunder: 0.2 },
-  { id: 2, name: 'Casual', blurb: 'Sees simple threats', depth: 2, spread: 120, blunder: 0.08 },
-  { id: 3, name: 'Club player', blurb: 'Solid, with the odd slip', depth: 3, spread: 50, blunder: 0.02 },
-  { id: 4, name: 'Strong', blurb: 'Rarely gives anything away', depth: 5, spread: 15, blunder: 0 },
-  { id: 5, name: 'Expert', blurb: 'Plays its best move', depth: 64, timeMs: 1500, spread: 0, blunder: 0 },
+  { id: 1, rating: 300, name: 'Rookie', blurb: 'Just learning, gives pieces away', depth: 1, spread: 300, blunder: 0.3 },
+  { id: 2, rating: 500, name: 'Beginner', blurb: 'Often leaves pieces hanging', depth: 1, spread: 200, blunder: 0.18 },
+  { id: 3, rating: 700, name: 'Casual', blurb: 'Sees simple threats', depth: 2, spread: 150, blunder: 0.1 },
+  { id: 4, rating: 900, name: 'Improver', blurb: 'Takes free pieces, misses tricks', depth: 2, spread: 90, blunder: 0.05 },
+  { id: 5, rating: 1200, name: 'Club player', blurb: 'Good at short tactics', depth: 3, spread: 50, blunder: 0.02 },
+  { id: 6, rating: 1500, name: 'Strong', blurb: 'Rarely gives anything away', depth: 4, spread: 20, blunder: 0 },
+  { id: 7, rating: 1900, name: 'Expert', blurb: 'Plays its best move', depth: 64, timeMs: 1500, spread: 0, blunder: 0 },
 ];
 
 const searcher = new Searcher();
@@ -618,7 +660,7 @@ function buildPosition(startFen, moves) {
 /** The coach's move at a level. Returns { move: uci, score }. */
 export function chooseMove({ startFen, moves, level, random = Math.random }) {
   const pos = buildPosition(startFen, moves);
-  const L = LEVELS.find((l) => l.id === level) || LEVELS[2];
+  const L = LEVELS.find((l) => l.id === level) || LEVELS[1];
   if (!pos.legalMoves().length) return { move: null, score: 0 };
   if (L.spread === 0) {
     const r = searcher.best(pos, { maxDepth: L.depth, timeMs: L.timeMs });
@@ -644,10 +686,32 @@ export function chooseMove({ startFen, moves, level, random = Math.random }) {
 }
 
 /** Best move and score (side to move's view) for coaching feedback. */
-export function analyze({ startFen, moves, depth = 5, timeMs = 1200 }) {
+/**
+ * Best move, score (side to move's view) and expected line for coaching.
+ * With pass: true, the side to move "passes" first, which shows what the
+ * other side is threatening. Returns null if passing is impossible (in check).
+ */
+export function analyze({ startFen, moves, depth = 5, timeMs = 1200, pass = false, pvLength = 6 }) {
   const pos = buildPosition(startFen, moves);
+  if (pass) {
+    if (pos.inCheck()) return null;
+    pos.side ^= 1;
+    pos.ep = -1;
+    pos.computeHash();
+    pos.hist1 = [pos.h1];
+    pos.hist2 = [pos.h2];
+    pos.half = 0;
+    // The side now to move could take the king: not a real position.
+    if (pos.inCheck()) return null;
+  }
   const r = searcher.best(pos, { maxDepth: depth, timeMs });
-  return { best: r.move ? pos.moveToUci(r.move) : null, score: r.score, depth: r.depth };
+  return {
+    best: r.move ? pos.moveToUci(r.move) : null,
+    score: r.score,
+    depth: r.depth,
+    pv: r.move ? searcher.principalVariation(pos, pvLength) : [],
+    fen: pass ? pos.toFen() : undefined,
+  };
 }
 
 /** For tests: counts leaf nodes. */

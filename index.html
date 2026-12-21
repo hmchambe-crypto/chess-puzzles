@@ -34,8 +34,18 @@
 
   <main class="layout">
     <section class="board-area">
-      <div class="board-wrap">
-        <div class="board" id="board" aria-label="Chess board"></div>
+      <div class="board-row">
+        <div class="evalbar" id="evalbar" hidden aria-label="Who is winning">
+          <div class="eval-fill" id="eval-fill"></div>
+          <span id="eval-label"></span>
+        </div>
+        <div class="board-wrap">
+          <div class="board" id="board" aria-label="Chess board"></div>
+        </div>
+      </div>
+      <div class="material" id="material">
+        <div class="mat-side" id="mat-me"></div>
+        <div class="mat-side" id="mat-coach"></div>
       </div>
     </section>
 
@@ -50,7 +60,7 @@
           <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2Z"/></svg>
           <span id="mic-label">Say a move</span>
         </button>
-        <div class="voice-help" id="voice-help">Say the square, like “e4” or “knight f3”.</div>
+        <div class="voice-help" id="voice-help">Say the square, like “e4” or “knight f3”. With a keyboard, hold space while you talk.</div>
         <div class="voice-choices" id="voice-choices"></div>
       </div>
 
@@ -83,7 +93,36 @@
             <button class="btn" id="coach-resign">Resign</button>
           </div>
           <button class="btn primary wide" id="coach-new" hidden>New game</button>
+          <div class="actions">
+            <button class="btn" id="coach-idea">💡 The idea</button>
+            <button class="btn" id="coach-review">Review game</button>
+          </div>
+
+          <div class="idea" id="coach-idea-box" hidden>
+            <div class="idea-title" id="idea-title"></div>
+            <div class="idea-tabs" id="idea-tabs"></div>
+            <div class="idea-text" id="idea-text"></div>
+            <div class="idea-line" id="idea-line"></div>
+            <div class="idea-controls">
+              <button class="btn" id="idea-prev" aria-label="Back one move">◀</button>
+              <button class="btn" id="idea-replay">Replay</button>
+              <button class="btn" id="idea-next" aria-label="Forward one move">▶</button>
+              <button class="btn primary" id="idea-done">Done</button>
+            </div>
+          </div>
+
+          <div class="viewbar" id="coach-viewbar" hidden>
+            <button class="btn" id="view-prev" aria-label="Previous move">◀</button>
+            <span id="view-label"></span>
+            <button class="btn" id="view-next" aria-label="Next move">▶</button>
+            <button class="btn primary" id="view-back">Back to game</button>
+          </div>
+
           <div class="moves" id="coach-moves" aria-label="Moves"></div>
+          <div class="review" id="coach-review-box" hidden></div>
+          <div class="muted small" id="coach-takebacks"></div>
+          <label class="row"><span>Show who's winning (bar)</span><input type="checkbox" id="coach-evalbar"></label>
+          <p class="note">Draw arrows with Apple Pencil, or two-finger click and drag on the trackpad. Tap with the Pencil to circle a square.</p>
         </div>
         <div class="card" id="coach-setup">
           <h3>Coach level</h3>

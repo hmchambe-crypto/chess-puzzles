@@ -64,6 +64,7 @@ const ctx = {
   save: () => store.save(state),
   setStatus: showStatus,
   playSound: (m) => playMove(state.settings.sound, m),
+  pieceUrl: (code) => themes.pieceUrl(state.settings.pieces, code),
 };
 const coach = new CoachMode(ctx);
 const squares = new SquaresMode(ctx);
@@ -462,6 +463,8 @@ function setMode(next) {
   if (prev === 'squares') squares.leave();
   if (prev === 'puzzles') $('puzzle-panel').hidden = true;
   realBoard.setInteractive(false);
+  realBoard.setAutoShapes([]);
+  realBoard.clearUserShapes();
   mode = next;
   document.body.dataset.mode = next;
   state.settings.mode = next;
@@ -502,7 +505,7 @@ function playVoiceMove(m) {
 
 let voiceChoices = [];
 
-async function onMic() {
+async function onMic(e, { hold = false } = {}) {
   if (voice.isListening()) {
     voice.stop();
     return;
@@ -515,11 +518,11 @@ async function onMic() {
   }
   const startMode = mode;
   $('mic-btn').classList.add('listening');
-  $('mic-label').textContent = 'Listening…';
+  $('mic-label').textContent = hold ? 'Listening… let go of space when done' : 'Listening…';
   help.textContent = 'Say the square, like “e4” or “knight f3”.';
   let heard;
   try {
-    heard = await voice.listen();
+    heard = await voice.listen({ hold });
   } catch (err) {
     if (err.message) help.textContent = err.message;
     return;
@@ -551,8 +554,29 @@ async function onMic() {
 
 const cap = (w) => w[0].toUpperCase() + w.slice(1);
 
+function isTyping(e) {
+  const t = e.target;
+  return t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
+}
+
 function bindVoice() {
   $('mic-btn').addEventListener('click', onMic);
+  // Push to talk: hold the space bar while you say the move.
+  addEventListener('keydown', (e) => {
+    if (e.code !== 'Space' || isTyping(e) || !$('settings').hidden) return;
+    e.preventDefault();
+    if (e.repeat || !voice.supported) return;
+    if (mode === 'squares') squares.listen({ hold: true });
+    else if (state.settings.voice) onMic(e, { hold: true });
+  });
+  addEventListener('keydown', (e) => {
+    if (mode === 'coach' && !isTyping(e) && $('settings').hidden) coach.onKey(e);
+  });
+  addEventListener('keyup', (e) => {
+    if (e.code !== 'Space' || isTyping(e)) return;
+    e.preventDefault();
+    voice.release();
+  });
   $('voice-choices').addEventListener('click', (e) => {
     const btn = e.target.closest('button');
     if (!btn) return;

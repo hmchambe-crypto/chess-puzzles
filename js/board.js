@@ -25,6 +25,9 @@ export class Board {
     this.tapMode = false;
     this.marks = { last: [], check: null, hint: [], wrong: [], right: [] };
     this.drag = null;
+    this.userShapes = [];  // arrows/circles you draw: { from, to } (from === to is a circle)
+    this.autoShapes = [];  // arrows the app draws: { from, to, color }
+    this.drawing = null;
     this.buildSquares();
     this.bindPointer();
     new ResizeObserver(() => this.updateSize()).observe(el);
@@ -50,6 +53,10 @@ export class Board {
       }
     }
     this.layoutSquares();
+    this.svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    this.svg.setAttribute('class', 'shapes');
+    this.svg.setAttribute('viewBox', '0 0 8 8');
+    this.el.appendChild(this.svg);
   }
 
   /** Square name -> [x, y] in board cells from the top-left, honouring orientation. */
@@ -75,6 +82,56 @@ export class Board {
     this.orientation = color;
     this.layoutSquares();
     for (const [sq, el] of Object.entries(this.pieceEls)) this.placeEl(el, sq);
+    this.renderShapes();
+  }
+
+  // ---------- Arrows and circles ----------
+
+  /** Arrows the app shows, e.g. for "the idea": [{ from, to, color }]. */
+  setAutoShapes(shapes) {
+    this.autoShapes = shapes || [];
+    this.renderShapes();
+  }
+
+  clearUserShapes() {
+    if (!this.userShapes.length) return;
+    this.userShapes = [];
+    this.renderShapes();
+  }
+
+  toggleUserShape(from, to) {
+    const i = this.userShapes.findIndex((s) => s.from === from && s.to === to);
+    if (i >= 0) this.userShapes.splice(i, 1);
+    else this.userShapes.push({ from, to });
+    this.renderShapes();
+  }
+
+  renderShapes(preview) {
+    const COLORS = { user: '#15781b', blue: '#2f7bff', red: '#e0403a', orange: '#f08a24' };
+    const parts = [];
+    const defs = new Set();
+    const shapes = [
+      ...this.autoShapes.map((s) => ({ ...s, color: s.color || 'blue' })),
+      ...this.userShapes.map((s) => ({ ...s, color: 'user' })),
+      ...(preview ? [{ ...preview, color: 'user', preview: true }] : []),
+    ];
+    for (const s of shapes) {
+      const col = COLORS[s.color] || s.color;
+      const op = s.preview ? 0.5 : 0.8;
+      const [x1, y1] = this.cell(s.from).map((v) => v + 0.5);
+      if (s.from === s.to) {
+        parts.push(`<circle cx="${x1}" cy="${y1}" r="0.44" fill="none" stroke="${col}" stroke-width="0.07" opacity="${op}"/>`);
+        continue;
+      }
+      const [x2, y2] = this.cell(s.to).map((v) => v + 0.5);
+      const id = 'ah-' + s.color;
+      defs.add(`<marker id="${id}" orient="auto" markerWidth="4" markerHeight="4" refX="2.05" refY="2"><path d="M0,0 V4 L3,2 Z" fill="${col}"/></marker>`);
+      // Stop short so the head ends inside the target square.
+      const len = Math.hypot(x2 - x1, y2 - y1);
+      const ex = x2 - ((x2 - x1) / len) * 0.3, ey = y2 - ((y2 - y1) / len) * 0.3;
+      parts.push(`<line x1="${x1}" y1="${y1}" x2="${ex}" y2="${ey}" stroke="${col}" stroke-width="0.16" stroke-linecap="round" marker-end="url(#${id})" opacity="${op}"/>`);
+    }
+    this.svg.innerHTML = `<defs>${[...defs].join('')}</defs>${parts.join('')}`;
   }
 
   placeEl(el, sq) {
@@ -156,6 +213,8 @@ export class Board {
     for (const [sq, el] of Object.entries(next)) this.placeEl(el, sq);
     this.pieceEls = next;
     this.position = { ...position };
+    if (move) this.userShapes = [];
+    this.renderShapes();
     this.select(null);
   }
 
@@ -217,11 +276,30 @@ export class Board {
     this.el.addEventListener('pointerdown', (e) => this.onDown(e));
     this.el.addEventListener('pointermove', (e) => this.onMoveEvt(e));
     this.el.addEventListener('pointerup', (e) => this.onUp(e));
-    this.el.addEventListener('pointercancel', () => this.cancelDrag());
+    this.el.addEventListener('pointercancel', () => {
+      this.cancelDrag();
+      if (this.drawing) { this.drawing = null; this.renderShapes(); }
+    });
     this.el.addEventListener('contextmenu', (e) => e.preventDefault());
   }
 
+  /** Apple Pencil, or a right-click / two-finger click on a trackpad, draws. */
+  isDrawPointer(e) {
+    return e.pointerType === 'pen' || e.button === 2;
+  }
+
   onDown(e) {
+    if (!this.promoEl && !this.tapMode && this.isDrawPointer(e)) {
+      const sq = this.squareAt(e.clientX, e.clientY);
+      if (!sq) return;
+      e.preventDefault();
+      this.cancelDrag();
+      try { this.el.setPointerCapture(e.pointerId); } catch { /* synthetic or finished pointer */ }
+      this.drawing = { from: sq, to: sq, pointerId: e.pointerId };
+      this.renderShapes(this.drawing);
+      return;
+    }
+    if (!this.tapMode && (e.button === undefined || e.button === 0)) this.clearUserShapes();
     if (this.tapMode) {
       const sq = this.squareAt(e.clientX, e.clientY);
       if (sq && (e.button === undefined || e.button === 0)) this.opts.onTap?.(sq);
@@ -251,6 +329,14 @@ export class Board {
   }
 
   onMoveEvt(e) {
+    if (this.drawing) {
+      const sq = this.squareAt(e.clientX, e.clientY);
+      if (sq && sq !== this.drawing.to) {
+        this.drawing.to = sq;
+        this.renderShapes(this.drawing);
+      }
+      return;
+    }
     const d = this.drag;
     if (!d) return;
     const dist = Math.hypot(e.clientX - d.startX, e.clientY - d.startY);
@@ -265,6 +351,12 @@ export class Board {
   }
 
   onUp(e) {
+    if (this.drawing) {
+      const { from, to } = this.drawing;
+      this.drawing = null;
+      this.toggleUserShape(from, to);
+      return;
+    }
     const d = this.drag;
     if (!d) return;
     this.drag = null;

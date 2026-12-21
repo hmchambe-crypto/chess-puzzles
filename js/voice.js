@@ -10,8 +10,9 @@ let active = null;
 /**
  * Listens for one phrase. Resolves with the recognizer's guesses (best first),
  * or rejects with an Error whose message is friendly enough to show.
+ * With hold: true it keeps listening until release() is called (push to talk).
  */
-export function listen() {
+export function listen({ hold = false } = {}) {
   if (!Recognition) return Promise.reject(new Error("Voice input isn't available in this browser. Try Safari or Chrome."));
   stop();
   return new Promise((resolve, reject) => {
@@ -19,9 +20,10 @@ export function listen() {
     active = rec;
     rec.lang = navigator.language?.startsWith('en') ? navigator.language : 'en-US';
     rec.interimResults = false;
-    rec.continuous = false;
+    rec.continuous = hold;
     rec.maxAlternatives = 5;
     let done = false;
+    let latest = null;
     const finish = (fn, v) => {
       if (done) return;
       done = true;
@@ -32,7 +34,9 @@ export function listen() {
       const res = e.results[e.results.length - 1];
       const out = [];
       for (let i = 0; i < res.length; i++) out.push(res[i].transcript);
-      finish(resolve, out);
+      latest = out;
+      // Push to talk waits for the key to come up; tap to talk takes the first phrase.
+      if (!hold) finish(resolve, out);
     };
     rec.onerror = (e) => {
       const msg = {
@@ -45,7 +49,7 @@ export function listen() {
       }[e.error] ?? `Voice input failed (${e.error}).`;
       finish(reject, new Error(msg));
     };
-    rec.onend = () => finish(reject, new Error("I didn't catch that. Try again."));
+    rec.onend = () => (latest ? finish(resolve, latest) : finish(reject, new Error("I didn't catch that. Try again.")));
     try {
       rec.start();
     } catch (err) {
@@ -58,6 +62,13 @@ export function stop() {
   if (active) {
     try { active.abort(); } catch { /* already stopped */ }
     active = null;
+  }
+}
+
+/** Push to talk: stop listening and use what was heard so far. */
+export function release() {
+  if (active) {
+    try { active.stop(); } catch { /* already stopped */ }
   }
 }
 
