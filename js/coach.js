@@ -4,6 +4,7 @@
 import { Chess } from './vendor/chess.js';
 import { LEVELS, MATE } from './engine.js';
 import { drawPosition, tryMove, applyUci, uci, lastMove, colorName, wait } from './chess-util.js';
+import * as insight from './insight.js';
 
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
@@ -63,6 +64,9 @@ class EngineClient {
 
 // ---------- Coach mode ----------
 
+const LIVE = { depth: 5, timeMs: 1200 };
+const REVIEW = { depth: 4, timeMs: 500 };
+
 export class CoachMode {
   constructor(ctx) {
     this.ctx = ctx;
@@ -70,16 +74,47 @@ export class CoachMode {
     this.chess = new Chess();
     this.gen = 0;          // bumps on every take-back / new game so stale engine replies are dropped
     this.thinking = false;
-    this.pre = null;       // promise of the analysis of the position before the player's move
     this.lastTip = null;
-    this.hintShown = false;
+    this.hintShown = 0;
+    this.cache = new Map(); // analysis promises, keyed by the moves played (+ "pass")
+    this.evals = [];        // White's-view score after each ply, where known
+    this.viewPly = null;    // browsing an earlier position (null = the live game)
+    this.idea = null;       // "the idea" walkthrough that is showing
+    this.ideaTimer = null;
+    this.reviewing = false;
     this.bind();
   }
 
   get s() {
     const st = this.ctx.state;
-    st.coach ||= { level: 2, color: 'w', tips: true, game: null, record: {} };
-    return st.coach;
+    st.coach ||= { level: 2, color: 'w', tips: true, evalBar: true, game: null, record: {} };
+    const c = st.coach;
+    if (!c.v2) {
+      // Levels were re-numbered when ratings were added; old records don't match any more.
+      c.record = {};
+      if (!c.game || c.game.result) c.level = 2;
+      c.v2 = true;
+    }
+    c.evalBar ??= true;
+    return c;
+  }
+
+  get g() {
+    return this.s.game;
+  }
+
+  level(id) {
+    return LEVELS.find((l) => l.id === id) || LEVELS[1];
+  }
+
+  levelLabel(id) {
+    const L = this.level(id);
+    return `${L.name} (~${L.rating})`;
+  }
+
+  names() {
+    const me = this.g?.color || 'w';
+    return { [me]: 'You', [me === 'w' ? 'b' : 'w']: 'The coach' };
   }
 
   // ----- Mode hooks -----
@@ -87,33 +122,36 @@ export class CoachMode {
   enter() {
     this.engine ||= new EngineClient();
     $('coach-panel').hidden = false;
-    const g = this.s.game;
-    if (g) {
-      this.chess = new Chess(g.startFen);
-      for (const m of g.moves) applyUci(this.chess, m);
-    } else {
-      this.chess = new Chess();
-    }
+    document.body.classList.add('coach-board');
+    this.chess = this.chessAt(this.g ? this.g.moves.length : 0);
+    this.evals = this.g?.review?.evals?.slice() || [];
+    this.viewPly = null;
+    this.idea = null;
     this.renderSetup();
     this.showGame();
     this.redraw();
-    if (g && !g.result) this.resume();
+    if (this.g && !this.g.result) this.resume();
     else this.update();
   }
 
   leave() {
     $('coach-panel').hidden = true;
+    document.body.classList.remove('coach-board');
+    $('evalbar').hidden = true;
+    this.closeIdea(false);
+    this.viewPly = null;
     this.gen++;
     this.thinking = false;
+    this.reviewing = false;
   }
 
   playing() {
-    const g = this.s.game;
-    return Boolean(g && !g.result);
+    return Boolean(this.g && !this.g.result);
   }
 
   myTurn() {
-    return this.playing() && !this.thinking && this.chess.turn() === this.s.game.color;
+    return this.playing() && !this.thinking && !this.idea && this.viewPly === null
+      && this.chess.turn() === this.g.color;
   }
 
   destsFor(sq) {
@@ -127,6 +165,43 @@ export class CoachMode {
     return this.myTurn() ? this.chess.moves({ verbose: true }) : [];
   }
 
+  // ----- Positions and analysis -----
+
+  chessAt(ply) {
+    const c = new Chess(this.g?.startFen || START);
+    if (this.g) for (const m of this.g.moves.slice(0, ply)) applyUci(c, m);
+    return c;
+  }
+
+  turnAt(ply) {
+    const startTurn = (this.g?.startFen || START).split(' ')[1];
+    return ply % 2 === 0 ? startTurn : startTurn === 'w' ? 'b' : 'w';
+  }
+
+  /** Engine analysis of the position after `ply` moves (cached). */
+  analyzeAt(ply, { pass = false, ...opts } = {}) {
+    const moves = this.g.moves.slice(0, ply);
+    const key = moves.join(' ') + (pass ? ' pass' : '');
+    if (!this.cache.has(key)) {
+      const p = this.engine.request('analyze', { startFen: this.g.startFen, moves, pass, ...LIVE, ...opts })
+        .catch(() => null);
+      this.cache.set(key, p);
+      if (!pass) {
+        const g = this.g;
+        p.then((r) => {
+          if (!r || this.g !== g || g.moves.slice(0, ply).join(' ') !== moves.join(' ')) return;
+          this.evals[ply] = insight.whiteScore(r.score, this.turnAt(ply));
+          if (this.shownPly() === ply) this.renderExtras();
+        });
+      }
+    }
+    return this.cache.get(key);
+  }
+
+  shownPly() {
+    return this.viewPly ?? (this.g ? this.g.moves.length : 0);
+  }
+
   // ----- Game flow -----
 
   newGame() {
@@ -136,6 +211,10 @@ export class CoachMode {
     this.ctx.save();
     this.gen++;
     this.thinking = false;
+    this.cache.clear();
+    this.evals = [];
+    this.viewPly = null;
+    this.closeIdea(false);
     this.chess = new Chess();
     this.lastTip = null;
     this.showGame();
@@ -146,15 +225,15 @@ export class CoachMode {
   /** Continue from the current position: the coach moves, or the player is told it's their turn. */
   resume() {
     if (!this.playing()) return this.update();
-    if (this.chess.turn() === this.s.game.color) this.startPlayerTurn();
+    if (this.chess.turn() === this.g.color) this.startPlayerTurn();
     else this.coachMove();
   }
 
   startPlayerTurn() {
-    this.hintShown = false;
-    const g = this.s.game;
-    this.pre = this.engine.request('analyze', { startFen: g.startFen, moves: g.moves.slice() }).catch(() => null);
-    this.ctx.board.setInteractive(true);
+    this.hintShown = 0;
+    this.thinking = false;
+    this.analyzeAt(this.g.moves.length);
+    this.ctx.board.setInteractive(this.myTurn());
     this.update();
   }
 
@@ -168,8 +247,10 @@ export class CoachMode {
     }
     const m = tryMove(this.chess, { from, to, promotion });
     if (!m) return this.redraw();
-    const g = this.s.game;
+    const g = this.g;
+    const ply = g.moves.length;
     g.moves.push(uci(m));
+    delete g.review;
     this.ctx.save();
     this.ctx.playSound(m);
     this.redraw(m);
@@ -177,24 +258,20 @@ export class CoachMode {
     if (this.checkEnd()) return;
 
     const gen = this.gen;
-    const pre = this.pre;
     this.thinking = true;
     this.ctx.board.setInteractive(false);
     this.update();
-    if (this.s.tips) {
-      const [before, after] = await Promise.all([
-        pre,
-        this.engine.request('analyze', { startFen: g.startFen, moves: g.moves.slice() }).catch(() => null),
-      ]);
+    if (this.s.tips || this.s.evalBar) {
+      const [before, after] = await Promise.all([this.analyzeAt(ply), this.analyzeAt(ply + 1)]);
       if (gen !== this.gen) return;
-      this.lastTip = this.tipFor(m, before, after);
+      if (this.s.tips) this.lastTip = this.tipFor(m, ply, before, after);
       this.update();
     }
     this.coachMove();
   }
 
   async coachMove() {
-    const g = this.s.game;
+    const g = this.g;
     const gen = this.gen;
     this.thinking = true;
     this.ctx.board.setInteractive(false);
@@ -220,62 +297,51 @@ export class CoachMode {
     this.ctx.save();
     this.ctx.playSound(m);
     this.thinking = false;
-    this.redraw(m);
+    if (this.viewPly === null && !this.idea) this.redraw(m);
+    else this.renderMoves();
     if (this.checkEnd()) return;
     this.startPlayerTurn();
   }
 
+  san(ply, u) {
+    const mv = applyUci(this.chessAt(ply), u);
+    return mv ? mv.san : u;
+  }
+
   /** Turns "how good was that move" into a short coach comment. */
-  tipFor(move, before, after) {
+  tipFor(move, ply, before, after) {
     if (!before || !after || !before.best) return null;
     const scoreBefore = before.score;          // player's view, best play
     const scoreAfter = -after.score;           // player's view, after the move played
     const drop = scoreBefore - scoreAfter;
-    const san = (u) => {
-      const mv = applyUci(new Chess(this.fenBefore()), u);
-      return mv ? mv.san : u;
-    };
-    const replySan = () => {
-      if (!after.best) return null;
-      const c = new Chess(this.chess.fen());
-      const mv = applyUci(c, after.best);
-      return mv ? mv.san : null;
-    };
     const played = uci(move);
+    const better = this.san(ply, before.best);
+    const idea = ' Tap “The idea” to see why.';
     if (scoreBefore > MATE - 100 && scoreAfter < MATE - 100) {
-      return { tone: 'bad', title: 'You missed a checkmate', text: `${san(before.best)} would have won faster. Look for checks first!` };
+      return { tone: 'bad', title: 'You missed a checkmate', text: `${better} would have won faster. Look for checks first!` };
     }
     // Small differences are mostly noise, especially in the opening.
-    const okMargin = this.s.game.moves.length <= 12 ? 70 : 40;
+    const okMargin = ply < 12 ? 70 : 40;
     if (played === before.best || drop <= okMargin) {
       if (move.san.includes('#')) return null;
-      const praise = played === before.best ? 'Best move!' : 'Good move.';
-      return { tone: 'good', title: praise, text: '' };
+      return { tone: 'good', title: played === before.best ? 'Best move!' : 'Good move.', text: '' };
     }
-    if (drop <= 100) return { tone: 'turn', title: 'Okay move.', text: `${san(before.best)} was a little better.` };
-    const threat = replySan();
+    if (drop <= 100) return { tone: 'turn', title: 'Okay move.', text: `${better} was a little better.` };
+    const threat = after.best ? this.san(ply + 1, after.best) : null;
     if (drop <= 200) {
-      return { tone: 'bad', title: 'Inaccuracy', text: `${threat ? `This lets me play ${threat}. ` : ''}Better was ${san(before.best)}.` };
+      return { tone: 'bad', title: 'Inaccuracy', text: `${threat ? `This lets me play ${threat}. ` : ''}Better was ${better}.${idea}` };
     }
     const lost = drop > 700 ? 'That loses a lot.' : drop > 250 ? 'That loses a piece.' : 'That loses material.';
     return {
       tone: 'bad',
       title: drop > 300 ? 'Blunder!' : 'Mistake',
-      text: `${lost} ${threat ? `Watch out for ${threat}. ` : ''}Better was ${san(before.best)}. You can take it back.`,
+      text: `${lost} ${threat ? `Watch out for ${threat}. ` : ''}Better was ${better}. You can take it back.${idea}`,
     };
-  }
-
-  fenBefore() {
-    const c = new Chess(this.s.game.startFen);
-    const moves = this.s.game.moves;
-    // The player's move is the last one played when the tip is computed.
-    for (const m of moves.slice(0, -1)) applyUci(c, m);
-    return c.fen();
   }
 
   checkEnd() {
     const c = this.chess;
-    const g = this.s.game;
+    const g = this.g;
     let result = null;
     let reason = '';
     if (c.isCheckmate()) {
@@ -291,7 +357,7 @@ export class CoachMode {
   }
 
   endGame(result, reason) {
-    const g = this.s.game;
+    const g = this.g;
     g.result = result;
     g.reason = reason;
     const rec = (this.s.record[g.level] ||= { win: 0, loss: 0, draw: 0 });
@@ -311,8 +377,10 @@ export class CoachMode {
   }
 
   takeBack() {
-    const g = this.s.game;
+    const g = this.g;
     if (!g || g.moves.length === 0) return;
+    this.closeIdea(false);
+    this.viewPly = null;
     const plies = g.moves.length;
     if (g.result) {
       // Reopen a finished game (e.g. after a blunder that got mated).
@@ -324,13 +392,17 @@ export class CoachMode {
     // Go back to the player's previous turn: their move, plus the coach's reply if it came.
     const n = Math.min(plies, this.chess.turn() === g.color ? 2 : 1);
     g.moves.splice(plies - n);
+    g.takebacks = (g.takebacks || 0) + 1;
+    const recT = (this.s.record[g.level] ||= { win: 0, loss: 0, draw: 0 });
+    recT.takebacks = (recT.takebacks || 0) + 1;
+    delete g.review;
+    this.evals.length = g.moves.length + 1;
     this.gen++;
     this.thinking = false;
-    this.chess = new Chess(g.startFen);
-    for (const m of g.moves) applyUci(this.chess, m);
+    this.chess = this.chessAt(g.moves.length);
     this.ctx.save();
     this.lastTip = null;
-    this.redraw(lastMove(this.chess));
+    this.redraw();
     this.renderSetup();
     this.showGame();
     this.resume();
@@ -340,54 +412,390 @@ export class CoachMode {
     if (!this.myTurn()) return;
     const gen = this.gen;
     this.ctx.setStatus('Thinking about a hint…', '', 'turn');
-    const a = await this.pre;
-    if (gen !== this.gen || !a?.best) return this.update();
+    const a = await this.analyzeAt(this.g.moves.length);
+    if (gen !== this.gen || !a?.best || !this.myTurn()) return this.update();
     const from = a.best.slice(0, 2), to = a.best.slice(2, 4);
-    this.hintShown = !this.hintShown ? 1 : 2;
+    this.hintShown = this.hintShown ? 2 : 1;
     this.ctx.board.setMarks({ hint: this.hintShown === 1 ? [from] : [from, to] });
     this.ctx.setStatus('Hint', this.hintShown === 1 ? 'Try moving this piece. Tap Hint again to see where.' : 'Move it here.', 'turn');
+  }
+
+  // ----- Browsing earlier positions -----
+
+  showPly(ply) {
+    if (!this.g) return;
+    this.closeIdea(false);
+    const n = this.g.moves.length;
+    ply = Math.max(0, Math.min(n, ply));
+    this.viewPly = ply === n ? null : ply;
+    const c = this.chessAt(ply);
+    this.ctx.board.setInteractive(this.myTurn());
+    drawPosition(this.ctx.board, c, lastMove(c), { wrong: [], right: [] });
+    this.ctx.board.setAutoShapes([]);
+    this.renderMoves();
+    this.renderExtras();
+    this.update();
+  }
+
+  backToGame() {
+    this.closeIdea(false);
+    this.viewPly = null;
+    this.redraw();
+    this.ctx.board.setInteractive(this.myTurn());
+    this.update();
+  }
+
+  // ----- "The idea" -----
+
+  /** Explains move number `i` (0-based) of the game. */
+  async explain(i) {
+    const g = this.g;
+    if (!g || i < 0 || i >= g.moves.length) return;
+    const gen = this.gen;
+    const token = {};
+    this.ideaToken = token;
+    $('coach-idea').disabled = true;
+    $('coach-idea').textContent = 'Thinking…';
+    try {
+      const names = this.names();
+      const mover = this.turnAt(i);
+      const moverName = names[mover];
+      const you = moverName === 'You';
+      const fenBefore = this.chessAt(i).fen();
+      const fenAfter = this.chessAt(i + 1).fen();
+      const played = g.moves[i];
+      const playedSan = this.san(i, played);
+      const [a, b] = await Promise.all([this.analyzeAt(i), this.analyzeAt(i + 1)]);
+      if (this.ideaToken !== token || gen !== this.gen && this.playing()) return;
+      if (!a) throw new Error('no analysis');
+      const moverAfter = b ? -b.score : a.score;
+      const drop = a.best === played ? 0 : a.score - moverAfter;
+      const verdict = insight.classify(drop, a.best === played);
+      const tabs = [];
+      const describe = (fen, line) => insight.describeLine(fen, line, names).text;
+
+      if (drop > 100 && a.best) {
+        if (b?.pv?.length) {
+          tabs.push({
+            label: 'Why it’s bad', fen: fenAfter, line: b.pv.slice(0, 6), color: 'red',
+            text: `After ${playedSan}, the best reply is ${this.san(i + 1, b.pv[0])}. ${describe(fenAfter, b.pv.slice(0, 6))}`,
+          });
+        }
+        tabs.push({
+          label: `Better: ${this.san(i, a.best)}`, fen: fenBefore, line: a.pv.slice(0, 5), color: 'blue',
+          text: `${this.san(i, a.best)} was better. ${describe(fenBefore, a.pv.slice(0, 5))}`,
+        });
+      } else {
+        const [stopped, threat] = await Promise.all([this.analyzeAt(i, { pass: true }), this.analyzeAt(i + 1, { pass: true })]);
+        if (this.ideaToken !== token) return;
+        // What the other side could have done if this move hadn't been played.
+        if (stopped?.pv?.length && stopped.score + a.score >= 150) {
+          const first = insight.playLine(stopped.fen, stopped.pv.slice(0, 1)).moves[0]?.san;
+          tabs.push({
+            label: 'Threat it stopped', fen: stopped.fen, line: stopped.pv.slice(0, 4), color: 'red',
+            text: `Without ${playedSan}, ${you ? 'the coach' : 'you'} could play ${first}. ${describe(stopped.fen, stopped.pv.slice(0, 4))}`,
+          });
+        }
+        // What this move would do next if the other side ignored it.
+        if (threat?.pv?.length && threat.score - moverAfter >= 150) {
+          const first = insight.playLine(threat.fen, threat.pv.slice(0, 1)).moves[0]?.san;
+          tabs.push({
+            label: 'What it threatens', fen: threat.fen, line: threat.pv.slice(0, 4), color: 'orange',
+            text: `${playedSan} threatens ${first}. ${describe(threat.fen, threat.pv.slice(0, 4))}`,
+          });
+        }
+        if (b?.pv?.length) {
+          tabs.push({
+            label: 'Likely next moves', fen: fenAfter, line: b.pv.slice(0, 5), color: 'blue',
+            text: `A likely way the game goes on. ${describe(fenAfter, b.pv.slice(0, 5))}`,
+          });
+        }
+      }
+      for (const t of tabs) {
+        const { moves } = insight.playLine(t.fen, t.line);
+        t.moves = moves;
+        t.sans = insight.lineSan(t.fen, moves);
+      }
+      this.openIdea({
+        ply: i,
+        title: `${you ? 'Your' : 'The coach’s'} move ${playedSan}: ${verdict.label.toLowerCase()}`,
+        tone: ['best', 'good'].includes(verdict.id) ? 'good' : verdict.id === 'inaccuracy' ? 'turn' : 'bad',
+        tabs,
+        tab: 0,
+      });
+    } catch (err) {
+      console.error(err);
+      this.ctx.setStatus('Couldn’t work that out', 'Try again in a moment.', 'bad');
+    } finally {
+      $('coach-idea').disabled = false;
+      $('coach-idea').textContent = '💡 The idea';
+    }
+  }
+
+  explainShown() {
+    const ply = this.shownPly();
+    this.explain(ply - 1);
+  }
+
+  openIdea(idea) {
+    this.closeIdea(false);
+    this.idea = idea;
+    this.ctx.board.setInteractive(false);
+    $('coach-idea-box').hidden = false;
+    this.setIdeaTab(idea.tab);
+  }
+
+  setIdeaTab(t) {
+    const idea = this.idea;
+    if (!idea) return;
+    idea.tab = t;
+    idea.step = 0;
+    this.renderIdea();
+    this.autoPlayIdea();
+  }
+
+  autoPlayIdea() {
+    clearTimeout(this.ideaTimer);
+    const tab = this.idea?.tabs[this.idea.tab];
+    if (!tab) return;
+    this.ideaTimer = setTimeout(() => {
+      if (!this.idea || this.idea.step >= tab.moves.length) return;
+      this.stepIdea(1);
+      this.autoPlayIdea();
+    }, this.idea.step === 0 ? 1200 : 1300);
+  }
+
+  stepIdea(d) {
+    const idea = this.idea;
+    const tab = idea?.tabs[idea.tab];
+    if (!tab) return;
+    idea.step = Math.max(0, Math.min(tab.moves.length, idea.step + d));
+    this.renderIdea();
+  }
+
+  renderIdea() {
+    const idea = this.idea;
+    const tab = idea.tabs[idea.tab];
+    $('idea-title').textContent = idea.title;
+    $('coach-idea-box').className = `idea ${idea.tone}`;
+    $('idea-tabs').innerHTML = idea.tabs.map((t, i) => `<button class="${i === idea.tab ? 'active' : ''}" data-i="${i}">${t.label}</button>`).join('');
+    $('idea-tabs').hidden = idea.tabs.length < 2;
+    $('idea-text').textContent = tab ? tab.text : 'A quiet move: nothing is threatened, and nothing changes much.';
+    $('idea-line').innerHTML = tab
+      ? tab.sans.map((s, i) => `<span class="${i < idea.step ? 'played' : ''} ${i === idea.step ? 'next' : ''}">${s}</span>`).join(' ')
+      : '';
+    $('idea-prev').disabled = !tab || idea.step === 0;
+    $('idea-next').disabled = !tab || idea.step >= tab.moves.length;
+    // Board: the start of the line plus the moves stepped through, with an arrow for the next one.
+    const c = new Chess(tab ? tab.fen : this.chessAt(idea.ply + 1).fen());
+    let last = null;
+    if (tab) for (const m of tab.moves.slice(0, idea.step)) last = c.move(m.san);
+    if (!tab) last = lastMove(this.chessAt(idea.ply + 1));
+    drawPosition(this.ctx.board, c, last, { wrong: [], right: [] });
+    const next = tab?.moves[idea.step];
+    this.ctx.board.setAutoShapes(next ? [{ from: next.from, to: next.to, color: tab.color }] : []);
+    this.renderExtras(c);
+  }
+
+  closeIdea(redraw = true) {
+    clearTimeout(this.ideaTimer);
+    this.ideaToken = null;
+    if (!this.idea) return;
+    this.idea = null;
+    $('coach-idea-box').hidden = true;
+    this.ctx.board.setAutoShapes([]);
+    if (redraw) this.showPly(this.shownPly());
+  }
+
+  // ----- Game review -----
+
+  async review() {
+    const g = this.g;
+    if (!g || this.reviewing || g.moves.length === 0) return;
+    this.reviewing = true;
+    const gen = this.gen;
+    const n = g.moves.length;
+    const results = [];
+    $('coach-review').disabled = true;
+    try {
+      for (let ply = 0; ply <= n; ply++) {
+        $('coach-review').textContent = `Reviewing… ${Math.round((ply / n) * 100)}%`;
+        results[ply] = await this.analyzeAt(ply, REVIEW);
+        if (gen !== this.gen || this.g !== g || !this.reviewing) return;
+      }
+      const labels = [];
+      for (let i = 0; i < n; i++) {
+        const a = results[i], b = results[i + 1];
+        if (!a) { labels.push(null); continue; }
+        const after = b ? -b.score : a.score;
+        const best = a.best === g.moves[i];
+        labels.push(insight.classify(best ? 0 : a.score - after, best).id);
+      }
+      g.review = { labels, evals: results.map((r, ply) => (r ? insight.whiteScore(r.score, this.turnAt(ply)) : null)) };
+      this.evals = g.review.evals.slice();
+      this.ctx.save();
+      this.renderReview();
+      this.renderMoves();
+      this.renderExtras();
+    } finally {
+      this.reviewing = false;
+      $('coach-review').disabled = false;
+      $('coach-review').textContent = 'Review game';
+    }
+  }
+
+  renderReview() {
+    const g = this.g;
+    const box = $('coach-review-box');
+    if (!g?.review || g.review.labels.length !== g.moves.length) {
+      box.hidden = true;
+      return;
+    }
+    box.hidden = false;
+    const { labels, evals } = g.review;
+    const counts = { w: {}, b: {} };
+    labels.forEach((l, i) => {
+      if (l) counts[this.turnAt(i)][l] = (counts[this.turnAt(i)][l] || 0) + 1;
+    });
+    const names = this.names();
+    const row = (c) => {
+      const k = counts[c];
+      const bits = [['blunder', 'blunder'], ['mistake', 'mistake'], ['inaccuracy', 'inaccuracy']]
+        .filter(([id]) => k[id]).map(([id, w]) => `<span class="tag ${id}">${k[id]} ${k[id] > 1 ? (w === 'inaccuracy' ? 'inaccuracies' : w + 's') : w}</span>`);
+      const good = (k.best || 0) + (k.good || 0);
+      return `<div class="rv-row"><b>${names[c]}</b> <span class="tag good">${good} good</span> ${bits.join(' ') || '<span class="muted">no mistakes</span>'}</div>`;
+    };
+    // Eval graph: White's share of the bar after each move.
+    const pts = evals.map((e, i) => `${(i / Math.max(1, evals.length - 1)) * 100},${100 - insight.whiteShare(e ?? 0)}`).join(' ');
+    const moments = labels
+      .map((l, i) => ({ l, i }))
+      .filter(({ l, i }) => (l === 'blunder' || l === 'mistake'))
+      .slice(0, 12)
+      .map(({ l, i }) => {
+        const num = Math.floor(i / 2) + 1;
+        return `<button class="moment ${l}" data-i="${i}">${num}${this.turnAt(i) === 'w' ? '.' : '…'} ${this.san(i, g.moves[i])} <small>${names[this.turnAt(i)] === 'You' ? 'you' : 'coach'} · ${l}</small></button>`;
+      }).join('');
+    box.innerHTML = `
+      <h3>Game review</h3>
+      ${row(g.color)}${row(g.color === 'w' ? 'b' : 'w')}
+      <svg class="graph" viewBox="0 0 100 100" preserveAspectRatio="none" id="rv-graph">
+        <rect x="0" y="0" width="100" height="100" class="graph-bg"/>
+        <polygon points="0,100 ${pts} 100,100" class="graph-white"/>
+        <line x1="0" y1="50" x2="100" y2="50" class="graph-mid"/>
+      </svg>
+      ${moments ? `<div class="moments-title">Key moments (tap to see the idea)</div><div class="moments">${moments}</div>` : ''}`;
   }
 
   // ----- Drawing -----
 
   redraw(move) {
-    const g = this.s.game;
+    const g = this.g;
     this.ctx.board.setOrientation(g ? g.color : this.s.color === 'b' ? 'b' : 'w');
+    this.ctx.board.setAutoShapes([]);
     drawPosition(this.ctx.board, this.chess, move ?? lastMove(this.chess), { wrong: [], right: [] });
     this.renderMoves();
+    this.renderExtras();
+  }
+
+  /** Eval bar and captured pieces for the position on the board. */
+  renderExtras(shownChess) {
+    const c = shownChess || (this.viewPly === null ? this.chess : this.chessAt(this.viewPly));
+    const g = this.g;
+    const me = g?.color || (this.s.color === 'b' ? 'b' : 'w');
+    const coachColor = me === 'w' ? 'b' : 'w';
+
+    // Captured pieces and points.
+    const { took, diff } = insight.material(c);
+    const pieces = (color, list) => list.map((t) => `<img src="${this.ctx.pieceUrl((color === 'w' ? 'b' : 'w') + t.toUpperCase())}" alt="${t}">`).join('');
+    const lead = (color) => {
+      const d = color === 'w' ? diff : -diff;
+      return d > 0 ? `<span class="lead">+${d}</span>` : '';
+    };
+    $('mat-me').innerHTML = `<span class="who">You</span><span class="caps">${pieces(me, took[me])}</span>${lead(me)}`;
+    $('mat-coach').innerHTML = `<span class="who">Coach</span><span class="caps">${pieces(coachColor, took[coachColor])}</span>${lead(coachColor)}`;
+
+    // Who's winning.
+    const bar = $('evalbar');
+    bar.hidden = !this.s.evalBar;
+    bar.classList.toggle('flipped', me === 'b');
+    const ply = this.idea ? null : this.shownPly();
+    const e = ply === null ? null : this.evals[ply];
+    if (ply !== null && c.isCheckmate()) {
+      this.setBar(c.turn() === 'w' ? -MATE : MATE, true);
+    } else if (ply !== null && (c.isDraw() || c.isStalemate())) {
+      this.setBar(0, true, '½');
+    } else if (e !== undefined && e !== null) {
+      this.setBar(e, true);
+    } else {
+      bar.classList.add('pending');
+    }
+  }
+
+  setBar(white, known, label) {
+    const bar = $('evalbar');
+    bar.classList.toggle('pending', !known);
+    $('eval-fill').style.height = `${insight.whiteShare(white)}%`;
+    const text = label || insight.evalText(white);
+    $('eval-label').textContent = text;
+    $('eval-label').className = white >= 0 ? 'top-white' : 'top-black';
+    bar.title = `Evaluation ${text} (White's view)`;
   }
 
   renderMoves() {
-    const h = this.chess.history();
+    const g = this.g;
+    const c = new Chess(g?.startFen || START);
+    const sans = [];
+    if (g) for (const m of g.moves) sans.push(applyUci(c, m)?.san || m);
+    const labels = g?.review?.labels || [];
+    const shown = this.shownPly();
     let html = '';
-    for (let i = 0; i < h.length; i += 2) {
-      html += `<span class="num">${i / 2 + 1}.</span><span>${h[i]}</span><span>${h[i + 1] || ''}</span>`;
+    for (let i = 0; i < sans.length; i += 2) {
+      html += `<span class="num">${i / 2 + 1}.</span>`;
+      for (const j of [i, i + 1]) {
+        if (j >= sans.length) { html += '<span></span>'; continue; }
+        const cls = [labels[j] ? `lbl-${labels[j]}` : '', j + 1 === shown ? 'current' : ''].join(' ');
+        html += `<button class="mv ${cls}" data-ply="${j + 1}">${sans[j]}</button>`;
+      }
     }
     const el = $('coach-moves');
     el.innerHTML = html;
-    el.scrollTop = el.scrollHeight;
+    const cur = el.querySelector('.current');
+    if (cur) cur.scrollIntoView({ block: 'nearest' });
+    $('coach-viewbar').hidden = this.viewPly === null || Boolean(this.idea);
+    if (this.viewPly !== null) $('view-label').textContent = `Move ${Math.ceil(this.viewPly / 2) || 0} of ${Math.ceil(sans.length / 2)}`;
   }
 
   update() {
-    const g = this.s.game;
-    const L = LEVELS.find((l) => l.id === (g?.level ?? this.s.level));
+    const g = this.g;
+    const L = this.level(g?.level ?? this.s.level);
+    const busy = this.thinking || Boolean(this.idea);
     $('coach-take').disabled = !g || g.moves.length === 0 || (g.moves.length === 1 && g.color === 'b' && !g.result);
     $('coach-hint').disabled = !this.myTurn();
     $('coach-resign').disabled = !this.playing();
+    $('coach-idea').disabled = !g || this.shownPly() === 0 || this.thinking;
+    $('coach-review').disabled = !g || g.moves.length < 2 || this.reviewing || (this.playing() && this.thinking);
+    this.renderReview();
+    $('coach-takebacks').textContent = g?.takebacks
+      ? `Take-backs this game: ${g.takebacks}` : '';
     if (!g) {
       this.ctx.setStatus('Play the coach', 'Pick a level and a color, then start a game.', '');
+      return;
+    }
+    if (this.viewPly !== null && !busy) {
+      this.ctx.setStatus('Looking back', 'Tap a move, use the arrows, or go back to the game.', '');
       return;
     }
     if (g.result) {
       const title = g.result === 'win' ? 'You won!' : g.result === 'loss' ? 'The coach won' : 'Draw';
       const rec = this.s.record[g.level] || { win: 0, loss: 0, draw: 0 };
-      this.ctx.setStatus(title, `${g.reason}. Against ${L.name}: ${rec.win} won, ${rec.loss} lost, ${rec.draw} drawn.`, g.result === 'win' ? 'good' : g.result === 'loss' ? 'bad' : '');
+      const tb = g.takebacks ? ` You took back ${g.takebacks} move${g.takebacks > 1 ? 's' : ''} this game.` : '';
+      this.ctx.setStatus(title, `${g.reason}. Against ${this.levelLabel(g.level)}: ${rec.win} won, ${rec.loss} lost, ${rec.draw} drawn.${tb}`, g.result === 'win' ? 'good' : g.result === 'loss' ? 'bad' : '');
       return;
     }
     const tip = this.lastTip;
     if (this.thinking) {
       if (tip) this.ctx.setStatus(tip.title, tip.text || 'The coach is thinking…', tip.tone);
-      else this.ctx.setStatus('The coach is thinking…', `${L.name} plays ${colorName(g.color === 'w' ? 'b' : 'w')}`, '');
+      else this.ctx.setStatus('The coach is thinking…', `${this.levelLabel(g.level)} plays ${colorName(g.color === 'w' ? 'b' : 'w')}`, '');
       return;
     }
     const check = this.chess.inCheck() ? 'You are in check! ' : '';
@@ -396,31 +804,49 @@ export class CoachMode {
     } else if (tip) {
       this.ctx.setStatus('Your move', `${tip.title}${tip.text ? ' ' + tip.text : ''} ${check}`.trim(), 'turn');
     } else {
-      this.ctx.setStatus('Your move', `${check}You play ${colorName(g.color)}.`, 'turn');
+      this.ctx.setStatus('Your move', `${check}You play ${colorName(g.color)} against ${this.levelLabel(g.level)}.`, 'turn');
     }
   }
 
   showGame() {
-    const g = this.s.game;
+    const g = this.g;
     const inGame = Boolean(g && !g.result);
     $('coach-setup').hidden = inGame;
     $('coach-game').hidden = !g;
     $('coach-new').hidden = inGame;
+    $('coach-evalbar').checked = this.s.evalBar;
   }
 
   renderSetup() {
     const s = this.s;
     $('coach-levels').innerHTML = LEVELS.map((l) => {
       const rec = s.record[l.id];
-      const score = rec && rec.win + rec.loss + rec.draw ? `<span class="rec">${rec.win}–${rec.loss}–${rec.draw}</span>` : '';
+      const played = rec && rec.win + rec.loss + rec.draw;
+      const score = played || rec?.takebacks
+        ? `<span class="rec">${played ? `${rec.win}–${rec.loss}–${rec.draw}` : ''}${rec.takebacks ? `<br>↩ ${rec.takebacks}` : ''}</span>` : '';
       return `<button class="level ${l.id === s.level ? 'active' : ''}" data-level="${l.id}">
-        <span class="lv-dots">${'●'.repeat(l.id)}${'○'.repeat(LEVELS.length - l.id)}</span>
+        <span class="lv-rating">~${l.rating}</span>
         <span class="lv-name">${l.name}</span><span class="lv-blurb">${l.blurb}</span>${score}</button>`;
     }).join('');
     for (const btn of document.querySelectorAll('#coach-color button')) {
       btn.classList.toggle('active', btn.dataset.color === s.color);
     }
     $('coach-tips').checked = s.tips;
+  }
+
+  onKey(e) {
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      const d = e.key === 'ArrowLeft' ? -1 : 1;
+      e.preventDefault();
+      if (this.idea) {
+        clearTimeout(this.ideaTimer);
+        this.stepIdea(d);
+      } else if (this.g) {
+        this.showPly(this.shownPly() + d);
+      }
+    } else if (e.key === 'Escape' && (this.idea || this.viewPly !== null)) {
+      this.backToGame();
+    }
   }
 
   bind() {
@@ -438,18 +864,55 @@ export class CoachMode {
       this.s.color = btn.dataset.color;
       this.ctx.save();
       this.renderSetup();
-      if (!this.s.game) this.redraw();
+      if (!this.g) this.redraw();
     });
     $('coach-tips').addEventListener('change', (e) => {
       this.s.tips = e.target.checked;
       this.ctx.save();
     });
+    $('coach-evalbar').addEventListener('change', (e) => {
+      this.s.evalBar = e.target.checked;
+      this.ctx.save();
+      this.renderExtras();
+      if (this.s.evalBar && this.g) this.analyzeAt(this.shownPly());
+    });
     $('coach-start').addEventListener('click', () => this.newGame());
     $('coach-hint').addEventListener('click', () => this.showHint());
     $('coach-take').addEventListener('click', () => this.takeBack());
+    $('coach-idea').addEventListener('click', () => this.explainShown());
+    $('coach-review').addEventListener('click', () => this.review());
     $('coach-new').addEventListener('click', () => {
       $('coach-setup').hidden = false;
       $('coach-setup').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
+    $('coach-moves').addEventListener('click', (e) => {
+      const btn = e.target.closest('.mv');
+      if (btn) this.showPly(Number(btn.dataset.ply));
+    });
+    $('view-prev').addEventListener('click', () => this.showPly(this.shownPly() - 1));
+    $('view-next').addEventListener('click', () => this.showPly(this.shownPly() + 1));
+    $('view-back').addEventListener('click', () => this.backToGame());
+    $('idea-prev').addEventListener('click', () => { clearTimeout(this.ideaTimer); this.stepIdea(-1); });
+    $('idea-next').addEventListener('click', () => { clearTimeout(this.ideaTimer); this.stepIdea(1); });
+    $('idea-replay').addEventListener('click', () => this.setIdeaTab(this.idea?.tab ?? 0));
+    $('idea-done').addEventListener('click', () => this.closeIdea(true));
+    $('idea-tabs').addEventListener('click', (e) => {
+      const btn = e.target.closest('button');
+      if (btn) this.setIdeaTab(Number(btn.dataset.i));
+    });
+    $('coach-review-box').addEventListener('click', (e) => {
+      const m = e.target.closest('.moment');
+      if (m) {
+        const i = Number(m.dataset.i);
+        this.showPly(i + 1);
+        this.explain(i);
+        return;
+      }
+      const graph = e.target.closest('#rv-graph');
+      if (graph) {
+        const r = graph.getBoundingClientRect();
+        this.showPly(Math.round(((e.clientX - r.left) / r.width) * this.g.moves.length));
+      }
     });
     // Two taps to resign, so it can't happen by accident.
     let armTimer = null;

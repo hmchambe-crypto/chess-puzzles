@@ -38,6 +38,7 @@ export class SquaresMode {
     b.setPosition({});
     b.setMarks({ last: [], check: null, hint: [], wrong: [], right: [] });
     b.setTapMode(true);
+    b.setAutoShapes([]);
     b.setOrientation(this.s.side === 'b' ? 'b' : 'w');
     this.applyCoords();
     this.renderSetup();
@@ -178,12 +179,12 @@ export class SquaresMode {
     if (this.s.game === 'find') this.answer(sq);
   }
 
-  async listen() {
-    if (!this.running || this.locked) return;
+  async listen({ hold = false } = {}) {
+    if (!this.running || this.locked || this.s.game !== 'name' || voice.isListening()) return;
     const btn = $('sq-mic');
     btn.classList.add('listening');
     try {
-      const heard = await voice.listen();
+      const heard = await voice.listen({ hold });
       const options = [...document.querySelectorAll('.sq-opt')].map((b) => b.dataset.sq);
       const sq = voice.firstSquare(heard, options);
       if (sq) this.answer(sq, document.querySelector(`.sq-opt[data-sq="${sq}"]`));
@@ -228,6 +229,6 @@ export class SquaresMode {
       const btn = e.target.closest('.sq-opt');
       if (btn) this.answer(btn.dataset.sq, btn);
     });
-    $('sq-mic').addEventListener('click', () => this.listen());
+    $('sq-mic').addEventListener('click', () => (voice.isListening() ? voice.stop() : this.listen()));
   }
 }

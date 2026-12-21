@@ -12,9 +12,16 @@ and can be added to the iPad Home Screen like a normal app.
 - Hints (first the piece, then the square), full solutions, streaks and history
 - Practice a focus such as mate in 2, forks or endgames
 - Swappable piece sets, boards and app colors in Settings, remembered on your device
-- **Play coach:** play full games against a built-in coach at five levels, from Beginner to Expert,
-  with a tip after each of your moves, hints and take-backs
-- **Voice moves:** tap the mic and say where a piece should go ("e4", "knight f3", "castle").
+- **Play coach:** play full games against a built-in coach at seven levels (about 300 to 1900 rating),
+  with a tip after each of your moves, hints and take-backs (counted per game and per level)
+  - Captured pieces and the points difference under the board, and a bar showing who's winning (can be switched off)
+  - **The idea:** for any move, yours or the coach's, plays out on the board why it was bad,
+    the threat it stopped, what it threatens, or the likely next moves
+  - **Review game:** marks every move (good, inaccuracy, mistake, blunder), draws a graph of the game
+    and lists the key moments
+  - Tap a move in the list (or use the arrow keys) to look back at earlier positions
+- **Draw on the board:** arrows and circles with Apple Pencil, or by two-finger clicking and dragging on a trackpad
+- **Voice moves:** tap the mic (or hold the space bar on a keyboard) and say where a piece should go ("e4", "knight f3", "castle").
   If two pieces can reach that square, you pick which one. Uses the browser's speech recognition
   (Safari on iPad needs Dictation turned on, and an internet connection)
 - **Squares:** a 30-second game for learning square names. *Find it* shows a name and you tap the
@@ -49,7 +56,8 @@ Plain HTML, CSS and JavaScript with no build step, so GitHub Pages serves the fi
 | `index.html`, `css/`, `js/` | The app |
 | `js/vendor/chess.js` | Chess rules ([chess.js](https://github.com/jhlywa/chess.js)) |
 | `js/engine.js`, `js/engine-worker.js` | The coach's chess engine, run in a background worker |
-| `js/coach.js`, `js/squares.js`, `js/voice.js` | Play coach, the square trainer, and voice moves |
+| `js/coach.js`, `js/insight.js` | Play coach, and turning engine output into tips, ideas and reviews |
+| `js/squares.js`, `js/voice.js` | The square trainer and voice moves |
 | `puzzles/puzzles.json` | Bundled puzzles |
 | `themes/` | Piece sets, boards and app styles |
 | `sw.js`, `manifest.webmanifest`, `icons/` | Offline support and Home Screen install |

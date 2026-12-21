@@ -1,0 +1,134 @@
+// Turning engine numbers into things a person can read: material counts,
+// "who's winning" percentages, move labels and one-line descriptions of a line.
+
+import { Chess } from './vendor/chess.js';
+import { MATE } from './engine.js';
+import { applyUci } from './chess-util.js';
+
+export const POINTS = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+const START_COUNT = { p: 8, n: 2, b: 2, r: 2, q: 1 };
+const NAMES = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
+const PLURAL = { p: 'pawns', n: 'knights', b: 'bishops', r: 'rooks', q: 'queens' };
+
+/**
+ * Pieces each side has taken, and the material difference.
+ * @returns {{ took: { w: string[], b: string[] }, diff: number }}  diff > 0 means White is ahead
+ */
+export function material(chess) {
+  const count = { w: { p: 0, n: 0, b: 0, r: 0, q: 0 }, b: { p: 0, n: 0, b: 0, r: 0, q: 0 } };
+  let diff = 0;
+  for (const row of chess.board()) {
+    for (const p of row) {
+      if (!p || p.type === 'k') continue;
+      count[p.color][p.type]++;
+      diff += (p.color === 'w' ? 1 : -1) * POINTS[p.type];
+    }
+  }
+  // What White took is what Black is missing (and the other way round).
+  const took = { w: [], b: [] };
+  for (const [taker, victim] of [['w', 'b'], ['b', 'w']]) {
+    for (const t of ['q', 'r', 'b', 'n', 'p']) {
+      const missing = Math.max(0, START_COUNT[t] - count[victim][t]);
+      for (let i = 0; i < missing; i++) took[taker].push(t);
+    }
+  }
+  return { took, diff };
+}
+
+/** Engine score (side to move's view) -> White's view. */
+export function whiteScore(score, turn) {
+  return turn === 'w' ? score : -score;
+}
+
+export function isMate(score) {
+  return Math.abs(score) > MATE - 200;
+}
+
+/** Text for an eval in White's view: "+1.4", "-0.3", "M3" / "-M2". */
+export function evalText(white) {
+  if (isMate(white)) {
+    const n = Math.ceil((MATE - Math.abs(white)) / 2);
+    return `${white > 0 ? '' : '-'}M${Math.max(1, n)}`;
+  }
+  const v = white / 100;
+  return `${v > 0 ? '+' : ''}${v.toFixed(1)}`;
+}
+
+/** 0..100: how much of the bar is White's. */
+export function whiteShare(white) {
+  if (isMate(white)) return white > 0 ? 100 : 0;
+  return 50 + 50 * (2 / (1 + Math.exp(-white / 350)) - 1);
+}
+
+/** How good a move was, from the drop in the mover's evaluation (centipawns). */
+export function classify(drop, wasBest) {
+  if (wasBest) return { id: 'best', label: 'Best move' };
+  if (drop <= 40) return { id: 'good', label: 'Good move' };
+  if (drop <= 120) return { id: 'inaccuracy', label: 'Inaccuracy' };
+  if (drop <= 300) return { id: 'mistake', label: 'Mistake' };
+  return { id: 'blunder', label: 'Blunder' };
+}
+
+/** Plays a UCI line from a FEN. Returns the chess.js moves (stops at the first illegal one). */
+export function playLine(fen, line) {
+  const c = new Chess(fen);
+  const out = [];
+  for (const u of line) {
+    const m = applyUci(c, u);
+    if (!m) break;
+    out.push(m);
+  }
+  return { moves: out, chess: c };
+}
+
+function listPieces(types) {
+  const counts = {};
+  for (const t of types) counts[t] = (counts[t] || 0) + 1;
+  const parts = Object.entries(counts)
+    .sort((a, b) => POINTS[b[0]] - POINTS[a[0]])
+    .map(([t, n]) => (n === 1 ? `${/^[aeiou]/.test(NAMES[t]) ? 'an' : 'a'} ${NAMES[t]}` : `${n} ${PLURAL[t]}`));
+  if (parts.length <= 1) return parts[0] || '';
+  return `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
+}
+
+/**
+ * Describes what happens along a line for `me` (the player's color), e.g.
+ * "You lose a bishop." / "The coach wins a pawn, and it's checkmate."
+ * @param names  { w: 'You', b: 'The coach' } style labels for each color
+ */
+export function describeLine(fen, line, names) {
+  const { moves, chess } = playLine(fen, line);
+  const took = { w: [], b: [] };
+  for (const m of moves) if (m.captured) took[m.color].push(m.captured);
+  const parts = [];
+  const net = { w: 0, b: 0 };
+  for (const c of ['w', 'b']) net[c] = took[c].reduce((s, t) => s + POINTS[t], 0) - took[c === 'w' ? 'b' : 'w'].reduce((s, t) => s + POINTS[t], 0);
+  if (chess.isCheckmate()) {
+    const winner = chess.turn() === 'w' ? 'b' : 'w';
+    parts.push(`${names[winner]} ${names[winner] === 'You' ? 'win' : 'wins'} by checkmate.`);
+  } else {
+    for (const c of ['w', 'b']) {
+      if (!took[c].length) continue;
+      parts.push(`${names[c]} ${names[c] === 'You' ? 'take' : 'takes'} ${listPieces(took[c])}.`);
+    }
+    const ahead = net.w > 0 ? 'w' : net.b > 0 ? 'b' : null;
+    if (ahead && parts.length > 1) parts.push(`${names[ahead]} ${names[ahead] === 'You' ? 'come' : 'comes'} out ${net[ahead]} point${net[ahead] === 1 ? '' : 's'} ahead.`);
+    if (!parts.length) parts.push('No material changes hands.');
+  }
+  return { text: parts.join(' '), moves, mate: chess.isCheckmate(), net };
+}
+
+/** "1. e4 e5 2. Nf3" style text for a line, starting from a FEN. */
+export function lineSan(fen, moves) {
+  const c = new Chess(fen);
+  let num = Number(fen.split(' ')[5]) || 1;
+  let white = c.turn() === 'w';
+  const out = [];
+  moves.forEach((m, i) => {
+    if (white) out.push(`${num}. ${m.san}`);
+    else out.push(i === 0 ? `${num}… ${m.san}` : m.san);
+    if (!white) num++;
+    white = !white;
+  });
+  return out;
+}
