@@ -4,6 +4,10 @@ import * as themes from './themes.js';
 import * as store from './store.js';
 import { loadPuzzles, pickPuzzle, recordResult, FOCUS_OPTIONS, countForFocus } from './puzzles.js';
 import { playMove } from './sound.js';
+import * as voice from './voice.js';
+import { CoachMode } from './coach.js';
+import { SquaresMode } from './squares.js';
+import { positionMap, kingInCheckSquare, tryMove as tryMoveOn, uci, pieceName } from './chess-util.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -17,49 +21,68 @@ let hintLevel = 0;
 let finished = false;
 let busy = false;      // opponent or solution moves are playing
 let autoNextTimer = null;
+let playerColor = 'w';
+let mode = 'puzzles';  // 'puzzles' | 'coach' | 'squares'
 
-const board = new Board($('board'), {
+const realBoard = new Board($('board'), {
   pieceUrl: (code) => themes.pieceUrl(state.settings.pieces, code),
   destsFor: (sq) => {
-    if (!puzzle || finished || busy) return [];
+    if (mode === 'coach') return coach.destsFor(sq);
+    if (mode !== 'puzzles' || !puzzle || finished || busy) return [];
     const piece = chess.get(sq);
     if (!piece || piece.color !== chess.turn()) return [];
     return chess.moves({ square: sq, verbose: true }).map((m) => m.to);
   },
-  onMove: (from, to) => onUserMove(from, to),
+  onMove: (from, to) => {
+    clearVoiceChoices();
+    if (mode === 'coach') coach.onMove(from, to);
+    else if (mode === 'puzzles') onUserMove(from, to);
+  },
+  onTap: (sq) => mode === 'squares' && squares.onTap(sq),
 });
+
+// Puzzle code keeps running (timers, animations) when another mode is open,
+// so it talks to the board through this wrapper, which only passes calls on
+// while the puzzle mode is showing.
+const board = new Proxy(realBoard, {
+  get(target, key) {
+    const v = target[key];
+    if (typeof v !== 'function') return v;
+    return (...args) => (mode === 'puzzles' || key === 'askPromotion' ? v.apply(target, args) : undefined);
+  },
+});
+
+function showStatus(title, sub = '', tone = '') {
+  $('status-title').textContent = title;
+  $('status-sub').textContent = sub;
+  $('status').className = 'status ' + tone;
+}
+
+const ctx = {
+  board: realBoard,
+  get state() { return state; },
+  save: () => store.save(state),
+  setStatus: showStatus,
+  playSound: (m) => playMove(state.settings.sound, m),
+};
+const coach = new CoachMode(ctx);
+const squares = new SquaresMode(ctx);
 
 // ---------- Rendering helpers ----------
 
-function positionMap() {
-  const map = {};
-  for (const row of chess.board()) {
-    for (const p of row) if (p) map[p.square] = p.color + p.type.toUpperCase();
-  }
-  return map;
-}
-
-function kingInCheckSquare() {
-  if (!chess.inCheck()) return null;
-  for (const row of chess.board()) {
-    for (const p of row) if (p && p.type === 'k' && p.color === chess.turn()) return p.square;
-  }
-  return null;
-}
-
 function drawPosition(move) {
-  board.setPosition(positionMap(), move);
+  board.setPosition(positionMap(chess), move);
   board.setMarks({
     last: move ? [move.from, move.to] : [],
-    check: kingInCheckSquare(),
+    check: kingInCheckSquare(chess),
     hint: [],
   });
 }
 
+let puzzleStatus = ['Loading puzzles…', '', ''];
 function setStatus(title, sub = '', tone = '') {
-  $('status-title').textContent = title;
-  $('status-sub').textContent = sub;
-  $('status').className = 'status ' + tone;
+  puzzleStatus = [title, sub, tone];
+  if (mode === 'puzzles') showStatus(title, sub, tone);
 }
 
 function colorName(c) {
@@ -104,17 +127,8 @@ function prettyTheme(t) {
 
 // ---------- Puzzle flow ----------
 
-function uci(m) {
-  return m.from + m.to + (m.promotion || '');
-}
-
-// chess.js throws on illegal moves; return null instead.
 function tryMove(move) {
-  try {
-    return chess.move(move);
-  } catch {
-    return null;
-  }
+  return tryMoveOn(chess, move);
 }
 
 function applyUci(u) {
@@ -134,7 +148,7 @@ async function startPuzzle(p) {
   busy = true;
   chess = new Chess(p.fen);
   // The first move in the data is the opponent's; the player has the other color.
-  const playerColor = chess.turn() === 'w' ? 'b' : 'w';
+  playerColor = chess.turn() === 'w' ? 'b' : 'w';
   board.setOrientation(playerColor);
   drawPosition(null);
   board.setMarks({ wrong: [], right: [] });
@@ -262,8 +276,8 @@ function showHint() {
   usedHint = true;
   const u = puzzle.moves[step];
   hintLevel = Math.min(2, hintLevel + 1);
-  const squares = hintLevel === 1 ? [u.slice(0, 2)] : [u.slice(0, 2), u.slice(2, 4)];
-  board.setMarks({ hint: squares });
+  const hintSquares = hintLevel === 1 ? [u.slice(0, 2)] : [u.slice(0, 2), u.slice(2, 4)];
+  board.setMarks({ hint: hintSquares });
   setStatus('Hint', hintLevel === 1 ? 'Move this piece. Tap Hint again to see where.' : 'Move here.', 'turn');
 }
 
@@ -301,7 +315,7 @@ async function applyAllThemes() {
   state.settings.style = themes.resolveId('styles', state.settings.style);
   await Promise.all([themes.applyBoard(state.settings.board), themes.applyStyle(state.settings.style)]);
   board.refreshPieceImages();
-  $('board').classList.toggle('no-coords', !state.settings.coords);
+  applyCoords();
   const set = r.pieces.find((s) => s.id === state.settings.pieces);
   $('piece-credit').textContent = set?.credit ? `Pieces: ${set.name} by ${set.credit}.` : '';
 }
@@ -356,6 +370,9 @@ async function renderSettings() {
   $('coords-toggle').checked = s.coords;
   $('sound-toggle').checked = s.sound;
   $('autonext-toggle').checked = s.autoNext;
+  $('voice-toggle').checked = s.voice && voice.supported;
+  $('voice-toggle').disabled = !voice.supported;
+  if (!voice.supported) $('voice-note').textContent = "Voice moves aren't available in this browser. They work in Safari on iPad and in Chrome.";
 }
 
 const KIND_TO_SETTING = { pieces: 'pieces', boards: 'board', styles: 'style' };
@@ -390,7 +407,8 @@ function bindSettings() {
       store.save(state);
       after?.();
     });
-  toggle('coords-toggle', 'coords', () => $('board').classList.toggle('no-coords', !state.settings.coords));
+  toggle('coords-toggle', 'coords', applyCoords);
+  toggle('voice-toggle', 'voice', updateVoiceBar);
   toggle('sound-toggle', 'sound');
   toggle('autonext-toggle', 'autoNext');
 
@@ -416,10 +434,145 @@ function bindSettings() {
   });
 }
 
+// ---------- Modes ----------
+
+function applyCoords() {
+  if (mode === 'squares') squares.applyCoords();
+  else $('board').classList.toggle('no-coords', !state.settings.coords);
+}
+
+function enterPuzzles() {
+  $('puzzle-panel').hidden = false;
+  showStatus(...puzzleStatus);
+  if (!puzzle) return;
+  board.setOrientation(playerColor);
+  drawPosition(lastMove());
+  board.setMarks({ wrong: [], right: [] });
+  board.setInteractive(!finished && !busy);
+  updateButtons();
+}
+
+function setMode(next) {
+  if (!['puzzles', 'coach', 'squares'].includes(next)) next = 'puzzles';
+  const prev = mode;
+  if (prev === next && document.body.dataset.mode) return;
+  voice.stop();
+  clearVoiceChoices();
+  if (prev === 'coach') coach.leave();
+  if (prev === 'squares') squares.leave();
+  if (prev === 'puzzles') $('puzzle-panel').hidden = true;
+  realBoard.setInteractive(false);
+  mode = next;
+  document.body.dataset.mode = next;
+  state.settings.mode = next;
+  store.save(state);
+  for (const btn of document.querySelectorAll('#mode-tabs button')) {
+    btn.setAttribute('aria-selected', String(btn.dataset.mode === next));
+  }
+  $('puzzle-stats').hidden = next !== 'puzzles';
+  applyCoords();
+  if (next === 'puzzles') enterPuzzles();
+  else if (next === 'coach') coach.enter();
+  else squares.enter();
+  updateVoiceBar();
+}
+
+// ---------- Voice moves ----------
+
+function updateVoiceBar() {
+  $('voice-bar').hidden = !(voice.supported && state.settings.voice && mode !== 'squares');
+}
+
+function clearVoiceChoices() {
+  $('voice-choices').innerHTML = '';
+}
+
+function voiceLegalMoves() {
+  if (mode === 'coach') return coach.legalMoves();
+  if (mode === 'puzzles' && puzzle && !finished && !busy) return chess.moves({ verbose: true });
+  return [];
+}
+
+function playVoiceMove(m) {
+  clearVoiceChoices();
+  realBoard.select(null);
+  if (mode === 'coach') coach.onMove(m.from, m.to);
+  else if (mode === 'puzzles') onUserMove(m.from, m.to);
+}
+
+let voiceChoices = [];
+
+async function onMic() {
+  if (voice.isListening()) {
+    voice.stop();
+    return;
+  }
+  clearVoiceChoices();
+  const help = $('voice-help');
+  if (!voiceLegalMoves().length) {
+    help.textContent = 'Wait until it is your move.';
+    return;
+  }
+  const startMode = mode;
+  $('mic-btn').classList.add('listening');
+  $('mic-label').textContent = 'Listening…';
+  help.textContent = 'Say the square, like “e4” or “knight f3”.';
+  let heard;
+  try {
+    heard = await voice.listen();
+  } catch (err) {
+    if (err.message) help.textContent = err.message;
+    return;
+  } finally {
+    $('mic-btn').classList.remove('listening');
+    $('mic-label').textContent = 'Say a move';
+  }
+  if (mode !== startMode) return;
+  const legal = voiceLegalMoves();
+  const { moves, parsed, heard: phrase } = voice.matchMoves(legal, heard);
+  if (moves.length === 1) {
+    help.textContent = `Heard “${phrase}”: ${moves[0].san}`;
+    playVoiceMove(moves[0]);
+  } else if (moves.length > 1) {
+    help.textContent = `Heard “${phrase}”. More than one piece can go to ${moves[0].to}. Which one?`;
+    voiceChoices = moves;
+    $('voice-choices').innerHTML = moves
+      .map((m, i) => `<button class="btn" data-i="${i}">${cap(pieceName(m.piece))} on ${m.from}</button>`)
+      .join('');
+    realBoard.setMarks({ hint: moves.map((m) => m.from) });
+  } else if (parsed?.square) {
+    help.textContent = `Heard “${phrase}”. None of your pieces can move to ${parsed.square}.`;
+  } else if (parsed?.castle) {
+    help.textContent = `Heard “${phrase}”. You can't castle right now.`;
+  } else {
+    help.textContent = `Heard “${phrase}”. Say a square, like “e4”.`;
+  }
+}
+
+const cap = (w) => w[0].toUpperCase() + w.slice(1);
+
+function bindVoice() {
+  $('mic-btn').addEventListener('click', onMic);
+  $('voice-choices').addEventListener('click', (e) => {
+    const btn = e.target.closest('button');
+    if (!btn) return;
+    const m = voiceChoices[Number(btn.dataset.i)];
+    const still = voiceLegalMoves().some((x) => x.from === m.from && x.to === m.to);
+    if (still) playVoiceMove(m);
+    else clearVoiceChoices();
+  });
+}
+
 // ---------- Start ----------
 
 async function init() {
   bindSettings();
+  bindVoice();
+  $('mode-tabs').addEventListener('click', (e) => {
+    const btn = e.target.closest('button');
+    if (btn) setMode(btn.dataset.mode);
+  });
+  setMode(state.settings.mode);
   $('hint-btn').addEventListener('click', showHint);
   $('solution-btn').addEventListener('click', showSolution);
   $('next-btn').addEventListener('click', nextPuzzle);

@@ -1,6 +1,6 @@
 # Chess Puzzles
 
-A chess puzzle app for iPad (and any browser). It runs entirely in the browser, works offline,
+A chess puzzle and practice app for iPad (and any browser). It runs entirely in the browser, works offline,
 and can be added to the iPad Home Screen like a normal app.
 
 **Play it:** https://hmchambe-crypto.github.io/chess-puzzles/
@@ -12,7 +12,14 @@ and can be added to the iPad Home Screen like a normal app.
 - Hints (first the piece, then the square), full solutions, streaks and history
 - Practice a focus such as mate in 2, forks or endgames
 - Swappable piece sets, boards and app colors in Settings, remembered on your device
-- Works offline after the first visit
+- **Play coach:** play full games against a built-in coach at five levels, from Beginner to Expert,
+  with a tip after each of your moves, hints and take-backs
+- **Voice moves:** tap the mic and say where a piece should go ("e4", "knight f3", "castle").
+  If two pieces can reach that square, you pick which one. Uses the browser's speech recognition
+  (Safari on iPad needs Dictation turned on, and an internet connection)
+- **Squares:** a 30-second game for learning square names. *Find it* shows a name and you tap the
+  square; *Name it* lights a square and you pick or say its name. Play from White's side, Black's or both
+- Works offline after the first visit (except voice input)
 
 ## Put it on your iPad
 
@@ -41,6 +48,8 @@ Plain HTML, CSS and JavaScript with no build step, so GitHub Pages serves the fi
 |------|------|
 | `index.html`, `css/`, `js/` | The app |
 | `js/vendor/chess.js` | Chess rules ([chess.js](https://github.com/jhlywa/chess.js)) |
+| `js/engine.js`, `js/engine-worker.js` | The coach's chess engine, run in a background worker |
+| `js/coach.js`, `js/squares.js`, `js/voice.js` | Play coach, the square trainer, and voice moves |
 | `puzzles/puzzles.json` | Bundled puzzles |
 | `themes/` | Piece sets, boards and app styles |
 | `sw.js`, `manifest.webmanifest`, `icons/` | Offline support and Home Screen install |

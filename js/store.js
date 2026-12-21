@@ -19,7 +19,10 @@ const DEFAULTS = {
     sound: true,
     autoNext: false,
     focus: 'all',
+    voice: true,
+    mode: 'puzzles',
   },
+  // coach and squares are added by their modes (see coach.js and squares.js).
 };
 
 export function load() {
@@ -42,5 +45,8 @@ export function save(state) {
 export function resetProgress(state) {
   const fresh = structuredClone(DEFAULTS);
   fresh.settings = state.settings;
+  // Only puzzle progress is reset; coach games and square-trainer scores stay.
+  if (state.coach) fresh.coach = state.coach;
+  if (state.squares) fresh.squares = state.squares;
   return fresh;
 }
