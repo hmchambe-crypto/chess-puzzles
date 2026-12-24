@@ -2,11 +2,14 @@ import { Chess } from './vendor/chess.js';
 import { Board } from './board.js';
 import * as themes from './themes.js';
 import * as store from './store.js';
-import { loadPuzzles, pickPuzzle, recordResult, FOCUS_OPTIONS, countForFocus } from './puzzles.js';
+import { Progress, MIN_RATING, clampRating } from './progress.js';
+import { loadPuzzles, pickPuzzle, ratingChange, FOCUS_OPTIONS, countForFocus } from './puzzles.js';
 import { play, playMove, SOUND_LIST } from './sound.js';
 import * as voice from './voice.js';
 import { CoachMode } from './coach.js';
 import { SquaresMode } from './squares.js';
+import { FriendsMode } from './friends.js';
+import * as online from './online.js';
 import { materialHtml } from './insight.js';
 import { positionMap, kingInCheckSquare, tryMove as tryMoveOn, uci, pieceName } from './chess-util.js';
 
@@ -25,12 +28,15 @@ let run = 0;           // goes up on every start or reset, so older timers know 
 let busy = false;      // opponent or solution moves are playing
 let autoNextTimer = null;
 let playerColor = 'w';
-let mode = 'puzzles';  // 'puzzles' | 'coach' | 'squares'
+let mode = 'puzzles';  // 'puzzles' | 'coach' | 'friends' | 'squares'
+
+/** The mode that plays whole games, if one is showing. */
+const gameMode = () => ({ coach, friends })[mode];
 
 const realBoard = new Board($('board'), {
   pieceUrl: (code) => themes.pieceUrl(state.settings.pieces, code),
   destsFor: (sq) => {
-    if (mode === 'coach') return coach.destsFor(sq);
+    if (gameMode()) return gameMode().destsFor(sq);
     if (mode !== 'puzzles' || !puzzle || finished || busy) return [];
     const piece = chess.get(sq);
     if (!piece || piece.color !== chess.turn()) return [];
@@ -38,7 +44,7 @@ const realBoard = new Board($('board'), {
   },
   onMove: (from, to) => {
     clearVoiceChoices();
-    if (mode === 'coach') coach.onMove(from, to);
+    if (gameMode()) gameMode().onMove(from, to);
     else if (mode === 'puzzles') onUserMove(from, to);
   },
   onTap: (sq) => mode === 'squares' && squares.onTap(sq),
@@ -81,10 +87,18 @@ const ctx = {
   setStatus: showStatus,
   playSound: moveSound,
   playEvent: eventSound,
+  refreshVoice: () => updateVoiceBar(),
+  accountDeleted: () => progress.forgetAccount(),
   iconUrl: (code) => themes.iconUrl(state.settings.pieces, code),
 };
 const coach = new CoachMode(ctx);
 const squares = new SquaresMode(ctx);
+const friends = new FriendsMode(ctx);
+const progress = new Progress({
+  getState: () => state,
+  save: () => store.save(state),
+  onChange: () => updateStats(),
+});
 
 // ---------- Rendering helpers ----------
 
@@ -132,8 +146,8 @@ function colorName(c) {
 function updateStats(delta) {
   const r = $('rating');
   r.textContent = state.rating;
-  r.classList.remove('up', 'down');
   if (delta) {
+    r.classList.remove('up', 'down');
     r.classList.add(delta > 0 ? 'up' : 'down');
     setTimeout(() => r.classList.remove('up', 'down'), 1500);
   }
@@ -141,6 +155,10 @@ function updateStats(delta) {
   $('solved-count').textContent = state.solved;
   $('failed-count').textContent = state.failed;
   $('best-streak').textContent = state.bestStreak;
+  $('start-card').hidden = state.started;
+  $('start-now').textContent = state.rating;
+  $('start-keep').textContent = `Keep ${state.rating}`;
+  renderSaved();
   $('history').innerHTML = state.history
     .map((h) => `<span class="${h.delta > 0 ? 'plus' : 'minus'} ${h.result}" title="Puzzle ${h.rating}${h.result === 'assist' ? ', solved with a hint' : ''}">${h.delta > 0 ? '+' : ''}${h.delta}</span>`)
     .join('');
@@ -309,8 +327,8 @@ function lastMove() {
 
 function grade(result) {
   graded = true;
-  const delta = recordResult(state, puzzle, result);
-  store.save(state);
+  const delta = ratingChange(state, puzzle, result);
+  progress.record({ kind: 'result', id: puzzle.id, result, delta, rating: puzzle.rating });
   updateStats(delta);
   return delta;
 }
@@ -519,12 +537,72 @@ function bindSettings() {
       return;
     }
     clearTimeout(armTimer);
-    state = store.resetProgress(state);
-    store.save(state);
+    progress.record({ kind: 'reset' });  // coach games and square-trainer scores stay
     updateStats();
     btn.classList.remove('armed');
     btn.textContent = 'Progress reset';
   });
+}
+
+// ---------- Puzzle rating ----------
+
+const LEVELS = [[500, 'New to chess'], [800, 'Beginner'], [1200, 'Casual player'], [1600, 'Club player'], [2000, 'Strong player']];
+const MAX_START = 2800;  // the hardest puzzles are about 2900
+let startPick = 1200;
+
+const SAVED_TEXT = {
+  out: ['Saved on this device only', 'Log in with your email to keep your rating if this device clears it, and to have it on your other devices.'],
+  saving: ['Saving to your account…', ''],
+  saved: ['Saved to your account', 'Log in on another device to carry on there.'],
+  waiting: ['Not in your account yet', 'It’s safe on this device and will be saved when the server can be reached.'],
+};
+
+function renderSaved() {
+  const [title, note] = SAVED_TEXT[progress.status];
+  $('saved-title').textContent = title;
+  $('saved-note').textContent = note;
+  $('saved-login').hidden = progress.status !== 'out';
+  $('saved').hidden = !online.available;
+}
+
+function pickStart(rating) {
+  startPick = Math.min(MAX_START, clampRating(rating));
+  $('start-pick').textContent = startPick;
+  $('start-use').textContent = `Start from ${startPick}`;
+  $('start-less').disabled = startPick <= MIN_RATING;
+  $('start-more').disabled = startPick >= MAX_START;
+  for (const btn of $('start-levels').children) btn.setAttribute('aria-pressed', String(Number(btn.dataset.rating) === startPick));
+}
+
+function openRating() {
+  pickStart(state.rating);
+  $('rating-sheet').hidden = false;
+}
+
+function setStart(rating) {
+  progress.record({ kind: 'start', rating });
+  updateStats();
+  $('rating-sheet').hidden = true;
+  // Swap an untouched puzzle for one that fits the new rating.
+  if (puzzle && !graded && !usedHint && step <= 1) nextPuzzle();
+}
+
+function bindRating() {
+  $('start-levels').innerHTML = LEVELS.map(([r, label]) => `<button class="btn" data-rating="${r}"><b>${r}</b><small>${label}</small></button>`).join('');
+  $('start-levels').addEventListener('click', (e) => {
+    const btn = e.target.closest('button');
+    if (btn) pickStart(Number(btn.dataset.rating));
+  });
+  $('rating-btn').addEventListener('click', openRating);
+  $('start-choose').addEventListener('click', openRating);
+  $('start-keep').addEventListener('click', () => setStart(state.rating));
+  $('start-less').addEventListener('click', () => pickStart(startPick - 50));
+  $('start-more').addEventListener('click', () => pickStart(startPick + 50));
+  $('start-use').addEventListener('click', () => setStart(startPick));
+  const close = () => ($('rating-sheet').hidden = true);
+  $('rating-close').addEventListener('click', close);
+  $('rating-sheet').addEventListener('click', (e) => e.target === $('rating-sheet') && close());
+  $('saved-login').addEventListener('click', () => { close(); setMode('friends'); });
 }
 
 // ---------- Modes ----------
@@ -546,12 +624,13 @@ function enterPuzzles() {
 }
 
 function setMode(next) {
-  if (!['puzzles', 'coach', 'squares'].includes(next)) next = 'puzzles';
+  if (!['puzzles', 'coach', 'friends', 'squares'].includes(next) || (next === 'friends' && !online.available)) next = 'puzzles';
   const prev = mode;
   if (prev === next && document.body.dataset.mode) return;
   voice.stop();
   clearVoiceChoices();
   if (prev === 'coach') coach.leave();
+  if (prev === 'friends') friends.leave();
   if (prev === 'squares') squares.leave();
   if (prev === 'puzzles') $('puzzle-panel').hidden = true;
   realBoard.setInteractive(false);
@@ -569,6 +648,7 @@ function setMode(next) {
   applyCoords();
   if (next === 'puzzles') enterPuzzles();
   else if (next === 'coach') coach.enter();
+  else if (next === 'friends') friends.enter();
   else squares.enter();
   updateVoiceBar();
 }
@@ -576,7 +656,7 @@ function setMode(next) {
 // ---------- Voice moves ----------
 
 function updateVoiceBar() {
-  $('voice-bar').hidden = !(voice.supported && state.settings.voice && mode !== 'squares');
+  $('voice-bar').hidden = !(voice.supported && state.settings.voice && mode !== 'squares' && !(mode === 'friends' && !friends.playing()));
 }
 
 function clearVoiceChoices() {
@@ -584,7 +664,7 @@ function clearVoiceChoices() {
 }
 
 function voiceLegalMoves() {
-  if (mode === 'coach') return coach.legalMoves();
+  if (gameMode()) return gameMode().legalMoves();
   if (mode === 'puzzles' && puzzle && !finished && !busy) return chess.moves({ verbose: true });
   return [];
 }
@@ -592,7 +672,7 @@ function voiceLegalMoves() {
 function playVoiceMove(m) {
   clearVoiceChoices();
   realBoard.select(null);
-  if (mode === 'coach') coach.onMove(m.from, m.to);
+  if (gameMode()) gameMode().onMove(m.from, m.to);
   else if (mode === 'puzzles') onUserMove(m.from, m.to);
 }
 
@@ -667,10 +747,10 @@ function bindVoice() {
     else if (state.settings.voice) onMic(e, { hold: true });
   });
   addEventListener('keydown', (e) => {
-    if (mode === 'coach' && !isTyping(e) && !sheetOpen()) coach.onKey(e);
+    if (gameMode() && !isTyping(e) && !sheetOpen()) gameMode().onKey(e);
   });
   addEventListener('keyup', (e) => {
-    if (e.code !== 'Space' || isTyping(e)) return;
+    if (e.code !== 'Space' || isTyping(e) || sheetOpen()) return;
     e.preventDefault();
     voice.release();
   });
@@ -684,11 +764,32 @@ function bindVoice() {
   });
 }
 
+// ---------- Links into the app ----------
+
+/** Opens an invite link (?join=CODE), or a game from a notification (?game=ID). */
+function openLink(params) {
+  const join = params.get('join'), game = params.get('game');
+  if (!online.available || (!join && !game)) return false;
+  friends.openLink({ join, game });
+  setMode('friends');
+  return true;
+}
+
+function bindLinks() {
+  // A notification was tapped while the app was already open.
+  navigator.serviceWorker?.addEventListener('message', (e) => {
+    if (e.data?.type === 'open-game') openLink(new URLSearchParams({ game: e.data.game }));
+  });
+}
+
 // ---------- Start ----------
 
 async function init() {
   bindSettings();
+  bindRating();
   bindVoice();
+  bindLinks();
+  $('friends-tab').hidden = !online.available;
   $('mode-tabs').addEventListener('click', (e) => {
     const btn = e.target.closest('button');
     if (btn) setMode(btn.dataset.mode);
@@ -707,7 +808,12 @@ async function init() {
   } catch (err) {
     console.error('Theme loading failed', err);
   }
-  setMode(state.settings.mode);  // after the themes, which say where the piece images are
+  // After the themes, which say where the piece images are.
+  if (openLink(new URLSearchParams(location.search))) history.replaceState(null, '', location.pathname);
+  else setMode(state.settings.mode);
+  if (online.available && mode !== 'friends') friends.startQuietly();
+  progress.start();
+  navigator.storage?.persist?.().catch(() => {});  // ask the browser not to clear saved progress
 
   try {
     await loadPuzzles();

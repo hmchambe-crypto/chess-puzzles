@@ -1,16 +1,11 @@
 // Progress and settings, saved in this browser's localStorage.
 
+import { FRESH } from './progress.js';
+
 const KEY = 'chess-puzzles:v1';
 
 const DEFAULTS = {
-  rating: 1200,
-  games: 0,
-  solved: 0,
-  failed: 0,
-  streak: 0,
-  bestStreak: 0,
-  seen: [],      // recent puzzle ids, so puzzles don't repeat too soon
-  history: [],   // last results: { id, result: 'win'|'loss'|'assist', delta, rating }
+  ...FRESH,
   settings: {
     pieces: 'night3d',
     tilt: true,     // board tilted back in 3D
@@ -24,7 +19,8 @@ const DEFAULTS = {
     voice: true,
     mode: 'puzzles',
   },
-  // coach and squares are added by their modes (see coach.js and squares.js).
+  // coach and squares are added by their modes (see coach.js and squares.js),
+  // and sync by progress.js.
 };
 
 export function load() {
@@ -34,6 +30,8 @@ export function load() {
     if (raw.settings && raw.settings.tilt === undefined) {
       for (const key of ['pieces', 'board', 'style']) delete raw.settings[key];
     }
+    // Saved before you could choose a starting rating: carry on at the same pace.
+    raw.sinceStart ??= raw.games ?? 0;
     return { ...structuredClone(DEFAULTS), ...raw, settings: { ...DEFAULTS.settings, ...(raw.settings || {}) } };
   } catch {
     return structuredClone(DEFAULTS);
@@ -46,13 +44,4 @@ export function save(state) {
   } catch {
     // Storage full or disabled (private browsing): keep going without saving.
   }
-}
-
-export function resetProgress(state) {
-  const fresh = structuredClone(DEFAULTS);
-  fresh.settings = state.settings;
-  // Only puzzle progress is reset; coach games and square-trainer scores stay.
-  if (state.coach) fresh.coach = state.coach;
-  if (state.squares) fresh.squares = state.squares;
-  return fresh;
 }

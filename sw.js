@@ -2,7 +2,7 @@
 // Everything is served from the cache first, and refreshed in the background,
 // so a new version shows up the next time the app is opened.
 // Bump VERSION when you want every device to drop its old cache.
-const VERSION = 'v9';
+const VERSION = 'v11';
 const CACHE = `chess-puzzles-${VERSION}`;
 
 const SHELL = [
@@ -18,9 +18,13 @@ const SHELL = [
   'js/effects.js',
   'js/engine.js',
   'js/engine-worker.js',
+  'js/friends.js',
   'js/insight.js',
+  'js/online.js',
+  'js/online-config.js',
   'js/squares.js',
   'js/voice.js',
+  'js/progress.js',
   'js/projection.js',
   'js/puzzles.js',
   'js/sound.js',
@@ -34,6 +38,7 @@ const SHELL = [
   'js/vendor/chess.js',
   'js/vendor/mp4-muxer.js',
   'fonts/archivo-wide.woff2',
+  'js/vendor/supabase.js',
   'puzzles/puzzles.json',
   'themes/themes.json',
   'icons/icon-192.png',
@@ -102,5 +107,30 @@ self.addEventListener('fetch', (event) => {
     if (res) return res;
     if (req.mode === 'navigate') return (await cache.match('index.html')) || Response.error();
     return Response.error();
+  })());
+});
+
+// ---------- "Your turn" notifications (sent by supabase/functions/play) ----------
+
+self.addEventListener('push', (event) => {
+  const data = event.data?.json() ?? {};
+  event.waitUntil(self.registration.showNotification(data.title || 'Chess', {
+    body: data.body || 'Something happened in your game.',
+    icon: 'icons/icon-192.png',
+    tag: data.match || undefined,  // a newer message about the same game replaces the old one
+    data: { match: data.match },
+  }));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const game = event.notification.data?.match;
+  event.waitUntil((async () => {
+    const [open] = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    if (open) {
+      if (game) open.postMessage({ type: 'open-game', game });
+      return open.focus();
+    }
+    return self.clients.openWindow(game ? `./?game=${game}` : './');
   })());
 });

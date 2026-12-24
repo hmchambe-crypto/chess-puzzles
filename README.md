@@ -8,7 +8,8 @@ and can be added to the iPad Home Screen like a normal app.
 ## Features
 
 - Thousands of rated puzzles from the Lichess puzzle database, bundled in the app
-- Your rating adapts as you play, and puzzles are picked near your rating
+- Choose your starting rating (tap the rating at the top to change it). It goes up or down as you play, and puzzles are picked near it
+- Log in with your email to keep your rating and history in your account and on all your devices. Offline results are added later
 - Hints (first the piece, then the square), full solutions, streaks and history (blue for points gained, yellow for points lost)
 - **Reset** puts a puzzle back to its original position, even after you solve it. Playing it again doesn't change your rating
 - Captured pieces and the points difference under the board
@@ -31,6 +32,9 @@ and can be added to the iPad Home Screen like a normal app.
     Quiet moves fly by, captures hit hard, and the biggest moments freeze to show other good moves before the real one lands.
     The coach's rating and the sound can be switched off. Needs iOS 16.4 or later, and iOS 26 for sound
   - Tap a move in the list (or use the arrow keys) to look back at earlier positions
+- **Friends:** play people you know, over days. Log in with a code sent to your email (no password), add friends by
+  username or send an invite link, and pick 1, 3 or 7 days for each move. Running out of time loses the game.
+  Games are saved online, there's a leaderboard for you and your friends, and you can turn on "your turn" notifications
 - **Draw on the board:** arrows and circles with Apple Pencil, or by two-finger clicking and dragging on a trackpad
 - **Voice moves:** tap the mic (or hold the space bar on a keyboard) and say where a piece should go ("e4", "knight f3", "castle").
   If two pieces can reach that square, you pick which one. Uses the browser's speech recognition
@@ -38,7 +42,7 @@ and can be added to the iPad Home Screen like a normal app.
 - **Squares:** a 30-second game for learning square names. *Find it* shows a name and you tap the
   square; *Name it* lights a square and you pick or say its name. Play from White's side, Black's or both
 - Fits phones too: the tabs sit at the bottom, and the board, captured pieces and main buttons share one screen
-- Works offline after the first visit (except voice input)
+- Works offline after the first visit (except voice input and games with friends)
 
 ## Put it on your iPad
 
@@ -46,7 +50,8 @@ and can be added to the iPad Home Screen like a normal app.
 2. Tap the **Share** button, then **Add to Home Screen**.
 3. Open it from the new icon. It runs full screen and works without internet.
 
-Progress is saved in Safari on that device. Clearing website data resets it.
+Without logging in, progress is saved only in the browser or Home Screen app you play in. Safari and the Home Screen icon
+each keep their own, and clearing website data resets it. Log in from the Friends tab to keep your puzzle rating in your account.
 
 ## Add your own designs
 
@@ -73,11 +78,19 @@ Plain HTML, CSS and JavaScript with no build step, so GitHub Pages serves the fi
 | `js/video/` | Highlight videos: `director.js` picks the moments, `scene.js` draws them, `soundtrack.js` makes the music, `export.js` writes the file |
 | `js/sound.js` | Sounds, made in code (no audio files) |
 | `js/squares.js`, `js/voice.js` | The square trainer and voice moves |
+| `js/friends.js`, `js/online.js`, `js/online-config.js` | Games with friends: the screens, the connection, and which server to use |
+| `supabase/` | The server side of those games: database rules, and the function that checks moves and sends notifications |
+| `js/store.js`, `js/progress.js` | What's saved on the device, and puzzle progress saved to the account |
 | `puzzles/puzzles.json` | Bundled puzzles |
 | `themes/` | Piece sets, boards and app styles |
 | `sw.js`, `manifest.webmanifest`, `icons/` | Offline support and Home Screen install |
 | `scripts/pieces3d/` | 3D models of the pieces, and the script that draws them |
 | `scripts/build_puzzles.py` | Picks puzzles from the Lichess database |
+
+The server is a [Supabase](https://supabase.com) project. To run your own copy, apply `supabase/migrations` and deploy
+`supabase/functions/play` to a project, put its address and publishable key in `js/online-config.js`, and set up email in
+the project's Authentication settings: a custom SMTP sender, and `{{ .Token }}` (the code) in the *Magic link or OTP* and
+*Confirm sign up* templates.
 
 To try it on a computer, run `python3 -m http.server` in this folder and open http://localhost:8000.
 
