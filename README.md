@@ -28,6 +28,9 @@ and can be added to the iPad Home Screen like a normal app.
   - **Review game:** marks every move (good, inaccuracy, mistake, blunder), draws a graph of the game
     and lists the key moments
   - Tap a move in the list (or use the arrow keys) to look back at earlier positions
+- **Friends:** play people you know, over days. Log in with a code sent to your email (no password), add friends by
+  username or send an invite link, and pick 1, 3 or 7 days for each move. Running out of time loses the game.
+  Games are saved online, there's a leaderboard for you and your friends, and you can turn on "your turn" notifications
 - **Draw on the board:** arrows and circles with Apple Pencil, or by two-finger clicking and dragging on a trackpad
 - **Voice moves:** tap the mic (or hold the space bar on a keyboard) and say where a piece should go ("e4", "knight f3", "castle").
   If two pieces can reach that square, you pick which one. Uses the browser's speech recognition
@@ -35,7 +38,7 @@ and can be added to the iPad Home Screen like a normal app.
 - **Squares:** a 30-second game for learning square names. *Find it* shows a name and you tap the
   square; *Name it* lights a square and you pick or say its name. Play from White's side, Black's or both
 - Fits phones too: the tabs sit at the bottom, and the board, captured pieces and main buttons share one screen
-- Works offline after the first visit (except voice input)
+- Works offline after the first visit (except voice input and games with friends)
 
 ## Put it on your iPad
 
@@ -69,11 +72,18 @@ Plain HTML, CSS and JavaScript with no build step, so GitHub Pages serves the fi
 | `js/board.js`, `js/projection.js`, `js/effects.js` | The board: input and pieces, the 3D tilt, and move effects |
 | `js/sound.js` | Sounds, made in code (no audio files) |
 | `js/squares.js`, `js/voice.js` | The square trainer and voice moves |
+| `js/friends.js`, `js/online.js`, `js/online-config.js` | Games with friends: the screens, the connection, and which server to use |
+| `supabase/` | The server side of those games: database rules, and the function that checks moves and sends notifications |
 | `puzzles/puzzles.json` | Bundled puzzles |
 | `themes/` | Piece sets, boards and app styles |
 | `sw.js`, `manifest.webmanifest`, `icons/` | Offline support and Home Screen install |
 | `scripts/pieces3d/` | 3D models of the pieces, and the script that draws them |
 | `scripts/build_puzzles.py` | Picks puzzles from the Lichess database |
+
+The server is a [Supabase](https://supabase.com) project. To run your own copy, apply `supabase/migrations` and deploy
+`supabase/functions/play` to a project, put its address and publishable key in `js/online-config.js`, and set up email in
+the project's Authentication settings: a custom SMTP sender, and `{{ .Token }}` (the code) in the *Magic link or OTP* and
+*Confirm sign up* templates.
 
 To try it on a computer, run `python3 -m http.server` in this folder and open http://localhost:8000.
 

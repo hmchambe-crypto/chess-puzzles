@@ -7,6 +7,8 @@ import { play, playMove, SOUND_LIST } from './sound.js';
 import * as voice from './voice.js';
 import { CoachMode } from './coach.js';
 import { SquaresMode } from './squares.js';
+import { FriendsMode } from './friends.js';
+import * as online from './online.js';
 import { materialHtml } from './insight.js';
 import { positionMap, kingInCheckSquare, tryMove as tryMoveOn, uci, pieceName } from './chess-util.js';
 
@@ -25,12 +27,15 @@ let run = 0;           // goes up on every start or reset, so older timers know 
 let busy = false;      // opponent or solution moves are playing
 let autoNextTimer = null;
 let playerColor = 'w';
-let mode = 'puzzles';  // 'puzzles' | 'coach' | 'squares'
+let mode = 'puzzles';  // 'puzzles' | 'coach' | 'friends' | 'squares'
+
+/** The mode that plays whole games, if one is showing. */
+const gameMode = () => ({ coach, friends })[mode];
 
 const realBoard = new Board($('board'), {
   pieceUrl: (code) => themes.pieceUrl(state.settings.pieces, code),
   destsFor: (sq) => {
-    if (mode === 'coach') return coach.destsFor(sq);
+    if (gameMode()) return gameMode().destsFor(sq);
     if (mode !== 'puzzles' || !puzzle || finished || busy) return [];
     const piece = chess.get(sq);
     if (!piece || piece.color !== chess.turn()) return [];
@@ -38,7 +43,7 @@ const realBoard = new Board($('board'), {
   },
   onMove: (from, to) => {
     clearVoiceChoices();
-    if (mode === 'coach') coach.onMove(from, to);
+    if (gameMode()) gameMode().onMove(from, to);
     else if (mode === 'puzzles') onUserMove(from, to);
   },
   onTap: (sq) => mode === 'squares' && squares.onTap(sq),
@@ -81,10 +86,12 @@ const ctx = {
   setStatus: showStatus,
   playSound: moveSound,
   playEvent: eventSound,
+  refreshVoice: () => updateVoiceBar(),
   iconUrl: (code) => themes.iconUrl(state.settings.pieces, code),
 };
 const coach = new CoachMode(ctx);
 const squares = new SquaresMode(ctx);
+const friends = new FriendsMode(ctx);
 
 // ---------- Rendering helpers ----------
 
@@ -546,12 +553,13 @@ function enterPuzzles() {
 }
 
 function setMode(next) {
-  if (!['puzzles', 'coach', 'squares'].includes(next)) next = 'puzzles';
+  if (!['puzzles', 'coach', 'friends', 'squares'].includes(next) || (next === 'friends' && !online.available)) next = 'puzzles';
   const prev = mode;
   if (prev === next && document.body.dataset.mode) return;
   voice.stop();
   clearVoiceChoices();
   if (prev === 'coach') coach.leave();
+  if (prev === 'friends') friends.leave();
   if (prev === 'squares') squares.leave();
   if (prev === 'puzzles') $('puzzle-panel').hidden = true;
   realBoard.setInteractive(false);
@@ -569,6 +577,7 @@ function setMode(next) {
   applyCoords();
   if (next === 'puzzles') enterPuzzles();
   else if (next === 'coach') coach.enter();
+  else if (next === 'friends') friends.enter();
   else squares.enter();
   updateVoiceBar();
 }
@@ -576,7 +585,7 @@ function setMode(next) {
 // ---------- Voice moves ----------
 
 function updateVoiceBar() {
-  $('voice-bar').hidden = !(voice.supported && state.settings.voice && mode !== 'squares');
+  $('voice-bar').hidden = !(voice.supported && state.settings.voice && mode !== 'squares' && !(mode === 'friends' && !friends.playing()));
 }
 
 function clearVoiceChoices() {
@@ -584,7 +593,7 @@ function clearVoiceChoices() {
 }
 
 function voiceLegalMoves() {
-  if (mode === 'coach') return coach.legalMoves();
+  if (gameMode()) return gameMode().legalMoves();
   if (mode === 'puzzles' && puzzle && !finished && !busy) return chess.moves({ verbose: true });
   return [];
 }
@@ -592,7 +601,7 @@ function voiceLegalMoves() {
 function playVoiceMove(m) {
   clearVoiceChoices();
   realBoard.select(null);
-  if (mode === 'coach') coach.onMove(m.from, m.to);
+  if (gameMode()) gameMode().onMove(m.from, m.to);
   else if (mode === 'puzzles') onUserMove(m.from, m.to);
 }
 
@@ -665,7 +674,7 @@ function bindVoice() {
     else if (state.settings.voice) onMic(e, { hold: true });
   });
   addEventListener('keydown', (e) => {
-    if (mode === 'coach' && !isTyping(e) && $('settings').hidden) coach.onKey(e);
+    if (gameMode() && !isTyping(e) && $('settings').hidden) gameMode().onKey(e);
   });
   addEventListener('keyup', (e) => {
     if (e.code !== 'Space' || isTyping(e)) return;
@@ -682,11 +691,31 @@ function bindVoice() {
   });
 }
 
+// ---------- Links into the app ----------
+
+/** Opens an invite link (?join=CODE), or a game from a notification (?game=ID). */
+function openLink(params) {
+  const join = params.get('join'), game = params.get('game');
+  if (!online.available || (!join && !game)) return false;
+  friends.openLink({ join, game });
+  setMode('friends');
+  return true;
+}
+
+function bindLinks() {
+  // A notification was tapped while the app was already open.
+  navigator.serviceWorker?.addEventListener('message', (e) => {
+    if (e.data?.type === 'open-game') openLink(new URLSearchParams({ game: e.data.game }));
+  });
+}
+
 // ---------- Start ----------
 
 async function init() {
   bindSettings();
   bindVoice();
+  bindLinks();
+  $('friends-tab').hidden = !online.available;
   $('mode-tabs').addEventListener('click', (e) => {
     const btn = e.target.closest('button');
     if (btn) setMode(btn.dataset.mode);
@@ -705,7 +734,10 @@ async function init() {
   } catch (err) {
     console.error('Theme loading failed', err);
   }
-  setMode(state.settings.mode);  // after the themes, which say where the piece images are
+  // After the themes, which say where the piece images are.
+  if (openLink(new URLSearchParams(location.search))) history.replaceState(null, '', location.pathname);
+  else setMode(state.settings.mode);
+  if (online.available && mode !== 'friends') friends.startQuietly();
 
   try {
     await loadPuzzles();
