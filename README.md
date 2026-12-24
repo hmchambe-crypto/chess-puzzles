@@ -11,6 +11,9 @@ and can be added to the iPad Home Screen like a normal app.
 - Your rating adapts as you play, and puzzles are picked near your rating
 - Hints (first the piece, then the square), full solutions, streaks and history
 - Practice a focus such as mate in 2, forks or endgames
+- A 3D look: a tilted board with standing wooden pieces that hop, knock each other off and topple the king at checkmate.
+  Settings can switch to a flat board, flat pieces, or no effects
+- Its own sound for moves, captures, castling, check, promotion, checkmate and more, with buttons in Settings to hear each one
 - Swappable piece sets, boards and app colors in Settings, remembered on your device
 - **Play coach:** play full games against a built-in coach at seven levels (about 300 to 1900 rating),
   with a tip after each of your moves, hints and take-backs (counted per game and per level)
@@ -57,10 +60,13 @@ Plain HTML, CSS and JavaScript with no build step, so GitHub Pages serves the fi
 | `js/vendor/chess.js` | Chess rules ([chess.js](https://github.com/jhlywa/chess.js)) |
 | `js/engine.js`, `js/engine-worker.js` | The coach's chess engine, run in a background worker |
 | `js/coach.js`, `js/insight.js` | Play coach, and turning engine output into tips, ideas and reviews |
+| `js/board.js`, `js/projection.js`, `js/effects.js` | The board: input and pieces, the 3D tilt, and move effects |
+| `js/sound.js` | Sounds, made in code (no audio files) |
 | `js/squares.js`, `js/voice.js` | The square trainer and voice moves |
 | `puzzles/puzzles.json` | Bundled puzzles |
 | `themes/` | Piece sets, boards and app styles |
 | `sw.js`, `manifest.webmanifest`, `icons/` | Offline support and Home Screen install |
+| `scripts/pieces3d/` | 3D models of the pieces, and the script that draws them |
 | `scripts/build_puzzles.py` | Picks puzzles from the Lichess database |
 
 To try it on a computer, run `python3 -m http.server` in this folder and open http://localhost:8000.

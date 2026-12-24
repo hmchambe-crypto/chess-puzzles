@@ -366,6 +366,7 @@ export class CoachMode {
     this.thinking = false;
     this.gen++;
     this.ctx.board.setInteractive(false);
+    this.ctx.playEvent(result, reason === 'Checkmate' ? 1500 : reason === 'You resigned' ? 0 : 600);
     this.renderSetup();
     this.showGame();
     this.update();
@@ -706,7 +707,7 @@ export class CoachMode {
 
     // Captured pieces and points.
     const { took, diff } = insight.material(c);
-    const pieces = (color, list) => list.map((t) => `<img src="${this.ctx.pieceUrl((color === 'w' ? 'b' : 'w') + t.toUpperCase())}" alt="${t}">`).join('');
+    const pieces = (color, list) => list.map((t) => `<img src="${this.ctx.iconUrl((color === 'w' ? 'b' : 'w') + t.toUpperCase())}" alt="${t}">`).join('');
     const lead = (color) => {
       const d = color === 'w' ? diff : -diff;
       return d > 0 ? `<span class="lead">+${d}</span>` : '';

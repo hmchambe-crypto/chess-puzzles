@@ -22,6 +22,12 @@ Everything the app can look like lives in this folder. There are three kinds:
    { "id": "wooden", "name": "Wooden", "credit": "Your name" }
    ```
 
+   Pictures don't have to be SVG: add `"ext": "webp"` (or `"png"`) for another format.
+
+   For pieces drawn standing up, like `staunton3d`, also add
+   `"standing": { "size": 1.52, "baseY": 0.8 }`. `size` is the width of the picture in
+   board squares, and `baseY` is how far down the picture the middle of the foot is (0 to 1).
+
 ## Add a board
 
 1. Make `boards/<id>.json`:
@@ -37,7 +43,8 @@ Everything the app can look like lives in this folder. There are three kinds:
    `lastMove` and `selected` are optional. To use a picture instead of flat colors,
    add `"image": "mint.jpg"` and put the picture in the `boards/` folder. It should
    be a square image of a whole 8×8 board with a1 dark, in the bottom-left corner.
-   `light` and `dark` are still used for the coordinate letters.
+   `light` and `dark` are still used for the coordinate letters. An optional `"frame"`
+   color (like `"#6b4a2b"`) tints the rim of the 3D board; otherwise it follows `dark`.
 2. Add a line to the `boards` list in `themes.json`:
    ```json
    { "id": "mint", "name": "Mint" }

@@ -1,6 +1,7 @@
 {
   "pieces": [
-    { "id": "cburnett", "name": "Cburnett", "credit": "Colin M.L. Burnett, GPLv2+ (via Lichess)" }
+    { "id": "staunton3d", "name": "3D Staunton", "credit": "Chess Puzzles", "ext": "webp", "standing": { "size": 1.52, "baseY": 0.8 } },
+    { "id": "cburnett", "name": "Flat", "credit": "Colin M.L. Burnett, GPLv2+ (via Lichess)" }
   ],
   "boards": [
     { "id": "green", "name": "Tournament Green" },

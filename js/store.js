@@ -12,7 +12,9 @@ const DEFAULTS = {
   seen: [],      // recent puzzle ids, so puzzles don't repeat too soon
   history: [],   // last results: { id, result: 'win'|'loss'|'assist', delta, rating }
   settings: {
-    pieces: 'cburnett',
+    pieces: 'staunton3d',
+    tilt: true,     // board tilted back in 3D
+    effects: true,  // hops, chips and rings when pieces move
     board: 'green',
     style: 'dark',
     coords: true,
@@ -28,6 +30,8 @@ const DEFAULTS = {
 export function load() {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) || '{}');
+    // Settings saved before the 3D look existed: switch to the 3D pieces once.
+    if (raw.settings && raw.settings.tilt === undefined) delete raw.settings.pieces;
     return { ...structuredClone(DEFAULTS), ...raw, settings: { ...DEFAULTS.settings, ...(raw.settings || {}) } };
   } catch {
     return structuredClone(DEFAULTS);

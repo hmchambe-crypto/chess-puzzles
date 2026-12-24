@@ -191,6 +191,9 @@
       <h3>Board</h3>
       <div class="choices" id="board-choices"></div>
 
+      <label class="row"><span>Tilt the board in 3D</span><input type="checkbox" id="tilt-toggle"></label>
+      <label class="row"><span>Move effects (hops, captures, check)</span><input type="checkbox" id="effects-toggle"></label>
+
       <h3>App style</h3>
       <div class="choices" id="style-choices"></div>
 
@@ -200,8 +203,11 @@
         <select id="focus-select"></select>
       </label>
       <label class="row"><span>Show coordinates</span><input type="checkbox" id="coords-toggle"></label>
-      <label class="row"><span>Move sounds</span><input type="checkbox" id="sound-toggle"></label>
       <label class="row"><span>Go to next puzzle automatically</span><input type="checkbox" id="autonext-toggle"></label>
+
+      <h3>Sounds</h3>
+      <label class="row"><span>Play sounds</span><input type="checkbox" id="sound-toggle"></label>
+      <div class="sound-list" id="sound-list" aria-label="Hear each sound"></div>
 
       <h3>Voice</h3>
       <label class="row"><span>Show the “Say a move” button</span><input type="checkbox" id="voice-toggle"></label>

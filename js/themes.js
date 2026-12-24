@@ -26,7 +26,26 @@ export function getRegistry() {
 }
 
 export function pieceUrl(setId, code) {
-  return new URL(`pieces/${setId}/${code}.svg`, ROOT).href;
+  const set = registry.pieces.find((p) => p.id === setId);
+  return new URL(`pieces/${setId}/${code}.${set?.ext || 'svg'}`, ROOT).href;
+}
+
+/** Small icons, like captured pieces: standing art is too fine for that, so it uses the flat set. */
+export function iconUrl(setId, code) {
+  const flat = standingArt(setId) && registry.pieces.find((p) => !p.standing);
+  return pieceUrl(flat ? flat.id : setId, code);
+}
+
+/** { size, baseY } for piece sets drawn standing up, or null for flat ones. */
+export function standingArt(setId) {
+  return registry.pieces.find((p) => p.id === setId)?.standing || null;
+}
+
+/** Mixes a hex color toward another, for the wooden rim around the board. */
+function mix(hex, other, amount) {
+  const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const a = rgb(hex), b = rgb(other);
+  return `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * amount)).join(', ')})`;
 }
 
 export async function getBoard(id) {
@@ -54,6 +73,9 @@ export async function applyBoard(id) {
   s.setProperty('--board-image', b.imageUrl ? `url("${b.imageUrl}")` : 'none');
   if (b.lastMove) s.setProperty('--sq-last', b.lastMove);
   if (b.selected) s.setProperty('--sq-selected', b.selected);
+  const rim = b.frame || (/^#[0-9a-f]{6}$/i.test(b.dark) ? b.dark : '#8a6a4a');
+  s.setProperty('--rim', mix(rim, '#4a2c18', 0.72));
+  s.setProperty('--rim-dark', mix(rim, '#1d0f07', 0.86));
   // Coordinates keep using real colors even on image boards.
   s.setProperty('--coord-light', b.light);
   s.setProperty('--coord-dark', b.dark);

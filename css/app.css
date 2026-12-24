@@ -13,6 +13,9 @@
   --sq-last: rgba(255, 235, 59, 0.45);
   --sq-selected: rgba(20, 85, 30, 0.5);
   --board-image: none;
+  --rim: #4a3a28;
+  --rim-dark: #2a1c12;
+  --board-ratio: 1;  /* height / width of the board drawing (set by js/board.js) */
 
   --header-h: 60px;
   --panel-w: 340px;
@@ -96,13 +99,13 @@ body.coach-board .board-area:has(.evalbar:not([hidden])) { --bar-w: 42px; }
 .board-row { display: flex; gap: 8px; width: 100%; justify-content: center; }
 .board-wrap {
   /* Largest square that fits next to the panel and under the header. */
-  width: min(100% - var(--bar-w), calc(100dvh - var(--header-h) - var(--gap) - var(--safe-t) - var(--safe-b) - var(--extra-h)));
-  aspect-ratio: 1;
+  width: min(100% - var(--bar-w), calc(100dvh - var(--header-h) - var(--gap) - var(--safe-t) - var(--safe-b) - var(--extra-h)) / var(--board-ratio));
+  aspect-ratio: 1 / var(--board-ratio);
 }
 .material { display: none; }
 body.coach-board .material {
   display: flex; justify-content: space-between; gap: 12px; height: 32px; margin-top: 8px;
-  width: min(100%, calc(100dvh - var(--header-h) - var(--gap) - var(--safe-t) - var(--safe-b) - var(--extra-h) + var(--bar-w)));
+  width: min(100%, calc(100dvh - var(--header-h) - var(--gap) - var(--safe-t) - var(--safe-b) - var(--extra-h)) / var(--board-ratio) + var(--bar-w));
 }
 .mat-side { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .mat-side .who { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
@@ -137,8 +140,8 @@ body.coach-board .material {
 @media (orientation: portrait), (max-width: 760px) {
   .layout { flex-direction: column; align-items: center; }
   .board-area { flex: none; width: 100%; }
-  .board-wrap { width: min(100% - var(--bar-w), calc(100dvh - var(--header-h) - 300px - var(--extra-h))); min-width: 280px; }
-  body.coach-board .material { width: min(100%, calc(100dvh - var(--header-h) - 300px - var(--extra-h) + var(--bar-w))); }
+  .board-wrap { width: min(100% - var(--bar-w), calc(100dvh - var(--header-h) - 300px - var(--extra-h)) / var(--board-ratio)); min-width: 280px; }
+  body.coach-board .material { width: min(100%, calc(100dvh - var(--header-h) - 300px - var(--extra-h)) / var(--board-ratio) + var(--bar-w)); }
   .panel { width: min(100%, 720px); overflow: visible; }
 }
 
@@ -147,16 +150,39 @@ body.coach-board .material {
   position: relative;
   width: 100%;
   height: 100%;
-  border-radius: 6px;
-  overflow: hidden;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
+}
+/* The squares. js/board.js sets the size, place and tilt of .plane and .shapes. */
+.plane {
+  position: absolute;
   background-image: var(--board-image);
   background-size: cover;
+  border-radius: 6px;
   box-shadow: 0 6px 24px rgba(0, 0, 0, .35);
 }
+.board:not(.tilt) .plane { overflow: hidden; }
+.edge { position: absolute; display: none; }
+.tilt .edge {
+  display: block; border-radius: 0 0 8px 8px;
+  background: linear-gradient(var(--rim), var(--rim-dark) 75%);
+  box-shadow: 0 14px 26px rgba(0, 0, 0, .5), 0 3px 6px rgba(0, 0, 0, .4);
+}
+.tilt .plane { border-radius: 0; box-shadow: none; }
+.tilt .plane::before {  /* wooden rim */
+  content: ""; position: absolute; inset: -4.5%; border-radius: 5px;
+  background: linear-gradient(100deg, rgba(255, 255, 255, .16), rgba(255, 255, 255, 0) 45%, rgba(0, 0, 0, .22)), var(--rim);
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .14), 0 0 24px rgba(0, 0, 0, .4);
+}
+.tilt .plane::after {  /* light falling across the board from the top left */
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(125deg, rgba(255, 255, 255, .26), rgba(255, 255, 255, .04) 38%, rgba(0, 0, 0, .2));
+  box-shadow: inset 0 0 0 2px rgba(0, 0, 0, .35), inset 0 0 14px rgba(0, 0, 0, .28);
+}
+.tilt .square { box-shadow: inset 1px 1px 0 rgba(255, 255, 255, .2), inset -1px -1px 0 rgba(0, 0, 0, .16); }
+
 .square {
   position: absolute;
   width: 12.5%;
@@ -194,26 +220,66 @@ body.coach-board .material {
 .coord.rank { left: 5%; top: 5%; }
 .square.light .coord { color: var(--coord-dark, var(--sq-dark)); }
 .square.dark .coord { color: var(--coord-light, var(--sq-light)); }
+.tilt .square .coord {  /* on the wooden rim, in front and on the left */
+  color: rgba(255, 240, 215, .85); font-size: calc(var(--sq) * .2); line-height: 1; text-align: center;
+}
+.tilt .coord.file { left: 0; right: 0; bottom: calc(var(--sq) * -.29); }
+.tilt .coord.rank { left: calc(var(--sq) * -.36); width: calc(var(--sq) * .36); top: 40%; }
 .board.no-coords .coord { display: none; }
 
+/* A piece is a point where its foot touches the board, placed by js/board.js.
+   Inside it, .lift moves the picture up and down while .shade stays on the board. */
 .piece {
-  position: absolute;
-  width: 12.5%;
-  height: 12.5%;
+  position: absolute; left: 0; top: 0; width: 0; height: 0;
   pointer-events: none;
-  z-index: 2;
+  z-index: 10;
+  transform-origin: 0 0;
   transition: transform .22s ease;
   will-change: transform;
 }
-.piece img { width: 100%; height: 100%; display: block; -webkit-user-drag: none; }
-.piece.dragging { transition: none; z-index: 5; }
-.piece.dragging img { transform: scale(1.15); }
+.piece.airborne { transition: transform var(--move-ms, 330ms) cubic-bezier(.45, .05, .4, 1); }
+.still .piece { transition: none; }
+.piece img {
+  position: absolute; width: var(--art); height: var(--art); max-width: none;
+  left: calc(var(--art) * -.5); top: calc(var(--art) * -1 * var(--art-base));
+  display: block; -webkit-user-drag: none;
+}
+.lift { position: absolute; transition: transform .14s ease-out; }
+.shade {
+  position: absolute; width: calc(var(--sq) * 1.06); height: calc(var(--sq) * .62);
+  left: calc(var(--sq) * -.4); top: calc(var(--sq) * -.27);
+  background: radial-gradient(closest-side, rgba(0, 0, 0, .55), rgba(0, 0, 0, .3) 55%, rgba(0, 0, 0, 0));
+  transition: transform .14s ease-out, opacity .14s ease-out;
+}
+.board:not(.upright) .shade { display: none; }
+.piece.picked .lift { transform: translateY(calc(var(--sq) * -.09)); }
+.piece.picked .shade { transform: translate(6%, 6%) scale(1.06); opacity: .8; }
+.piece.dragging { transition: none; z-index: 30 !important; }
+.piece.dragging .lift { transform: translateY(calc(var(--sq) * -.16)) scale(1.12); }
+.piece.dragging .shade { transform: translate(14%, 14%) scale(1.15); opacity: .6; }
+.piece.airborne .shade { animation: shade-hop var(--move-ms, 330ms) ease-in-out; }
+@keyframes shade-hop { 45% { transform: translate(12%, 12%) scale(1.12); opacity: .5; } }
 .piece.fading { opacity: 0; transition: opacity .2s ease; }
+.piece.knocked .shade { opacity: 0; }
+.piece.toppled .lift { transform: translate(calc(var(--sq) * -.1), 0) rotate(82deg); transition: transform .34s cubic-bezier(.6, 0, 1, .7); }
+.piece.toppled .shade { transform: translateX(32%) scaleX(1.5); }
 
-.shapes { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 4; pointer-events: none; }
+.fx { position: absolute; inset: -12%; width: 124%; height: 124%; z-index: 40; pointer-events: none; }
+.wave {
+  position: absolute; inset: 0; border-radius: 50%; pointer-events: none; z-index: 2; opacity: 0;
+  border: calc(var(--sq) * .06) solid rgba(255, 255, 255, .75);
+  animation: wave .45s ease-out;
+}
+.wave.capture { border-color: #ffd54f; border-width: calc(var(--sq) * .1); --spread: 1.75; animation-duration: .5s; }
+.wave.check { border-color: #fff; border-width: calc(var(--sq) * .11); box-shadow: 0 0 calc(var(--sq) * .2) #c00, inset 0 0 calc(var(--sq) * .2) #c00; --spread: 2.3; animation-duration: .65s; }
+.wave.promote { border-color: #ffd54f; --spread: 2.8; animation-duration: .8s; }
+@keyframes wave { from { transform: scale(.45); opacity: 1; } to { transform: scale(var(--spread, 1.3)); opacity: 0; } }
+.square.over::before { content: ""; position: absolute; inset: 0; background: rgba(255, 255, 255, .45); }
+
+.shapes { position: absolute; z-index: 25; overflow: visible; pointer-events: none; }
 
 .promo {
-  position: absolute; inset: 0; z-index: 10; background: rgba(0, 0, 0, .55);
+  position: absolute; inset: 0; z-index: 50; background: rgba(0, 0, 0, .55); border-radius: 8px;
   display: grid; place-items: center;
 }
 .promo-row { display: flex; gap: 8px; background: var(--surface); padding: 10px; border-radius: 12px; }
@@ -222,6 +288,9 @@ body.coach-board .material {
   border: 0; border-radius: 10px; background: var(--sq-light); padding: 6px; cursor: pointer;
 }
 .promo-row img { width: 100%; height: 100%; }
+/* Standing art has room around it for tall pieces, so show it larger in small frames. */
+.standing .promo-row button { background: var(--coord-dark, var(--sq-dark)); padding: 0; }
+.standing .promo-row img, .mini-board.standing img { transform: scale(1.22); transform-origin: 50% 60%; }
 
 /* ---------- Panel ---------- */
 .status {
@@ -305,6 +374,10 @@ body.coach-board .material {
 .row select { background: var(--bg); border: 0; border-radius: 8px; padding: 8px 10px; font-size: 16px; }
 .credits { color: var(--muted); font-size: 13px; margin-top: 28px; line-height: 1.5; }
 .credits a { color: var(--accent); }
+
+.sound-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.sound-list .btn { min-height: 44px; padding: 8px 14px; font-size: 15px; }
+.sound-list .btn::before { content: "▶"; font-size: 11px; margin-right: 8px; color: var(--accent); }
 
 /* ---------- Mode panels ---------- */
 #puzzle-panel, #coach-panel, #squares-panel { display: flex; flex-direction: column; gap: 12px; }
