@@ -3,7 +3,7 @@
 
 import { Chess } from './vendor/chess.js';
 import { LEVELS, MATE } from './engine.js';
-import { drawPosition, tryMove, applyUci, uci, lastMove, colorName, wait } from './chess-util.js';
+import { drawPosition, tryMove, applyUci, uci, lastMove, colorName, wait, showBoard } from './chess-util.js';
 import * as insight from './insight.js';
 
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
@@ -219,6 +219,7 @@ export class CoachMode {
     this.lastTip = null;
     this.showGame();
     this.redraw();
+    scrollTo(0, 0);
     this.resume();
   }
 
@@ -436,6 +437,7 @@ export class CoachMode {
     this.renderMoves();
     this.renderExtras();
     this.update();
+    showBoard();
   }
 
   backToGame() {
@@ -544,6 +546,7 @@ export class CoachMode {
     this.ctx.board.setInteractive(false);
     $('coach-idea-box').hidden = false;
     this.setIdeaTab(idea.tab);
+    showBoard();
   }
 
   setIdeaTab(t) {
@@ -729,7 +732,7 @@ export class CoachMode {
   setBar(white, known, label) {
     const bar = $('evalbar');
     bar.classList.toggle('pending', !known);
-    $('eval-fill').style.height = `${insight.whiteShare(white)}%`;
+    bar.style.setProperty('--share', `${insight.whiteShare(white)}%`);
     const text = label || insight.evalText(white);
     $('eval-label').textContent = text;
     $('eval-label').className = white >= 0 ? 'top-white' : 'top-black';
@@ -755,7 +758,12 @@ export class CoachMode {
     const el = $('coach-moves');
     el.innerHTML = html;
     const cur = el.querySelector('.current');
-    if (cur) cur.scrollIntoView({ block: 'nearest' });
+    if (cur) {
+      // Scroll only the list: scrollIntoView would also move the page on phones.
+      const top = cur.offsetTop - el.offsetTop;
+      if (top < el.scrollTop) el.scrollTop = top;
+      else if (top + cur.offsetHeight > el.scrollTop + el.clientHeight) el.scrollTop = top + cur.offsetHeight - el.clientHeight;
+    }
     $('coach-viewbar').hidden = this.viewPly === null || Boolean(this.idea);
     if (this.viewPly !== null) $('view-label').textContent = `Move ${Math.ceil(this.viewPly / 2) || 0} of ${Math.ceil(sans.length / 2)}`;
   }

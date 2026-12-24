@@ -39,7 +39,10 @@ export function material(chess) {
 export function materialHtml(chess, color, who, pieceUrl) {
   const { took, diff } = material(chess);
   const victim = color === 'w' ? 'b' : 'w';
-  const pieces = took[color].map((t) => `<img src="${pieceUrl(victim + t.toUpperCase())}" alt="${NAMES[t]}">`).join('');
+  const img = (t) => `<img src="${pieceUrl(victim + t.toUpperCase())}" alt="${NAMES[t]}">`;
+  // One group per kind of piece, so phones can put a gap between them.
+  const pieces = [...new Set(took[color])]
+    .map((t) => `<span class="grp ${t}">${took[color].filter((x) => x === t).map(img).join('')}</span>`).join('');
   const lead = color === 'w' ? diff : -diff;
   return `<span class="who">${who}</span><span class="caps">${pieces}</span>${lead > 0 ? `<span class="lead">+${lead}</span>` : ''}`;
 }
