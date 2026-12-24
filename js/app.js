@@ -383,7 +383,8 @@ async function applyAllThemes() {
   state.settings.pieces = themes.resolveId('pieces', state.settings.pieces);
   state.settings.board = themes.resolveId('boards', state.settings.board);
   state.settings.style = themes.resolveId('styles', state.settings.style);
-  await Promise.all([themes.applyBoard(state.settings.board), themes.applyStyle(state.settings.style)]);
+  const [boardTheme] = await Promise.all([themes.applyBoard(state.settings.board), themes.applyStyle(state.settings.style)]);
+  boardGlow = boardTheme.glow || null;
   realBoard.refreshPieceImages();
   applyView();
   if (puzzle) drawMaterial();
@@ -392,8 +393,11 @@ async function applyAllThemes() {
   $('piece-credit').textContent = set?.credit ? `Pieces: ${set.name} by ${set.credit}.` : '';
 }
 
+let boardGlow = null;
+
 function applyView() {
   realBoard.setView({
+    glow: boardGlow,
     tilt: state.settings.tilt,
     effects: state.settings.effects,
     standing: themes.standingArt(state.settings.pieces),

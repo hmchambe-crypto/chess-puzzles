@@ -73,9 +73,14 @@ export async function applyBoard(id) {
   s.setProperty('--board-image', b.imageUrl ? `url("${b.imageUrl}")` : 'none');
   if (b.lastMove) s.setProperty('--sq-last', b.lastMove);
   if (b.selected) s.setProperty('--sq-selected', b.selected);
-  const rim = b.frame || (/^#[0-9a-f]{6}$/i.test(b.dark) ? b.dark : '#8a6a4a');
-  s.setProperty('--rim', mix(rim, '#4a2c18', 0.72));
-  s.setProperty('--rim-dark', mix(rim, '#1d0f07', 0.86));
+  const plain = (/^#[0-9a-f]{6}$/i.test(b.dark) ? b.dark : '#8a6a4a');
+  s.setProperty('--rim', b.frame || mix(plain, '#4a2c18', 0.72));
+  s.setProperty('--rim-dark', b.frame ? mix(b.frame, '#000000', 0.6) : mix(plain, '#1d0f07', 0.86));
+  // Boards with a "glow" light up each side's moves in its own color.
+  document.documentElement.classList.toggle('glow', Boolean(b.glow));
+  s.setProperty('--glow-w', b.glow?.white || '#38b6ff');
+  s.setProperty('--glow-b', b.glow?.black || '#ff9a1f');
+  s.setProperty('--glow-check', b.glow?.check || '#ff2e7e');
   // Coordinates keep using real colors even on image boards.
   s.setProperty('--coord-light', b.light);
   s.setProperty('--coord-dark', b.dark);
@@ -87,6 +92,7 @@ export async function applyStyle(id) {
   const s = document.documentElement.style;
   const map = { background: '--bg', surface: '--surface', text: '--text', muted: '--muted', accent: '--accent', good: '--good', bad: '--bad' };
   for (const [key, cssVar] of Object.entries(map)) if (st[key]) s.setProperty(cssVar, st[key]);
+  document.documentElement.classList.toggle('stars', Boolean(st.stars));
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', st.background);
   return st;
 }

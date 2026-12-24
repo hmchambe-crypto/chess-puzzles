@@ -41,7 +41,12 @@ async function themeFiles() {
     const reg = await (await fetch('themes/themes.json', { cache: 'no-cache' })).json();
     const files = [];
     for (const p of reg.pieces || []) for (const c of PIECE_CODES) files.push(`themes/pieces/${p.id}/${c}.${p.ext || 'svg'}`);
-    for (const b of reg.boards || []) files.push(`themes/boards/${b.id}.json`);
+    for (const b of reg.boards || []) {
+      const url = `themes/boards/${b.id}.json`;
+      files.push(url);
+      const { image } = await fetch(url, { cache: 'no-cache' }).then((r) => r.json()).catch(() => ({}));
+      if (image) files.push(`themes/boards/${image}`);
+    }
     for (const s of reg.styles || []) files.push(`themes/styles/${s.id}.json`);
     return files;
   } catch {

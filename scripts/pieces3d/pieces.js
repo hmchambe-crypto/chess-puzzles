@@ -1,5 +1,5 @@
 // Models of the twelve chess pieces, used by render.mjs to draw the images in
-// themes/pieces/staunton3d/. Units: 1 = the side of one board square.
+// themes/pieces/staunton3d/ and night3d/. Units: 1 = the side of one board square.
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { Brush, Evaluator, SUBTRACTION } from 'three-bvh-csg';
@@ -191,9 +191,16 @@ function knight() {
 
 const BUILD = { K: king, Q: queen, R: rook, B: bishop, N: knight, P: pawn };
 
-const WOOD = {
-  w: { color: 0xe3c088, roughness: 0.42, clearcoat: 0.5, clearcoatRoughness: 0.25, env: 0.42, key: 2.5, rim: 0.4 },
-  b: { color: 0x1c1513, roughness: 0.38, clearcoat: 0.7, clearcoatRoughness: 0.22, env: 0.85, key: 3.0, rim: 2.6 },
+// Finishes: one folder of images in themes/pieces/ for each.
+export const FINISHES = {
+  staunton3d: {  // boxwood and ebony
+    w: { color: 0xe3c088, roughness: 0.42, clearcoat: 0.5, clearcoatRoughness: 0.25, env: 0.42, key: 2.5, rim: 0.4 },
+    b: { color: 0x1c1513, roughness: 0.38, clearcoat: 0.7, clearcoatRoughness: 0.22, env: 0.85, key: 3.0, rim: 2.6 },
+  },
+  night3d: {  // white porcelain and blue slate, for dark boards
+    w: { color: 0xb9c6d6, roughness: 0.36, clearcoat: 0.6, clearcoatRoughness: 0.22, env: 0.42, key: 2.5, rim: 1.4 },
+    b: { color: 0x2c354b, roughness: 0.4, clearcoat: 0.7, clearcoatRoughness: 0.25, env: 0.8, key: 2.7, rim: 4.2 },
+  },
 };
 
 /**
@@ -214,8 +221,8 @@ export function makeRenderer({ px, size, baseY, elevation }) {
   cam.position.set(0, 8 * sin(e), 8 * cos(e));
   cam.lookAt(0, 0, 0);
 
-  return (code) => {
-    const m = WOOD[code[0]];
+  return (finish, code) => {
+    const m = FINISHES[finish][code[0]];
     const scene = new THREE.Scene();
     scene.environment = env;
     scene.environmentIntensity = m.env;

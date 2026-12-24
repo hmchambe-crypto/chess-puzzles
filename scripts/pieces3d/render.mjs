@@ -1,4 +1,4 @@
-// Draws the "3D Staunton" piece images from the models in pieces.js.
+// Draws the 3D piece images from the models in pieces.js.
 // The app itself doesn't need this; run it only to change how the pieces look:
 //
 //   cd some/empty/folder && npm i three@0.170 three-mesh-bvh@0.7.8 three-bvh-csg@0.0.16 playwright
@@ -18,7 +18,7 @@ const OUT_PX = 384;
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const modules = path.resolve(process.argv[2] || 'node_modules');
-const out = path.resolve(process.argv[3] || path.join(here, '../../themes/pieces/staunton3d'));
+const out = path.resolve(process.argv[3] || path.join(here, '../../themes/pieces'));
 let chromium;
 try {
   ({ chromium } = createRequire(path.join(modules, 'x.js'))('playwright'));
@@ -30,10 +30,11 @@ const page = `<!doctype html><script type="importmap">{"imports":{
   "three":"/m/three/build/three.module.js","three/addons/":"/m/three/examples/jsm/",
   "three-mesh-bvh":"/m/three-mesh-bvh/src/index.js","three-bvh-csg":"/m/three-bvh-csg/src/index.js"}}</script>
 <script type="module">
-  import { makeRenderer } from '/pieces.js';
+  import { makeRenderer, FINISHES } from '/pieces.js';
   const draw = makeRenderer(${JSON.stringify(VIEW)});
-  window.shoot = (code) => {
-    let src = draw(code), w = src.width;
+  window.finishes = Object.keys(FINISHES);
+  window.shoot = ([finish, code]) => {
+    let src = draw(finish, code), w = src.width;
     // Halve in steps, which keeps edges smoother than one big jump.
     while (w > ${OUT_PX}) {
       const n = Math.max(${OUT_PX}, w / 2);
@@ -65,11 +66,13 @@ tab.on('pageerror', (e) => console.error(e));
 tab.on('console', (m) => m.type() === 'error' && console.error(m.text()));
 await tab.goto(`http://127.0.0.1:${server.address().port}/`);
 await tab.waitForFunction(() => window.shoot);
-await mkdir(out, { recursive: true });
-for (const color of 'wb') for (const type of 'KQRBNP') {
-  const data = await tab.evaluate((c) => window.shoot(c), color + type);
-  await writeFile(path.join(out, `${color}${type}.webp`), Buffer.from(data.split(',')[1], 'base64'));
+for (const finish of await tab.evaluate(() => window.finishes)) {
+  await mkdir(path.join(out, finish), { recursive: true });
+  for (const color of 'wb') for (const type of 'KQRBNP') {
+    const data = await tab.evaluate((c) => window.shoot(c), [finish, color + type]);
+    await writeFile(path.join(out, finish, `${color}${type}.webp`), Buffer.from(data.split(',')[1], 'base64'));
+  }
 }
 await browser.close();
 server.close();
-console.log(`Wrote 12 images to ${out}`);
+console.log(`Wrote the images to ${out}`);

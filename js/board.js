@@ -47,7 +47,7 @@ export class Board {
     this.userShapes = [];  // arrows/circles you draw: { from, to } (from === to is a circle)
     this.autoShapes = [];  // arrows the app draws: { from, to, color }
     this.drawing = null;
-    this.view = { tilt: false, effects: true, standing: null };
+    this.view = { tilt: false, effects: true, standing: null, glow: null };
     this.proj = new Projection(false);
     this.dropped = null;   // square a dragged piece was just dropped on
     this.pending = [];     // effects waiting for a piece to land
@@ -63,9 +63,11 @@ export class Board {
    * @param {boolean} view.tilt      show the board tilted in 3D
    * @param {boolean} view.effects   hops, chips, rings
    * @param {{size:number, baseY:number}|null} view.standing  set for piece art drawn standing up
+   * @param {{white:string, black:string, check:string}|null} view.glow  light colors, for boards that glow
    */
   setView(view) {
     this.view = { ...this.view, ...view };
+    this.effects.glow = this.view.glow;
     this.proj = new Projection(this.view.tilt);
     this.el.classList.toggle('tilt', this.view.tilt);
     this.el.classList.toggle('upright', this.view.tilt || Boolean(this.view.standing));
@@ -210,7 +212,9 @@ export class Board {
       const ex = x2 - ((x2 - x1) / len) * 0.3, ey = y2 - ((y2 - y1) / len) * 0.3;
       parts.push(`<line x1="${x1}" y1="${y1}" x2="${ex}" y2="${ey}" stroke="${col}" stroke-width="0.16" stroke-linecap="round" marker-end="url(#${id})" opacity="${op}"/>`);
     }
+    const beams = [...this.svg.querySelectorAll('.beam')];
     this.svg.innerHTML = `<defs>${[...defs].join('')}</defs>${parts.join('')}`;
+    this.svg.append(...beams);
   }
 
   placeEl(el, sq) {
@@ -371,9 +375,12 @@ export class Board {
       });
     }
     this.leaving.push(...captured.map(([, c]) => c));
+    const { glow } = this.view;
+    if (glow) this.beam(move.from, move.to, move.color === 'w' ? glow.white : glow.black, land + 450);
 
     this.later(land, () => {
-      this.effects.ring(this.squareEls[move.to], captured.length ? 'capture' : 'land');
+      this.effects.ring(this.squareEls[move.to], captured.length ? 'capture' : 'land', move.color);
+      if (glow) this.burstAt(move.to, { kind: move.color, count: 10, power: 0.7 });
       for (const [sq, c] of captured) this.knockOff(sq, c, move);
       if (move.promotion) {
         this.effects.ring(this.squareEls[move.to], 'promote');
@@ -383,9 +390,32 @@ export class Board {
       if (/[+#]/.test(san)) {
         const enemy = (move.color === 'w' ? 'b' : 'w') + 'K';
         const king = Object.entries(next).find(([, k]) => k.dataset.code === enemy);
+        if (king && glow && this.attacks(next, move.to, king[0])) this.beam(move.to, king[0], glow.check, 1100);
         if (king) this.strikeKing(king[0], king[1], san.includes('#'));
       }
     });
+  }
+
+  beam(from, to, color, ms) {
+    const mid = (sq) => this.cell(sq).map((v) => v + 0.5);
+    this.effects.beam(this.svg, mid(from), mid(to), color, ms);
+  }
+
+  /** Does the piece on `from` hit `to`? Tells a direct check from a discovered one. */
+  attacks(pieces, from, to) {
+    const type = pieces[from]?.dataset.code[1];
+    const dx = FILES.indexOf(to[0]) - FILES.indexOf(from[0]);
+    const dy = to[1] - from[1];
+    const ax = Math.abs(dx);
+    const ay = Math.abs(dy);
+    if (type === 'N') return ax * ay === 2;
+    if (type === 'P') return ax === 1 && ay === 1;
+    const straight = ax === 0 || ay === 0;
+    if (!(straight && 'RQ'.includes(type)) && !(ax === ay && 'BQ'.includes(type))) return false;
+    for (let i = 1; i < Math.max(ax, ay); i++) {
+      if (pieces[FILES[FILES.indexOf(from[0]) + Math.sign(dx) * i] + (Number(from[1]) + Math.sign(dy) * i)]) return false;
+    }
+    return true;
   }
 
   burstAt(sq, opts) {
@@ -433,8 +463,12 @@ export class Board {
   }
 
   renderMarks() {
+    const mover = this.position[this.marks.last[1]]?.[0];
     for (const [sq, div] of Object.entries(this.squareEls)) {
-      div.classList.toggle('last', this.marks.last.includes(sq));
+      const last = this.marks.last.includes(sq);
+      div.classList.toggle('last', last);
+      div.classList.toggle('by-w', last && mover === 'w');
+      div.classList.toggle('by-b', last && mover === 'b');
       div.classList.toggle('check', this.marks.check === sq);
       div.classList.toggle('hint', this.marks.hint.includes(sq));
       div.classList.toggle('wrong', this.marks.wrong.includes(sq));

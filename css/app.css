@@ -184,9 +184,9 @@ body:is(.coach-board, [data-mode="puzzles"]) .material {
   box-shadow: 0 14px 26px rgba(0, 0, 0, .5), 0 3px 6px rgba(0, 0, 0, .4);
 }
 .tilt .plane { border-radius: 0; box-shadow: none; }
-.tilt .plane::before {  /* wooden rim */
-  content: ""; position: absolute; inset: -4.5%; border-radius: 5px;
-  background: linear-gradient(100deg, rgba(255, 255, 255, .16), rgba(255, 255, 255, 0) 45%, rgba(0, 0, 0, .22)), var(--rim);
+.tilt .plane::before {  /* rim, with the board picture (if any) inside it */
+  content: ""; position: absolute; inset: -4.5%; padding: calc(var(--sq) * .36); border-radius: 5px;
+  background: var(--board-image) center / cover no-repeat content-box, linear-gradient(100deg, rgba(255, 255, 255, .16), rgba(255, 255, 255, 0) 45%, rgba(0, 0, 0, .22)), var(--rim);
   box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .14), 0 0 24px rgba(0, 0, 0, .4);
 }
 .tilt .plane::after {  /* light falling across the board from the top left */
@@ -304,6 +304,63 @@ body:is(.coach-board, [data-mode="puzzles"]) .material {
 /* Standing art has room around it for tall pieces, so show it larger in small frames. */
 .standing .promo-row button { background: var(--coord-dark, var(--sq-dark)); padding: 0; }
 .standing .promo-row img, .mini-board.standing img { transform: scale(1.22); transform-origin: 50% 60%; }
+
+/* ---------- Boards that glow ("glow" in themes/boards/*.json) ---------- */
+/* White's moves light up in one color, Black's in another (blue and orange, which
+   stay distinct for colorblind players). */
+.by-w { --glow: var(--glow-w); }
+.by-b { --glow: var(--glow-b); }
+.glow .square.last { z-index: 1; }
+.glow .square.last::after {
+  background: radial-gradient(circle, color-mix(in srgb, var(--glow) 72%, #fff), var(--glow) 75%); opacity: .88;
+  box-shadow: 0 0 calc(var(--sq) * .4) var(--glow);
+}
+.glow .square.check { z-index: 2; }
+.glow .square.check::after {
+  background: var(--glow-check); opacity: .9;
+  box-shadow: 0 0 calc(var(--sq) * .45) var(--glow-check), inset 0 0 0 calc(var(--sq) * .05) #fff;
+}
+/* White, because blue already means "White moved". */
+.glow .square.hint { z-index: 2; }
+.glow .square.hint::after { opacity: 1; background: rgba(255, 255, 255, .28); box-shadow: inset 0 0 0 calc(var(--sq) * .07) #fff, 0 0 calc(var(--sq) * .3) #fff; }
+.glow .square.selected::after { background: var(--sq-selected); box-shadow: inset 0 0 0 calc(var(--sq) * .04) #fff; opacity: 1; }
+.glow .square .dot { background: rgba(255, 255, 255, .5); }
+.glow .square .ring { box-shadow: inset 0 0 0 calc(var(--sq) * .06) rgba(255, 255, 255, .65); }
+.glow .square { box-shadow: inset 1px 1px 0 rgba(255, 255, 255, .07), inset -1px -1px 0 rgba(0, 0, 0, .4); }
+.glow .wave:is(.land, .capture) { border-color: color-mix(in srgb, var(--glow) 60%, #fff); box-shadow: 0 0 calc(var(--sq) * .25) var(--glow), inset 0 0 calc(var(--sq) * .15) var(--glow); --spread: 2.1; animation-duration: .7s; }
+.glow .wave.capture { --spread: 2.8; }
+.glow .wave.check { box-shadow: 0 0 calc(var(--sq) * .3) var(--glow-check), inset 0 0 calc(var(--sq) * .3) var(--glow-check); }
+.glow .tilt .plane::before { box-shadow: inset 0 0 0 1.5px rgba(150, 205, 255, .35), 0 0 34px rgba(56, 130, 255, .28); }
+.glow .tilt .plane::after { background: linear-gradient(rgba(4, 8, 18, .42), rgba(4, 8, 18, 0) 55%); }
+.glow .square .coord { color: #b9cbe6; }
+/* The flat black pieces need an outline on a dark board. */
+.glow .board:not(.standing) .piece img { filter: drop-shadow(0 0 1px #d5e4ff) drop-shadow(0 0 1px #d5e4ff); }
+
+/* Marks on right and wrong moves, so they don't depend on telling colors apart. */
+.square.right, .square.wrong { z-index: 3; }
+.square:is(.right, .wrong)::before {
+  position: absolute; right: -6%; top: -8%; z-index: 1; width: 1.5em; height: 1.5em; border-radius: 50%; background: #fff; color: #111;
+  font-size: calc(var(--sq) * .24); font-weight: 900; line-height: 1.5em; text-align: center; box-shadow: 0 1px 4px rgba(0, 0, 0, .5);
+}
+.square.right::before { content: "✓"; }
+.square.wrong::before { content: "✕"; }
+
+/* ---------- Night sky ("stars" in themes/styles/*.json) ---------- */
+.stars body { background: none; }
+.stars body::before, .stars body::after { content: ""; position: fixed; z-index: -1; pointer-events: none; }
+.stars body::before { inset: 0; background: radial-gradient(90% 60% at 35% 105%, #14295c, transparent), radial-gradient(70% 50% at 90% -5%, #10204a, transparent); }
+.stars body::after {
+  inset: -260px 0 0; opacity: .75;
+  background:
+    radial-gradient(circle at 40px 60px, #dcecff 1px, transparent 1.8px),
+    radial-gradient(circle at 190px 150px, #8fc4ff 1.4px, transparent 2.4px),
+    radial-gradient(circle at 120px 215px, #ffffff .8px, transparent 1.5px),
+    radial-gradient(circle at 235px 30px, #a9c6ee .8px, transparent 1.5px);
+  background-size: 260px 260px;
+  animation: drift 40s linear infinite;
+}
+@keyframes drift { to { transform: translateY(260px); } }
+@media (prefers-reduced-motion: reduce) { .stars body::after { animation: none; } }
 
 /* ---------- Panel ---------- */
 .status {

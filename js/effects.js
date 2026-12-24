@@ -7,6 +7,8 @@ const CHIPS = {
   gold: ['#fff3c4', '#ffd54f', '#ffb300'],
 };
 
+const SVG = 'http://www.w3.org/2000/svg';
+
 export class Effects {
   /** @param {HTMLElement} host positioned element the effects are drawn over */
   constructor(host) {
@@ -15,6 +17,7 @@ export class Effects {
     this.canvas.className = 'fx';
     this.g = this.canvas.getContext('2d');
     this.bits = [];
+    this.glow = null;  // { white, black, check } on boards that glow
     this.frame = this.frame.bind(this);
     host.appendChild(this.canvas);
   }
@@ -26,7 +29,7 @@ export class Effects {
    * @param {{ kind: 'w'|'b'|'gold', count?: number, power?: number }} opts
    */
   burst(x, y, unit, { kind, count = 18, power = 1 }) {
-    const colors = CHIPS[kind];
+    const colors = this.glow && kind !== 'gold' ? ['#ffffff', kind === 'w' ? this.glow.white : this.glow.black] : CHIPS[kind];
     for (let i = 0; i < count; i++) {
       const a = Math.random() * Math.PI * 2;
       const v = unit * (1.2 + Math.random() * 2.6) * power;
@@ -39,7 +42,7 @@ export class Effects {
         rot: a, spin: (Math.random() - 0.5) * 18,
         life: 0, span: 0.45 + Math.random() * 0.35,
         color: colors[i % colors.length],
-        round: kind === 'gold',
+        shape: kind === 'gold' ? 'dot' : this.glow ? 'shard' : 'chip',
       });
     }
     if (!this.running) {
@@ -69,7 +72,13 @@ export class Effects {
       g.translate(b.x, b.y);
       g.rotate(b.rot);
       g.fillStyle = b.color;
-      if (b.round) {
+      if (b.shape === 'shard') {
+        g.beginPath();
+        g.moveTo(b.size * 1.3, 0);
+        g.lineTo(-b.size, b.size * 0.8);
+        g.lineTo(-b.size, -b.size * 0.8);
+        g.fill();
+      } else if (b.shape === 'dot') {
         g.beginPath();
         g.arc(0, 0, b.size * 0.7, 0, Math.PI * 2);
         g.fill();
@@ -82,16 +91,33 @@ export class Effects {
     else this.running = false;
   }
 
-  /** A ring that spreads out on a square: 'land', 'capture', 'check' or 'promote'. */
-  ring(squareEl, kind) {
+  /**
+   * A ring that spreads out on a square: 'land', 'capture', 'check' or 'promote'.
+   * `color` is the side that caused it, for boards that glow.
+   */
+  ring(squareEl, kind, color = 'w') {
     const el = document.createElement('div');
-    el.className = `wave ${kind}`;
+    el.className = `wave ${kind} by-${color}`;
     squareEl.appendChild(el);
     setTimeout(() => el.remove(), 900);
   }
 
+  /** A streak of light between two board points (in cells) that fades away. */
+  beam(svg, [x1, y1], [x2, y2], color, ms = 700) {
+    const g = document.createElementNS(SVG, 'g');
+    g.setAttribute('class', 'beam');
+    for (const [width, stroke, opacity] of [[0.3, color, 0.25], [0.15, color, 0.6], [0.05, '#fff', 1]]) {
+      const l = document.createElementNS(SVG, 'line');
+      for (const [k, v] of Object.entries({ x1, y1, x2, y2, stroke, opacity, 'stroke-width': width, 'stroke-linecap': 'round' })) l.setAttribute(k, v);
+      g.appendChild(l);
+    }
+    svg.appendChild(g);
+    g.animate([{ opacity: 0 }, { opacity: 1, offset: 0.15 }, { opacity: 1, offset: 0.5 }, { opacity: 0 }], { duration: ms, fill: 'forwards' });
+    setTimeout(() => g.remove(), ms);
+  }
+
   clear() {
     this.bits = [];
-    this.host.querySelectorAll('.wave').forEach((el) => el.remove());
+    this.host.querySelectorAll('.wave, .beam').forEach((el) => el.remove());
   }
 }

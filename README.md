@@ -13,8 +13,9 @@ and can be added to the iPad Home Screen like a normal app.
 - **Reset** puts a puzzle back to its original position, even after you solve it. Playing it again doesn't change your rating
 - Captured pieces and the points difference under the board
 - Practice a focus such as mate in 2, forks or endgames
-- A 3D look: a tilted board with standing wooden pieces that hop, knock each other off and topple the king at checkmate.
+- A 3D look: a tilted board with standing pieces that hop, knock each other off and topple the king at checkmate.
   Settings can switch to a flat board, flat pieces, or no effects
+- A night look where White's moves glow blue and Black's glow orange, with light trails; wood and classic looks are in Settings
 - Its own sound for moves, captures, castling, check, promotion, checkmate and more, with buttons in Settings to hear each one
 - Swappable piece sets, boards and app colors in Settings, remembered on your device
 - **Play coach:** play full games against a built-in coach at seven levels (about 300 to 1900 rating),
