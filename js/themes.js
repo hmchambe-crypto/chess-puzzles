@@ -87,11 +87,25 @@ export async function applyBoard(id) {
   return b;
 }
 
+/** How light a hex color looks, from 0 to 1 (WCAG relative luminance). */
+function luminance(hex) {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const v = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** Text that's easy to read on a color: white if it stands out enough, or else near black. */
+const textOn = (hex) => (1.05 / (luminance(hex) + 0.05) >= 4.5 ? '#ffffff' : '#0b0d12');
+
 export async function applyStyle(id) {
   const st = await getStyle(id);
   const s = document.documentElement.style;
   const map = { background: '--bg', surface: '--surface', text: '--text', muted: '--muted', accent: '--accent', good: '--good', bad: '--bad' };
   for (const [key, cssVar] of Object.entries(map)) if (st[key]) s.setProperty(cssVar, st[key]);
+  for (const key of ['accent', 'good', 'bad']) if (st[key]) s.setProperty(`--on-${key}`, textOn(st[key]));
+  s.setProperty('--focus', luminance(st.background) < 0.2 ? '#f5c52b' : '#262421');
   document.documentElement.classList.toggle('stars', Boolean(st.stars));
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', st.background);
   return st;

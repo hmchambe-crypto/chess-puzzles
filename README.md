@@ -26,14 +26,14 @@ and can be added to the iPad Home Screen like a normal app.
   - Captured pieces and the points difference under the board, and a bar showing who's winning (can be switched off)
   - **The idea:** for any move, yours or the coach's, plays out on the board why it was bad,
     the threat it stopped, what it threatens, or the likely next moves
-  - **Review game:** marks every move (good, inaccuracy, mistake, blunder), draws a graph of the game
+  - **Review game:** marks every move (★ best, ✓ good, ?! inaccuracy, ? mistake, ?? blunder), draws a graph of the game
     and lists the key moments
   - **Make video:** turns the game into a vertical highlight video, up to about 45 seconds long, right on your device.
     Quiet moves fly by, captures hit hard, and the biggest moments freeze to show other good moves before the real one lands.
     The coach's rating and the sound can be switched off. Needs iOS 16.4 or later, and iOS 26 for sound
   - Tap a move in the list (or use the arrow keys) to look back at earlier positions
 - **Friends:** play people you know, over days. Log in with a code sent to your email (no password), add friends by
-  username or send an invite link, and pick 1, 3 or 7 days for each move. Running out of time loses the game.
+  username or send an invite link, and pick 1, 3 or 7 days for each move. Running out of time loses the game, or draws it if the other side could never checkmate.
   Games are saved online, there's a leaderboard for you and your friends, and you can turn on "your turn" notifications
 - **A rating for each type of game:** you enter your current ratings when you make an account. Games with friends move your
   daily rating; timed coach games move your bullet, blitz, rapid or classical one, unless you use a hint, a take-back or The idea

@@ -470,6 +470,7 @@ export class FriendsMode {
     const who = this.opponent(g);
     const won = g.result === this.myColor(g);
     const note = g.rated ? '' : ' Not counted on the leaderboard, because it ended before both players moved.';
+    if (g.result === 'draw' && g.reason === 'time') return ['Draw', `Time ran out, but the other side didn’t have enough pieces to checkmate.${note}`, ''];
     if (g.result === 'draw') return ['Draw', `${REASONS[g.reason] || ''}.${note}`, ''];
     const why = g.reason === 'time' ? (won ? `${who} ran out of time` : 'You ran out of time')
       : g.reason === 'resign' ? (won ? `${who} resigned` : 'You resigned') : REASONS[g.reason] || '';
@@ -579,7 +580,7 @@ export class FriendsMode {
       <div class="card"><h3>Leaderboard</h3>
         <select class="field" id="fr-board" aria-label="Type of game">${KINDS.map(([k, label]) => `<option value="${k}" ${k === this.board ? 'selected' : ''}>${label} (${k === 'daily' ? 'against friends' : 'against the coach'})</option>`).join('')}</select>
         <div id="fr-leaders">${this.leaderboardHtml()}</div>
-        ${friends.length ? '' : '<p class="note">Add a friend and they’ll show up here.</p>'}
+        <p class="note">${friends.length ? '' : 'Add a friend and they’ll show up here. '}Everyone enters their own starting ratings.</p>
       </div>
       ${done.length ? `<div class="card"><h3>Finished games</h3>${done.map((m) => this.gameRow(m)).join('')}</div>` : ''}
       <div class="card">

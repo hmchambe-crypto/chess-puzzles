@@ -51,8 +51,20 @@ export function coachThinkTime(left, tc, ply, random = Math.random) {
   return Math.max(Math.min(share, 5000, left / 4), Math.min(300, left / 4));
 }
 
-/** Running out of time is only a draw if the other side couldn't win: a bare king, or a king and one minor piece. */
+/**
+ * Running out of time is only a draw if the other side could never checkmate,
+ * however badly the game was played. internal.can_win in supabase/migrations
+ * does the same for games with friends, so keep the two in step.
+ */
 export function canWinOnTime(chess, color) {
-  const rest = chess.board().flat().filter((p) => p && p.color === color && p.type !== 'k');
-  return rest.length > 1 || (rest.length === 1 && !'bn'.includes(rest[0].type));
+  const all = chess.board().flat().filter((p) => p && p.type !== 'k');
+  const mine = all.filter((p) => p.color === color);
+  const theirs = all.filter((p) => p.color !== color);
+  if (mine.some((p) => 'pqr'.includes(p.type))) return true;
+  // A lone knight needs one of their own pieces in the king's way. A queen won't do: she can always step in.
+  if (mine.some((p) => p.type === 'n')) return mine.length > 1 || theirs.some((p) => p.type !== 'q');
+  if (!mine.length) return false;
+  // Only bishops: no mate if every piece left is a bishop on the same color of square, or a rook or queen of theirs.
+  const shades = new Set(all.filter((p) => p.type === 'b').map((p) => chess.squareColor(p.square)));
+  return shades.size > 1 || theirs.some((p) => 'pn'.includes(p.type));
 }
