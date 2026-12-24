@@ -28,6 +28,9 @@ and can be added to the iPad Home Screen like a normal app.
     the threat it stopped, what it threatens, or the likely next moves
   - **Review game:** marks every move (good, inaccuracy, mistake, blunder), draws a graph of the game
     and lists the key moments
+  - **Make video:** turns the game into a vertical highlight video, up to about 45 seconds long, right on your device.
+    Quiet moves fly by, captures hit hard, and the biggest moments freeze to show other good moves before the real one lands.
+    The coach's rating and the sound can be switched off. Needs iOS 16.4 or later, and iOS 26 for sound
   - Tap a move in the list (or use the arrow keys) to look back at earlier positions
 - **Friends:** play people you know, over days. Log in with a code sent to your email (no password), add friends by
   username or send an invite link, and pick 1, 3 or 7 days for each move. Running out of time loses the game.
@@ -74,6 +77,7 @@ Plain HTML, CSS and JavaScript with no build step, so GitHub Pages serves the fi
 | `js/engine.js`, `js/engine-worker.js` | The coach's chess engine, run in a background worker |
 | `js/coach.js`, `js/clock.js`, `js/insight.js` | Play coach, its clocks, and turning engine output into tips, ideas and reviews |
 | `js/board.js`, `js/projection.js`, `js/effects.js` | The board: input and pieces, the 3D tilt, and move effects |
+| `js/video/` | Highlight videos: `director.js` picks the moments, `scene.js` draws them, `soundtrack.js` makes the music, `export.js` writes the file |
 | `js/sound.js` | Sounds, made in code (no audio files) |
 | `js/squares.js`, `js/voice.js` | The square trainer and voice moves |
 | `js/friends.js`, `js/online.js`, `js/online-config.js` | Games with friends: the screens, the connection, and which server to use |

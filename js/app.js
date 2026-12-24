@@ -736,21 +736,23 @@ function isTyping(e) {
   return t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
 }
 
+const sheetOpen = () => Boolean(document.querySelector('.sheet:not([hidden])'));
+
 function bindVoice() {
   $('mic-btn').addEventListener('click', onMic);
   // Push to talk: hold the space bar while you say the move.
   addEventListener('keydown', (e) => {
-    if (e.code !== 'Space' || isTyping(e) || !$('settings').hidden || !$('rating-sheet').hidden) return;
+    if (e.code !== 'Space' || isTyping(e) || sheetOpen()) return;
     e.preventDefault();
     if (e.repeat || !voice.supported) return;
     if (mode === 'squares') squares.listen({ hold: true });
     else if (state.settings.voice) onMic(e, { hold: true });
   });
   addEventListener('keydown', (e) => {
-    if (gameMode() && !isTyping(e) && $('settings').hidden) gameMode().onKey(e);
+    if (gameMode() && !isTyping(e) && !sheetOpen()) gameMode().onKey(e);
   });
   addEventListener('keyup', (e) => {
-    if (e.code !== 'Space' || isTyping(e) || !$('rating-sheet').hidden) return;
+    if (e.code !== 'Space' || isTyping(e) || sheetOpen()) return;
     e.preventDefault();
     voice.release();
   });

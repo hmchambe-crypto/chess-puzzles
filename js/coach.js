@@ -44,7 +44,7 @@ class EngineClient {
     this.inline.then((eng) => {
       setTimeout(() => {
         try {
-          p.resolve(p.type === 'play' ? eng.chooseMove(p.args) : eng.analyze(p.args));
+          p.resolve({ play: eng.chooseMove, analyze: eng.analyze, ideas: eng.ideas }[p.type](p.args));
         } catch (err) {
           p.reject(err);
         }
@@ -872,6 +872,26 @@ export class CoachMode {
       ${moments ? `<div class="moments-title">Key moments (tap to see the idea)</div><div class="moments">${moments}</div>` : ''}`;
   }
 
+  // ----- Video -----
+
+  async makeVideo() {
+    const g = this.g;
+    if (!g || g.moves.length < 2) return;
+    this.pause();
+    this.closeIdea();
+    if (!this.video) {
+      const { VideoDialog } = await import('./video/dialog.js');
+      this.video ||= new VideoDialog({ settings: () => (this.s.video ||= { rating: true, sound: true }), save: () => this.ctx.save() });
+    }
+    const { startFen, color, result } = g;
+    const moves = g.moves.slice();
+    const ask = (type, ply, opts) => this.engine.request(type, { startFen, moves: moves.slice(0, ply), ...opts });
+    this.video.open({ startFen, moves, color, result, rating: this.level(g.level).rating }, {
+      analyze: (ply) => ask('analyze', ply, REVIEW).catch(() => null),
+      ideas: (ply) => ask('ideas', ply).catch(() => []),
+    });
+  }
+
   // ----- Drawing -----
 
   redraw(move) {
@@ -959,6 +979,7 @@ export class CoachMode {
     $('coach-resign').disabled = !this.playing();
     $('coach-idea').disabled = !g || this.shownPly() === 0 || this.thinking;
     $('coach-review').disabled = !g || g.moves.length < 2 || this.reviewing || (this.playing() && this.thinking);
+    $('coach-video').disabled = !g || g.moves.length < 2 || (this.playing() && this.thinking);
     this.renderReview();
     this.renderClocks();
     $('coach-takebacks').textContent = g?.takebacks
@@ -1089,6 +1110,7 @@ export class CoachMode {
     $('coach-take').addEventListener('click', () => this.takeBack());
     $('coach-idea').addEventListener('click', () => this.explainShown());
     $('coach-review').addEventListener('click', () => this.review());
+    $('coach-video').addEventListener('click', () => this.makeVideo());
     $('coach-new').addEventListener('click', () => {
       $('coach-setup').hidden = false;
       $('coach-setup').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
