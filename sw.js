@@ -2,7 +2,7 @@
 // Everything is served from the cache first, and refreshed in the background,
 // so a new version shows up the next time the app is opened.
 // Bump VERSION when you want every device to drop its old cache.
-const VERSION = 'v9';
+const VERSION = 'v12';
 const CACHE = `chess-puzzles-${VERSION}`;
 
 const SHELL = [

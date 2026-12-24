@@ -87,6 +87,8 @@ const ctx = {
   playSound: moveSound,
   playEvent: eventSound,
   refreshVoice: () => updateVoiceBar(),
+  ratings: { get: (kind) => friends.rating(kind), coachGame: (game) => friends.coachGame(game) },
+  ratingsLoaded: () => mode === 'coach' && coach.renderSetup(),
   iconUrl: (code) => themes.iconUrl(state.settings.pieces, code),
 };
 const coach = new CoachMode(ctx);
