@@ -151,7 +151,7 @@ function updateButtons() {
   $('solution-btn').disabled = !puzzle || finished || busy;
   // Step 1 is the player's first move, so there is nothing to go back to yet.
   $('restart-btn').disabled = !puzzle || step <= 1;
-  $('next-btn').textContent = finished || replay ? 'Next puzzle' : 'Skip';
+  $('next-btn').innerHTML = finished || replay ? 'Next<span class="long"> puzzle</span>' : 'Skip';
   $('next-btn').classList.toggle('primary', finished || replay);
 }
 
@@ -559,6 +559,7 @@ function setMode(next) {
   realBoard.clearUserShapes();
   mode = next;
   document.body.dataset.mode = next;
+  scrollTo(0, 0);
   state.settings.mode = next;
   store.save(state);
   for (const btn of document.querySelectorAll('#mode-tabs button')) {
@@ -605,10 +606,12 @@ async function onMic(e, { hold = false } = {}) {
   clearVoiceChoices();
   const help = $('voice-help');
   if (!voiceLegalMoves().length) {
+    $('voice-bar').classList.add('used');
     help.textContent = 'Wait until it is your move.';
     return;
   }
   const startMode = mode;
+  $('voice-bar').classList.add('used');  // phones hide the help text until then
   $('mic-btn').classList.add('listening');
   $('mic-label').textContent = hold ? 'Listening… let go of space when done' : 'Listening…';
   help.textContent = 'Say the square, like “e4” or “knight f3”.';
