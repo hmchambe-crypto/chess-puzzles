@@ -82,7 +82,7 @@ Plain HTML, CSS and JavaScript with no build step, so GitHub Pages serves the fi
 
 The server is a [Supabase](https://supabase.com) project. To run your own copy, apply `supabase/migrations` and deploy
 `supabase/functions/play` to a project, put its address and publishable key in `js/online-config.js`, and set up email in
-the project's Authentication settings: a custom SMTP sender, and `{{ .Token }}` (the code) in the *Magic link* and
+the project's Authentication settings: a custom SMTP sender, and `{{ .Token }}` (the code) in the *Magic link or OTP* and
 *Confirm sign up* templates.
 
 To try it on a computer, run `python3 -m http.server` in this folder and open http://localhost:8000.
