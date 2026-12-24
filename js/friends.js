@@ -1,0 +1,715 @@
+// "Friends": games against other people, played over days. Log in with an
+// emailed code, add friends, send challenges or invite links, and see who's ahead.
+
+import { Chess } from './vendor/chess.js';
+import { drawPosition, tryMove, applyUci, uci, lastMove, colorName } from './chess-util.js';
+import { materialHtml } from './insight.js';
+import * as online from './online.js';
+
+const $ = (id) => document.getElementById(id);
+const DAY = 86400000;
+const PENDING_JOIN = 'chess-join-code';
+
+const REASONS = {
+  checkmate: 'Checkmate', stalemate: 'Stalemate', material: 'Not enough pieces to checkmate',
+  repetition: 'Same position three times', fifty: '50 moves without a capture or pawn move', agreed: 'You agreed to a draw',
+};
+
+// Usernames can only hold letters, numbers and _, but nothing from the server goes into the page unescaped.
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
+const days = (n) => `${n} day${n === 1 ? '' : 's'}`;
+
+function timeLeft(ms) {
+  if (ms <= 0) return 'no time';
+  const d = Math.floor(ms / DAY), h = Math.floor((ms % DAY) / 3600000), m = Math.floor((ms % 3600000) / 60000);
+  if (d) return `${days(d)}${h ? ` ${h} h` : ''}`;
+  if (h) return `${h} h ${m} min`;
+  return m ? `${m} min` : 'under a minute';
+}
+
+export class FriendsMode {
+  constructor(ctx) {
+    this.ctx = ctx;
+    this.active = false;     // is the Friends tab showing?
+    this.view = 'loading';   // loading | error | login | code | username | home | game
+    this.data = null;        // what home() returned
+    this.clockSkew = 0;      // server time minus this device's time
+    this.openId = null;
+    this.chess = new Chess();
+    this.viewPly = null;     // looking at an earlier position (null = now)
+    this.sending = false;    // a move is on its way
+    this.busy = false;       // some other action is on its way
+    this.message = '';
+    this.email = '';
+    this.pick = { friend: '', color: 'random', days: 3 };
+    this.unwatch = null;
+    if (online.available) this.bind();
+  }
+
+  // ----- Data -----
+
+  get me() { return this.data?.me; }
+  get game() { return this.data?.matches.find((m) => m.id === this.openId) || null; }
+  myColor(m) { return m.white === this.me.id ? 'w' : 'b'; }
+  opponent(m) { return (this.myColor(m) === 'w' ? m.black_name : m.white_name) || (m.status === 'pending' ? 'Invite link' : 'Deleted player'); }
+  turnOf(m) { return m.moves.length % 2 ? 'b' : 'w'; }
+  isMyTurn(m) { return m.status === 'active' && this.turnOf(m) === this.myColor(m); }
+  incoming(m) { return m.status === 'pending' && m.created_by !== this.me.id; }
+  left(m) { return new Date(m.deadline) - (Date.now() + this.clockSkew); }
+
+  /** Loads everything again. Quiet refreshes keep what's on screen if they fail. */
+  async refresh({ quiet = false } = {}) {
+    const n = (this.refreshes = (this.refreshes || 0) + 1);
+    try {
+      if (!(await online.userId())) {
+        this.data = null;
+        this.stopWatching();
+        this.badge();
+        if (!['login', 'code'].includes(this.view)) this.show('login');
+        return;
+      }
+      const data = await online.rpc('home');
+      if (n !== this.refreshes) return;  // a newer refresh is on its way
+      this.clockSkew = new Date(data.now) - Date.now();
+      this.data = data;
+      this.badge();
+      this.startWatching();
+      if (!data.me) return this.show('username');
+      if (await this.joinPending()) return;
+      this.showData();
+    } catch (err) {
+      console.warn(err);
+      if (quiet && this.data) return;
+      this.message = err.message;
+      this.show('error');
+    }
+  }
+
+  showData() {
+    if (this.view === 'game' && this.game) this.syncGame();
+    else this.show(this.openId && this.game ? 'game' : 'home');
+  }
+
+  async startWatching() {
+    if (this.unwatch) return;
+    this.unwatch = () => {};
+    let timer = null;
+    try {
+      const stop = await online.watch(() => {
+        clearTimeout(timer);
+        timer = setTimeout(() => !this.sending && this.refresh({ quiet: true }), 150);
+      });
+      this.unwatch = () => { clearTimeout(timer); stop(); };
+    } catch (err) {
+      console.warn(err);  // tick() still checks every minute
+      this.unwatch = null;
+    }
+  }
+
+  stopWatching() {
+    this.unwatch?.();
+    this.unwatch = null;
+  }
+
+  /** How many games and requests are waiting for you, on the tab. */
+  badge() {
+    const n = this.me
+      ? this.data.matches.filter((m) => this.isMyTurn(m) || this.incoming(m)).length + this.data.requests.filter((r) => r.incoming).length
+      : 0;
+    const el = $('friends-badge');
+    el.textContent = n;
+    el.hidden = !n;
+  }
+
+  /** Runs something the player tapped, showing a problem if there is one. */
+  async run(fn) {
+    if (this.busy) return;
+    this.busy = true;
+    this.message = '';
+    $('friends-panel').classList.add('busy');
+    try {
+      await fn();
+    } catch (err) {
+      this.message = err.message;
+    } finally {
+      this.busy = false;
+      $('friends-panel').classList.remove('busy');
+      this.showMessage();
+    }
+  }
+
+  showMessage() {
+    const el = $('fr-message');
+    el.textContent = this.message;
+    el.hidden = !this.message;
+  }
+
+  // ----- Links into the app -----
+
+  /** From an invite link or a notification. */
+  openLink({ join, game }) {
+    if (join) localStorage.setItem(PENDING_JOIN, join);
+    if (game) this.openId = game;
+    if (this.active && this.view !== 'login' && this.view !== 'code') this.refresh();
+  }
+
+  async joinPending() {
+    const code = localStorage.getItem(PENDING_JOIN);
+    if (!code || !this.active) return false;
+    localStorage.removeItem(PENDING_JOIN);
+    try {
+      this.openId = (await online.act('join_invite', { code })).match;
+      this.data = await online.rpc('home');
+      this.show('game');
+    } catch (err) {
+      this.show('home');
+      this.message = err.message;
+      this.showMessage();
+    }
+    return true;
+  }
+
+  // ----- Mode hooks (the same ones the coach has) -----
+
+  enter() {
+    this.active = true;
+    $('friends-panel').hidden = false;
+    document.body.classList.add('coach-board');  // room for the captured pieces
+    $('evalbar').hidden = true;
+    this.clock = setInterval(() => this.tick(), 20000);
+    if (this.data?.me) this.showData();
+    else this.show(this.view === 'code' ? 'code' : 'loading');
+    if (this.view !== 'code') this.refresh({ quiet: true });
+  }
+
+  leave() {
+    this.active = false;
+    clearInterval(this.clock);
+    $('friends-panel').hidden = true;
+    document.body.classList.remove('coach-board', 'no-game');
+  }
+
+  /** Start-up, when another tab is showing: only fills in the number on the tab. */
+  startQuietly() {
+    if (online.remembered()) this.refresh({ quiet: true });
+  }
+
+  /** Keeps the clocks right, and catches up if live updates were missed. */
+  tick() {
+    if (document.hidden) return;
+    if (this.view === 'game') this.update();
+    this.ticks = (this.ticks || 0) + 1;
+    if (this.data && this.ticks % 3 === 0 && !this.sending && !this.busy && !this.isTyping()) this.refresh({ quiet: true });
+  }
+
+  isTyping() {
+    return $('friends-panel').contains(document.activeElement) && document.activeElement.tagName === 'INPUT';
+  }
+
+  playing() {
+    return this.view === 'game' && this.game?.status === 'active';
+  }
+
+  myTurn() {
+    const g = this.game;
+    return this.active && this.view === 'game' && !this.sending && this.viewPly === null && Boolean(g) && this.isMyTurn(g);
+  }
+
+  destsFor(sq) {
+    if (!this.myTurn()) return [];
+    const p = this.chess.get(sq);
+    if (!p || p.color !== this.chess.turn()) return [];
+    return this.chess.moves({ square: sq, verbose: true }).map((m) => m.to);
+  }
+
+  legalMoves() {
+    return this.myTurn() ? this.chess.moves({ verbose: true }) : [];
+  }
+
+  async onMove(from, to) {
+    if (!this.myTurn()) return;
+    const g = this.game;
+    const piece = this.chess.get(from);
+    let promotion;
+    if (piece?.type === 'p' && (to[1] === '8' || to[1] === '1')) {
+      promotion = await this.ctx.board.askPromotion(piece.color);
+      if (!promotion || !this.myTurn() || this.game?.id !== g.id) return this.active && this.redraw();
+    }
+    const ply = g.moves.length;
+    const m = tryMove(this.chess, { from, to, promotion });
+    if (!m) return this.redraw();
+    this.message = '';
+    this.sending = true;
+    this.ctx.board.setInteractive(false);
+    this.ctx.playSound(m);
+    g.moves = [...g.moves, uci(m)];
+    this.redraw(m);
+    this.update();
+    try {
+      await online.act('move', { match: g.id, ply, move: uci(m) });
+    } catch (err) {
+      this.message = err.message;
+      g.moves = g.moves.slice(0, ply);
+      if (this.openId === g.id) this.shownMoves = -1;  // put the piece back
+    }
+    this.sending = false;
+    if (this.view === 'game' && this.active) this.syncGame();
+    await this.refresh({ quiet: true });
+  }
+
+  onKey(e) {
+    if (this.view !== 'game' || !this.game) return;
+    if (e.key === 'ArrowLeft') this.showPly(this.shownPly() - 1);
+    else if (e.key === 'ArrowRight') this.showPly(this.shownPly() + 1);
+  }
+
+  // ----- One game -----
+
+  chessAt(ply) {
+    const c = new Chess();
+    for (const u of this.game.moves.slice(0, ply)) applyUci(c, u);
+    return c;
+  }
+
+  shownPly() { return this.viewPly ?? this.game?.moves.length ?? 0; }
+
+  openGame(id) {
+    this.openId = id;
+    this.message = '';
+    this.show('game');
+    scrollTo({ top: 0 });
+    $('friends-panel').parentElement.scrollTop = 0;
+  }
+
+  /** Brings the board up to date with the server, showing a new move as it lands. */
+  syncGame() {
+    const g = this.game;
+    const before = this.shownMoves;
+    if (before !== g.moves.length || this.shownId !== g.id) {
+      const oneNew = this.shownId === g.id && before === g.moves.length - 1;
+      this.chess = this.chessAt(g.moves.length);
+      if (this.active && this.viewPly === null) {
+        const m = lastMove(this.chess);
+        if (oneNew && m) this.ctx.playSound(m);
+        this.redraw(oneNew ? m : undefined);
+      }
+    }
+    if (this.active && this.shownId === g.id && this.shownStatus === 'active' && g.status === 'finished') {
+      this.ctx.playEvent(g.result === 'draw' ? 'draw' : g.result === this.myColor(g) ? 'win' : 'loss', g.reason === 'checkmate' ? 1500 : 300);
+    }
+    this.shownId = g.id;
+    this.shownMoves = g.moves.length;
+    this.shownStatus = g.status;
+    this.update();
+  }
+
+  redraw(move) {
+    const g = this.game;
+    const board = this.ctx.board;
+    board.setAutoShapes([]);
+    if (!g) {
+      this.chess = new Chess();
+      board.setOrientation('w');
+      drawPosition(board, this.chess, null, { wrong: [], right: [] });
+      $('mat-me').innerHTML = $('mat-coach').innerHTML = '';
+      return;
+    }
+    const c = this.viewPly === null ? this.chess : this.chessAt(this.viewPly);
+    const mine = this.myColor(g);
+    board.setOrientation(mine);
+    drawPosition(board, c, move ?? lastMove(c), { wrong: [], right: [] });
+    $('mat-me').innerHTML = materialHtml(c, mine, 'You', this.ctx.iconUrl);
+    $('mat-coach').innerHTML = materialHtml(c, mine === 'w' ? 'b' : 'w', esc(this.opponent(g)), this.ctx.iconUrl);
+    this.shownId = g.id;
+    this.shownMoves = g.moves.length;
+  }
+
+  showPly(ply) {
+    const n = this.game.moves.length;
+    ply = Math.max(0, Math.min(n, ply));
+    this.viewPly = ply === n ? null : ply;
+    this.redraw();
+    this.update();
+  }
+
+  // ----- Drawing the panel -----
+
+  show(view) {
+    if (view === 'game' && (this.view !== 'game' || this.shownId !== this.openId)) {
+      this.viewPly = null;
+      this.shownStatus = null;
+    }
+    this.view = view;
+    if (!this.active) return;
+    if (view === 'game') this.chess = this.chessAt(this.game.moves.length);
+    else this.openId = view === 'home' ? null : this.openId;
+    document.body.classList.toggle('no-game', view !== 'game');
+    if (view === 'game') this.shownStatus = this.game.status;
+    this.redrawView();
+    this.update();
+  }
+
+  redrawView() {
+    if (this.view === 'game') this.redraw();
+    else {
+      this.ctx.board.setInteractive(false);
+      this.ctx.board.setAutoShapes([]);
+      this.ctx.board.setOrientation('w');
+      drawPosition(this.ctx.board, new Chess(), null, { wrong: [], right: [] });
+      $('mat-me').innerHTML = $('mat-coach').innerHTML = '';
+    }
+  }
+
+  update() {
+    if (!this.active) return;
+    this.ctx.refreshVoice();
+    if (this.view === 'game') this.ctx.board.setInteractive(this.myTurn());
+    // Don't wipe out what someone is typing when a live update comes in.
+    const typing = this.isTyping() && $('fr-body').dataset.view === this.view;
+    if (!typing) {
+      $('fr-body').innerHTML = this[`${this.view}Html`]();
+      $('fr-body').dataset.view = this.view;
+    }
+    this.showMessage();
+    const [title, sub, tone] = this.status();
+    this.ctx.setStatus(title, sub, tone);
+    if (this.view === 'game') $('fr-body').querySelector('.current')?.scrollIntoView({ block: 'nearest' });
+    if (this.view === 'home') this.renderNotify();
+  }
+
+  status() {
+    if (this.view === 'loading') return ['Friends', 'Loading your games…', ''];
+    if (this.view === 'error') return ['Friends', '', 'bad'];
+    if (this.view === 'login') {
+      return localStorage.getItem(PENDING_JOIN)
+        ? ['You’re invited to a game!', 'Log in or make an account to join. All you need is an email address.', 'turn']
+        : ['Play against friends', 'Log in or make an account. All you need is an email address.', ''];
+    }
+    if (this.view === 'code') return ['Check your email', `We sent a code to ${this.email}.`, 'turn'];
+    if (this.view === 'username') return ['Pick a username', 'It’s the name your friends see and add you by.', 'turn'];
+    if (this.view === 'home') {
+      const n = this.data.matches.filter((m) => this.isMyTurn(m)).length;
+      return n ? [`Your turn in ${n} game${n > 1 ? 's' : ''}`, `Logged in as ${this.me.username}`, 'turn'] : ['Friends', `Logged in as ${this.me.username}`, ''];
+    }
+    const g = this.game;
+    const who = this.opponent(g);
+    if (this.viewPly !== null) return ['Looking back', 'Tap a move, use the arrows, or go back to the game.', ''];
+    if (g.status === 'pending') return this.incoming(g) ? [`${who} challenged you`, this.terms(g), 'turn'] : [`Waiting for ${g.invite_code ? 'someone to open your link' : `${who} to accept`}`, this.terms(g), ''];
+    if (g.status === 'finished') return this.resultText(g);
+    if (this.sending) return ['Sending your move…', `Against ${who}`, ''];
+    if (this.isMyTurn(g)) {
+      return ['Your move', `${this.chess.inCheck() ? 'You are in check! ' : ''}You play ${colorName(this.myColor(g))} against ${who}. ${timeLeft(this.left(g))} left.`, 'turn'];
+    }
+    return [`${who}’s move`, `They have ${timeLeft(this.left(g))} left. You can close the app; the game is saved.`, ''];
+  }
+
+  terms(g) {
+    return `You play ${colorName(this.myColor(g))}, with ${days(g.days_per_move)} for each move.`;
+  }
+
+  resultText(g) {
+    const who = this.opponent(g);
+    const won = g.result === this.myColor(g);
+    const note = g.rated ? '' : ' Not counted on the leaderboard, because it ended before both players moved.';
+    if (g.result === 'draw') return ['Draw', `${REASONS[g.reason] || ''}.${note}`, ''];
+    const why = g.reason === 'time' ? (won ? `${who} ran out of time` : 'You ran out of time')
+      : g.reason === 'resign' ? (won ? `${who} resigned` : 'You resigned') : REASONS[g.reason] || '';
+    return [won ? 'You won!' : `${who} won`, `${why}.${note}`, won ? 'good' : 'bad'];
+  }
+
+  loadingHtml() { return ''; }
+
+  errorHtml() { return '<button class="btn primary wide" data-do="retry">Try again</button>'; }
+
+  loginHtml() {
+    return `<form class="card" data-form="email">
+      <label for="fr-email">Email address</label>
+      <input class="field" id="fr-email" type="email" autocomplete="email" inputmode="email" required value="${esc(this.email)}">
+      <button class="btn primary wide">Email me a code</button>
+      <p class="note">There’s no password. Your email is only used to log in, and other players never see it.</p>
+    </form>`;
+  }
+
+  codeHtml() {
+    return `<form class="card" data-form="code">
+      <label for="fr-code">Code from the email</label>
+      <input class="field code" id="fr-code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,12}" maxlength="12" required>
+      <button class="btn primary wide">Log in</button>
+      <button class="btn wide" type="button" data-do="other-email">Start over</button>
+      <p class="note">It can take a minute. Check your spam folder if you don’t see it.</p>
+    </form>`;
+  }
+
+  usernameHtml() {
+    return `<form class="card" data-form="username">
+      <label for="fr-name">Username</label>
+      <input class="field" id="fr-name" autocomplete="off" autocapitalize="off" spellcheck="false" pattern="[A-Za-z0-9_]{3,16}" maxlength="16" required>
+      <button class="btn primary wide">Save</button>
+      <p class="note">Use 3 to 16 letters, numbers or underscores.</p>
+    </form>`;
+  }
+
+  gameRow(m) {
+    let note;
+    if (m.status === 'pending') note = this.incoming(m) ? `Challenge: ${days(m.days_per_move)} a move` : m.invite_code ? 'Waiting for someone to join' : 'Waiting for them to accept';
+    else if (m.status === 'finished') note = m.result === 'draw' ? 'Draw' : m.result === this.myColor(m) ? 'You won' : 'You lost';
+    else note = `${this.isMyTurn(m) ? 'Your turn' : 'Their turn'}, ${timeLeft(this.left(m))} left`;
+    return `<button class="fr-row ${this.isMyTurn(m) || this.incoming(m) ? 'mine' : ''}" data-game="${esc(m.id)}">
+      <b>${esc(this.opponent(m))}</b><small>${note}</small></button>`;
+  }
+
+  homeHtml() {
+    const { matches, friends, requests } = this.data;
+    const urgent = matches.filter((m) => this.isMyTurn(m) || this.incoming(m)).sort((a, b) => new Date(a.deadline || 0) - new Date(b.deadline || 0));
+    const waiting = matches.filter((m) => m.status !== 'finished' && !urgent.includes(m));
+    const done = matches.filter((m) => m.status === 'finished');
+    const pick = this.pick;
+    if (!friends.some((f) => f.id === pick.friend)) pick.friend = '';
+    const seg = (key, options) => `<div class="segmented" data-seg="${key}">${options.map(([v, label]) => `<button data-v="${v}" class="${String(pick[key]) === String(v) ? 'active' : ''}">${label}</button>`).join('')}</div>`;
+    const table = [{ ...this.me, you: true }, ...friends].sort((a, b) => b.rating - a.rating);
+    return `
+      ${urgent.length || waiting.length ? `<div class="card"><h3>Games</h3>${[...urgent, ...waiting].map((m) => this.gameRow(m)).join('')}</div>` : ''}
+      ${requests.length ? `<div class="card"><h3>Friend requests</h3>${requests.map((r) => `
+        <div class="fr-req"><b>${esc(r.username)}</b>${r.incoming
+          ? `<button class="btn primary" data-do="friend-yes" data-id="${esc(r.id)}">Accept</button><button class="btn" data-do="friend-no" data-id="${esc(r.id)}">Decline</button>`
+          : `<span class="muted">asked</span><button class="btn" data-do="friend-no" data-id="${esc(r.id)}">Cancel</button>`}</div>`).join('')}</div>` : ''}
+      <div class="card">
+        <h3>New game</h3>
+        <select class="field" id="fr-opponent" aria-label="Opponent">
+          <option value="">Anyone with an invite link</option>
+          ${friends.map((f) => `<option value="${esc(f.id)}" ${pick.friend === f.id ? 'selected' : ''}>${esc(f.username)} (${f.rating})</option>`).join('')}
+        </select>
+        <h3>You play</h3>
+        ${seg('color', [['w', 'White'], ['random', 'Random'], ['b', 'Black']])}
+        <h3>Time for each move</h3>
+        ${seg('days', [[1, '1 day'], [3, '3 days'], [7, '7 days']])}
+        <button class="btn primary wide" data-do="new-game">${pick.friend ? 'Send challenge' : 'Make invite link'}</button>
+      </div>
+      <form class="card" data-form="friend">
+        <h3>Add a friend</h3>
+        <div class="fr-inline"><input class="field" id="fr-friend" aria-label="Their username" placeholder="Their username" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="16" required>
+        <button class="btn primary">Add</button></div>
+        <p class="note">Anyone who joins with your invite link becomes your friend too.</p>
+      </form>
+      <div class="card"><h3>Leaderboard</h3>
+        <table class="fr-table"><thead><tr><th></th><th>Player</th><th>Rating</th><th>Won</th><th>Lost</th><th>Drawn</th></tr></thead><tbody>
+        ${table.map((p, i) => `<tr class="${p.you ? 'you' : ''}"><td>${i + 1}</td><td>${esc(p.username)}${p.you ? ' (you)' : ''}</td><td>${p.rating}</td><td>${p.wins}</td><td>${p.losses}</td><td>${p.draws}</td></tr>`).join('')}
+        </tbody></table>
+        ${friends.length ? '' : '<p class="note">Add a friend and they’ll show up here.</p>'}
+      </div>
+      ${done.length ? `<div class="card"><h3>Finished games</h3>${done.map((m) => this.gameRow(m)).join('')}</div>` : ''}
+      <div class="card">
+        <h3>Your account</h3>
+        <div id="fr-notify"></div>
+        <form data-form="join" class="fr-inline"><input class="field" id="fr-join" aria-label="Invite code" placeholder="Have an invite code?" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="10" required><button class="btn">Join</button></form>
+        ${friends.length ? `<details><summary>Remove a friend</summary>${friends.map((f) => `<div class="fr-req"><b>${esc(f.username)}</b><button class="btn" data-do="unfriend" data-id="${esc(f.id)}" data-arm="Tap again">Remove</button></div>`).join('')}</details>` : ''}
+        <div class="actions"><button class="btn" data-do="logout">Log out</button><button class="btn" data-do="delete" data-arm="Tap again to delete">Delete account</button></div>
+      </div>`;
+  }
+
+  async renderNotify() {
+    const el = $('fr-notify');
+    if (!el) return;
+    if (!online.canNotify) {
+      el.innerHTML = '<p class="note">To get “your turn” notifications on an iPad or iPhone, add this app to your Home Screen and open it from there.</p>';
+      return;
+    }
+    const on = await online.notifying();
+    el.innerHTML = `<label class="row"><span>Tell me when it’s my turn</span><input type="checkbox" id="fr-notify-box" ${on ? 'checked' : ''}></label>`;
+  }
+
+  gameHtml() {
+    const g = this.game;
+    const mine = this.myColor(g);
+    let actions = '';
+    if (g.status === 'pending') {
+      actions = this.incoming(g)
+        ? '<div class="actions"><button class="btn primary" data-do="accept">Accept</button><button class="btn" data-do="decline">Decline</button></div>'
+        : `${g.invite_code ? `<button class="btn primary wide" data-do="share">Share the invite link</button><p class="note">Or tell them the code: <b class="fr-code">${esc(g.invite_code)}</b></p>` : ''}
+           <button class="btn wide" data-do="decline">Cancel this game</button>`;
+    } else if (g.status === 'active') {
+      const offered = g.draw_offer && g.draw_offer !== mine;
+      actions = `${offered ? `<p class="fr-offer">${esc(this.opponent(g))} offered a draw.</p>
+          <div class="actions"><button class="btn primary" data-do="draw">Accept draw</button><button class="btn" data-do="no-draw">Decline</button></div>` : ''}
+        <div class="actions">
+          <button class="btn" data-do="draw" data-arm="Tap again" ${g.draw_offer ? 'disabled' : ''}>${g.draw_offer === mine ? 'Draw offered' : 'Offer draw'}</button>
+          <button class="btn" data-do="resign" data-arm="Tap again">Resign</button>
+        </div>`;
+    } else if (this.data.friends.some((f) => f.id === (mine === 'w' ? g.black : g.white))) {
+      actions = '<button class="btn primary wide" data-do="rematch">Rematch</button>';
+    }
+    const c = new Chess();
+    const sans = g.moves.map((u) => applyUci(c, u)?.san || u);
+    let list = '';
+    for (let i = 0; i < sans.length; i += 2) {
+      list += `<span class="num">${i / 2 + 1}.</span>`;
+      for (const j of [i, i + 1]) {
+        list += j < sans.length ? `<button class="mv ${j + 1 === this.shownPly() ? 'current' : ''}" data-ply="${j + 1}">${esc(sans[j])}</button>` : '<span></span>';
+      }
+    }
+    return `<div class="card">
+      ${actions}
+      ${this.viewPly === null ? '' : `<div class="viewbar"><button class="btn" data-do="prev" aria-label="Previous move">◀</button>
+        <span>Move ${Math.ceil(this.viewPly / 2)} of ${Math.ceil(sans.length / 2)}</span>
+        <button class="btn" data-do="next" aria-label="Next move">▶</button><button class="btn primary" data-do="now">Back to game</button></div>`}
+      <div class="moves">${list}</div>
+      <button class="btn wide" data-do="home">All games</button>
+    </div>`;
+  }
+
+  // ----- Taps -----
+
+  async act(action, args) {
+    const done = await online.act(action, args);
+    await this.refresh({ quiet: true });
+    return done;
+  }
+
+  async share(code) {
+    const url = `${location.origin}${location.pathname}?join=${code}`;
+    if (navigator.share) {
+      await navigator.share({ title: 'Chess', text: 'Play chess with me!', url }).catch(() => {});
+    } else {
+      await navigator.clipboard.writeText(url).catch(() => { throw new Error(`Copy this link: ${url}`); });
+      this.message = 'Link copied. Send it to your friend.';
+    }
+  }
+
+  /** The things buttons do, by their data-do. */
+  actions = {
+    retry: () => { this.show('loading'); return this.refresh(); },
+    'other-email': () => this.show('login'),
+    home: () => { this.openId = null; this.show('home'); return this.refresh({ quiet: true }); },
+    'friend-yes': (id) => this.act('answer_friend', { request: id, accept: true }),
+    'friend-no': (id) => this.act('answer_friend', { request: id, accept: false }),
+    unfriend: async (id) => { await online.rpc('remove_friend', { friend: id }); await this.refresh({ quiet: true }); },
+    'new-game': async () => {
+      const { friend, color, days: d } = this.pick;
+      if (friend) {
+        await this.act('challenge', { friend, color, days: d });
+        this.message = 'Challenge sent.';
+      } else {
+        const { match } = await online.rpc('create_invite', { color, days: d });
+        await this.refresh({ quiet: true });
+        this.openGame(match);
+      }
+    },
+    share: () => this.share(this.game.invite_code),
+    accept: () => this.act('answer_challenge', { match: this.openId, accept: true }),
+    decline: async () => {
+      const id = this.openId;
+      this.openId = null;
+      this.view = 'home';
+      await this.act('answer_challenge', { match: id, accept: false });
+    },
+    draw: () => this.act('offer_draw', { match: this.openId }),
+    'no-draw': async () => { await online.rpc('decline_draw', { match: this.openId }); await this.refresh({ quiet: true }); },
+    resign: () => this.act('resign', { match: this.openId }),
+    rematch: async () => {
+      const g = this.game;
+      const mine = this.myColor(g);
+      const { match } = await online.act('challenge', { friend: mine === 'w' ? g.black : g.white, color: mine === 'w' ? 'b' : 'w', days: g.days_per_move });
+      await this.refresh({ quiet: true });
+      this.openGame(match);
+    },
+    prev: () => this.showPly(this.shownPly() - 1),
+    next: () => this.showPly(this.shownPly() + 1),
+    now: () => this.showPly(Infinity),
+    logout: async () => { await online.logOut(); await this.loggedOut(); },
+    delete: async () => { await online.rpc('delete_account'); await online.logOut(); await this.loggedOut(); },
+  };
+
+  async loggedOut() {
+    this.stopWatching();
+    this.data = null;
+    this.openId = null;
+    this.badge();
+    this.show('login');
+  }
+
+  /** What each form does when it's sent, by its data-form. */
+  forms = {
+    email: async () => {
+      this.email = $('fr-email').value.trim();
+      await online.sendCode(this.email);
+      this.show('code');
+      $('fr-code')?.focus();
+    },
+    code: async () => {
+      await online.checkCode(this.email, $('fr-code').value.replace(/\D/g, ''));
+      this.show('loading');
+      await this.refresh();
+      online.keepNotifications().catch((err) => console.warn(err));
+    },
+    username: async () => {
+      await online.rpc('set_username', { name: $('fr-name').value.trim() });
+      await this.refresh();
+      online.keepNotifications().catch((err) => console.warn(err));
+    },
+    friend: async () => {
+      const name = $('fr-friend').value.trim();
+      await online.act('add_friend', { name });
+      $('fr-friend').value = '';
+      $('fr-friend').blur();
+      await this.refresh({ quiet: true });
+      this.message = this.data.friends.some((f) => f.username.toLowerCase() === name.toLowerCase()) ? 'You are now friends.' : 'Friend request sent.';
+    },
+    join: async () => {
+      const { match } = await online.act('join_invite', { code: $('fr-join').value });
+      $('fr-join').blur();
+      await this.refresh({ quiet: true });
+      this.openGame(match);
+    },
+  };
+
+  bind() {
+    const body = $('fr-body');
+    body.addEventListener('submit', (e) => {
+      e.preventDefault();
+      this.run(this.forms[e.target.dataset.form]);
+    });
+    body.addEventListener('click', (e) => {
+      const btn = e.target.closest('button');
+      if (!btn) return;
+      if (btn.dataset.game) return this.openGame(btn.dataset.game);
+      if (btn.dataset.ply) return this.showPly(Number(btn.dataset.ply));
+      const seg = btn.closest('[data-seg]');
+      if (seg) {
+        const key = seg.dataset.seg;
+        this.pick[key] = key === 'days' ? Number(btn.dataset.v) : btn.dataset.v;
+        for (const b of seg.children) b.classList.toggle('active', b === btn);
+        return;
+      }
+      if (!btn.dataset.do) return;
+      // Two taps for things that can't be undone.
+      if (btn.dataset.arm && !btn.classList.contains('armed')) {
+        const label = btn.textContent;
+        btn.classList.add('armed');
+        btn.textContent = btn.dataset.arm;
+        setTimeout(() => { btn.classList.remove('armed'); btn.textContent = label; }, 3000);
+        return;
+      }
+      this.run(() => this.actions[btn.dataset.do](btn.dataset.id));
+    });
+    body.addEventListener('change', (e) => {
+      if (e.target.id === 'fr-opponent') {
+        this.pick.friend = e.target.value;
+        body.querySelector('[data-do="new-game"]').textContent = this.pick.friend ? 'Send challenge' : 'Make invite link';
+      }
+      if (e.target.id === 'fr-notify-box') {
+        const on = e.target.checked;
+        this.run(async () => {
+          try {
+            await (on ? online.startNotifications() : online.stopNotifications());
+          } finally {
+            this.renderNotify();
+          }
+        });
+      }
+    });
+    // Catch up as soon as the app is opened again.
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && this.data && !this.sending) this.refresh({ quiet: true });
+    });
+  }
+}

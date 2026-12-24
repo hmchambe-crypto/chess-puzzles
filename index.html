@@ -21,6 +21,7 @@
     <nav class="tabs" id="mode-tabs" role="tablist">
       <button role="tab" data-mode="puzzles">Puzzles</button>
       <button role="tab" data-mode="coach">Play coach</button>
+      <button role="tab" data-mode="friends" id="friends-tab">Friends<span class="tab-badge" id="friends-badge" hidden></span></button>
       <button role="tab" data-mode="squares">Squares</button>
     </nav>
     <div class="stats" id="puzzle-stats">
@@ -137,6 +138,11 @@
           <label class="row"><span>Coach tips after each move</span><input type="checkbox" id="coach-tips"></label>
           <button class="btn primary wide" id="coach-start">Start game</button>
         </div>
+      </div>
+
+      <div id="friends-panel" hidden>
+        <p class="fr-message" id="fr-message" role="status" hidden></p>
+        <div id="fr-body"></div>
       </div>
 
       <div id="squares-panel" hidden>

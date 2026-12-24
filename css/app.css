@@ -451,7 +451,7 @@ body:is(.coach-board, [data-mode="puzzles"]) .material {
 .sound-list .btn::before { content: "▶"; font-size: 11px; margin-right: 8px; color: var(--accent); }
 
 /* ---------- Mode panels ---------- */
-#puzzle-panel, #coach-panel, #squares-panel { display: flex; flex-direction: column; gap: 12px; }
+#puzzle-panel, #coach-panel, #squares-panel, #friends-panel, #fr-body { display: flex; flex-direction: column; gap: 12px; }
 .card { background: var(--surface); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
 .card h3 { margin: 4px 0 0; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
 .card .row { background: var(--bg); margin: 0; }
@@ -558,5 +558,43 @@ body:is(.coach-board, [data-mode="puzzles"]) .material {
 .tip p { margin: 6px 0; }
 .tip b { color: var(--text); }
 .note { color: var(--muted); font-size: 14px; margin: 4px 4px 0; line-height: 1.4; }
+
+/* ---------- Friends ---------- */
+.tab-badge {
+  display: inline-block; min-width: 20px; padding: 0 5px; margin-left: 5px; border-radius: 10px;
+  background: var(--minus); color: var(--on-minus); font-size: 12px; line-height: 20px; font-weight: 800;
+}
+#friends-panel.busy { opacity: .7; }
+.fr-message { margin: 0; padding: 12px 16px; border-radius: 12px; background: var(--surface); border: 2px solid var(--minus); }
+.field {
+  width: 100%; min-width: 0; min-height: 48px; padding: 10px 14px; border-radius: 12px; border: 2px solid var(--muted);
+  background: var(--bg); color: var(--text); font: inherit; font-size: 17px;  /* under 16px, iPad zooms in when you tap it */
+}
+.field.code { font-size: 26px; letter-spacing: .2em; text-align: center; font-variant-numeric: tabular-nums; }
+.fr-inline { display: flex; gap: 8px; }
+.fr-inline .btn { flex: none; }
+.fr-row {
+  display: grid; gap: 2px; text-align: left; border: 0; border-left: 6px solid transparent; border-radius: 12px;
+  padding: 10px 14px; min-height: 52px; background: var(--bg); cursor: pointer;
+}
+.fr-row.mine { border-left-color: var(--accent); }
+.fr-row small { color: var(--muted); font-size: 14px; }
+.fr-row.mine small { color: var(--text); }
+.fr-req { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+.fr-req b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.fr-req .btn { min-height: 44px; padding: 8px 14px; font-size: 15px; }
+.fr-table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+.fr-table th { color: var(--muted); font-weight: 600; font-size: 12px; }
+.fr-table :is(th, td) { padding: 6px 3px; text-align: right; }
+.fr-table :is(th, td):nth-child(2) { text-align: left; overflow-wrap: anywhere; }
+.fr-table .you { font-weight: 700; }
+.fr-table .you td { background: var(--bg); }
+.fr-code { user-select: all; -webkit-user-select: all; letter-spacing: .08em; color: var(--text); }
+.fr-offer { margin: 0; font-weight: 600; }
+#fr-body summary { cursor: pointer; padding: 10px 0; color: var(--muted); }
+/* With no game open, a phone or upright iPad has better uses for the space than an idle board. */
+@media (orientation: portrait), (max-width: 760px) {
+  body.no-game .board-area { display: none; }
+}
 
 [hidden] { display: none !important; }
