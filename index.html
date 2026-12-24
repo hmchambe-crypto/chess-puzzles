@@ -103,6 +103,7 @@
             <button class="btn" id="coach-idea">💡 The idea</button>
             <button class="btn" id="coach-review">Review game</button>
           </div>
+          <button class="btn wide" id="coach-video">🎬 Make video</button>
 
           <div class="idea" id="coach-idea-box" hidden>
             <div class="idea-title" id="idea-title"></div>
@@ -228,8 +229,32 @@
       <p class="credits">
         Puzzles from the <a href="https://database.lichess.org/#puzzles" target="_blank" rel="noopener">Lichess puzzle database</a> (CC0).
         Move rules by <a href="https://github.com/jhlywa/chess.js" target="_blank" rel="noopener">chess.js</a> (BSD-2).
+        Videos are packed with <a href="https://github.com/Vanilagy/mp4-muxer" target="_blank" rel="noopener">mp4-muxer</a> (MIT).
         <span id="piece-credit"></span>
       </p>
+    </div>
+  </div>
+
+  <div class="sheet" id="video-sheet" role="dialog" aria-label="Make a video" hidden>
+    <div class="sheet-inner video-inner">
+      <div class="sheet-head">
+        <h2>Make a video</h2>
+        <button class="btn" id="video-close">Close</button>
+      </div>
+      <div class="video-body">
+        <div class="video-stage">
+          <canvas id="video-canvas" hidden></canvas>
+          <video id="video-result" controls playsinline loop hidden></video>
+        </div>
+        <div class="video-side">
+          <p class="note" id="video-status" role="status"></p>
+          <progress id="video-progress" max="1" value="0" hidden></progress>
+          <button class="btn primary wide" id="video-share" hidden>Save or share</button>
+          <button class="btn primary wide" id="video-make">Make video</button>
+          <label class="row"><span>Show the coach's rating</span><input type="checkbox" id="video-rating"></label>
+          <label class="row"><span>Sound and music</span><input type="checkbox" id="video-sound"></label>
+        </div>
+      </div>
     </div>
   </div>
 

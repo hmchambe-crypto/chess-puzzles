@@ -717,6 +717,21 @@ export function analyze({ startFen, moves, depth = 5, timeMs = 1200, pass = fals
   };
 }
 
+/**
+ * The most promising moves, best first, each with the line that could follow.
+ * Returns [{ move, score (side to move's view), line }], all as UCI.
+ */
+export function ideas({ startFen, moves, count = 4, depth = 4, timeMs = 1500, pvLength = 4 }) {
+  const pos = buildPosition(startFen, moves);
+  return searcher.scoreAll(pos, depth, timeMs).slice(0, count).map(({ move, score }) => {
+    const uci = pos.moveToUci(move);
+    pos.make(move);
+    const line = [uci, ...searcher.principalVariation(pos, pvLength - 1)];
+    pos.unmake();
+    return { move: uci, score, line };
+  });
+}
+
 /** For tests: counts leaf nodes. */
 export function perft(pos, depth) {
   if (depth === 0) return 1;

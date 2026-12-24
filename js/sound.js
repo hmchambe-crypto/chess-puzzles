@@ -7,7 +7,12 @@ let noise = null;
 
 function setup() {
   if (ctx) return;
-  ctx = new (window.AudioContext || window.webkitAudioContext)();
+  build(new (window.AudioContext || window.webkitAudioContext)());
+}
+
+/** Points the sounds at an audio context and builds what they share. */
+function build(context) {
+  ctx = context;
   const limiter = ctx.createDynamicsCompressor();
   limiter.threshold.value = -10;
   limiter.ratio.value = 8;
@@ -145,6 +150,21 @@ export function play(name, delay = 0) {
     SOUNDS[name](ctx.currentTime + 0.005 + delay / 1000);
   } catch {
     // Audio not available.
+  }
+}
+
+/**
+ * Puts sounds into another audio context, for the soundtrack of a video.
+ * @param {BaseAudioContext} context
+ * @param {{ t: number, name: string }[]} cues  t is in seconds
+ */
+export function schedule(context, cues) {
+  const live = [ctx, out, noise];
+  try {
+    build(context);
+    for (const { t, name } of cues) SOUNDS[name](t);
+  } finally {
+    [ctx, out, noise] = live;
   }
 }
 
