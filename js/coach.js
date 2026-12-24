@@ -705,14 +705,8 @@ export class CoachMode {
     const coachColor = me === 'w' ? 'b' : 'w';
 
     // Captured pieces and points.
-    const { took, diff } = insight.material(c);
-    const pieces = (color, list) => list.map((t) => `<img src="${this.ctx.pieceUrl((color === 'w' ? 'b' : 'w') + t.toUpperCase())}" alt="${t}">`).join('');
-    const lead = (color) => {
-      const d = color === 'w' ? diff : -diff;
-      return d > 0 ? `<span class="lead">+${d}</span>` : '';
-    };
-    $('mat-me').innerHTML = `<span class="who">You</span><span class="caps">${pieces(me, took[me])}</span>${lead(me)}`;
-    $('mat-coach').innerHTML = `<span class="who">Coach</span><span class="caps">${pieces(coachColor, took[coachColor])}</span>${lead(coachColor)}`;
+    $('mat-me').innerHTML = insight.materialHtml(c, me, 'You', this.ctx.pieceUrl);
+    $('mat-coach').innerHTML = insight.materialHtml(c, coachColor, 'Coach', this.ctx.pieceUrl);
 
     // Who's winning.
     const bar = $('evalbar');

@@ -9,7 +9,9 @@ and can be added to the iPad Home Screen like a normal app.
 
 - Thousands of rated puzzles from the Lichess puzzle database, bundled in the app
 - Your rating adapts as you play, and puzzles are picked near your rating
-- Hints (first the piece, then the square), full solutions, streaks and history
+- Hints (first the piece, then the square), full solutions, streaks and history (blue for points gained, yellow for points lost)
+- **Reset** puts a puzzle back to its original position, even after you solve it. Playing it again doesn't change your rating
+- Captured pieces and the points difference under the board
 - Practice a focus such as mate in 2, forks or endgames
 - Swappable piece sets, boards and app colors in Settings, remembered on your device
 - **Play coach:** play full games against a built-in coach at seven levels (about 300 to 1900 rating),
