@@ -24,6 +24,7 @@ const SHELL = [
   'js/online-config.js',
   'js/squares.js',
   'js/voice.js',
+  'js/progress.js',
   'js/projection.js',
   'js/puzzles.js',
   'js/sound.js',

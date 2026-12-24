@@ -441,7 +441,7 @@ export class FriendsMode {
     if (this.view === 'login') {
       return localStorage.getItem(PENDING_JOIN)
         ? ['You’re invited to a game!', 'Log in or make an account to join. All you need is an email address.', 'turn']
-        : ['Play against friends', 'Log in or make an account. All you need is an email address.', ''];
+        : ['Play against friends', 'Log in or make an account. It also saves your puzzle rating.', ''];
     }
     if (this.view === 'code') return ['Check your email', `We sent a code to ${this.email}.`, 'turn'];
     if (this.view === 'username') return ['Pick a username', 'It’s the name your friends see and add you by.', 'turn'];
@@ -702,7 +702,7 @@ export class FriendsMode {
     next: () => this.showPly(this.shownPly() + 1),
     now: () => this.showPly(Infinity),
     logout: async () => { await online.logOut(); await this.loggedOut(); },
-    delete: async () => { await online.rpc('delete_account'); await online.logOut(); await this.loggedOut(); },
+    delete: async () => { await online.rpc('delete_account'); this.ctx.accountDeleted(); await online.logOut(); await this.loggedOut(); },
   };
 
   async loggedOut() {

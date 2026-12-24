@@ -629,6 +629,19 @@ body:is(.coach-board, [data-mode="puzzles"]) .material {
   body.no-game .board-area { display: none; }
 }
 
+/* Puzzle rating */
+#rating-btn { background: none; border: 0; padding: 4px 8px; margin: -4px -8px; border-radius: 10px; cursor: pointer; }
+#rating-btn .stat-value { text-decoration: underline dotted 2px; text-underline-offset: 4px; }
+#start-card p { margin: 0; line-height: 1.4; }
+.stepper { display: flex; align-items: center; justify-content: center; gap: 20px; margin-bottom: 14px; }
+.stepper .btn { width: 60px; font-size: 24px; }
+.stepper strong { font-size: 36px; min-width: 100px; text-align: center; font-variant-numeric: tabular-nums; }
+.levels { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin-bottom: 14px; }
+.levels .btn { display: grid; gap: 2px; padding: 10px 6px; }
+.levels small { color: var(--muted); font-size: 13px; }
+.levels .btn[aria-pressed="true"] { outline: 3px solid var(--accent); }
+#saved-login { margin-top: 10px; }
+
 [hidden] { display: none !important; }
 
 /* ---------- Phones ---------- */
@@ -704,7 +717,7 @@ body:is(.coach-board, [data-mode="puzzles"]) .material {
   .btn { min-height: 46px; padding: 10px 12px; font-size: 16px; }
   .actions, .actions.three { gap: 8px; }
   .actions.three .btn { padding: 10px 4px; font-size: 15px; }
-  #puzzle-panel .actions { grid-template-columns: repeat(4, 1fr); }
+  #puzzle-panel > .actions { grid-template-columns: repeat(4, 1fr); }
   #next-btn { grid-column: auto; }
   #next-btn .long, .pencil-note { display: none; }
   .card { padding: 10px; }
