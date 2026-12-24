@@ -3,10 +3,11 @@ import { Board } from './board.js';
 import * as themes from './themes.js';
 import * as store from './store.js';
 import { loadPuzzles, pickPuzzle, recordResult, FOCUS_OPTIONS, countForFocus } from './puzzles.js';
-import { playMove } from './sound.js';
+import { play, playMove, SOUND_LIST } from './sound.js';
 import * as voice from './voice.js';
 import { CoachMode } from './coach.js';
 import { SquaresMode } from './squares.js';
+import { materialHtml } from './insight.js';
 import { positionMap, kingInCheckSquare, tryMove as tryMoveOn, uci, pieceName } from './chess-util.js';
 
 const $ = (id) => document.getElementById(id);
@@ -19,6 +20,8 @@ let graded = false;    // has this puzzle already counted toward the rating?
 let usedHint = false;
 let hintLevel = 0;
 let finished = false;
+let replay = false;    // going through a finished puzzle again (never changes the rating)
+let run = 0;           // goes up on every start or reset, so older timers know to stop
 let busy = false;      // opponent or solution moves are playing
 let autoNextTimer = null;
 let playerColor = 'w';
@@ -52,6 +55,19 @@ const board = new Proxy(realBoard, {
   },
 });
 
+/** The sound of a move, timed for when the piece lands. Call it before drawing the move. */
+function moveSound(m) {
+  playMove(state.settings.sound, m, realBoard.landingDelay(m));
+}
+
+function eventSound(name, delay = 0) {
+  if (state.settings.sound) play(name, delay);
+}
+
+// Puzzle timers keep running behind the other modes, but shouldn't be heard there.
+const puzzleSound = (m) => mode === 'puzzles' && moveSound(m);
+const puzzleEvent = (name, delay) => mode === 'puzzles' && eventSound(name, delay);
+
 function showStatus(title, sub = '', tone = '') {
   $('status-title').textContent = title;
   $('status-sub').textContent = sub;
@@ -63,8 +79,9 @@ const ctx = {
   get state() { return state; },
   save: () => store.save(state),
   setStatus: showStatus,
-  playSound: (m) => playMove(state.settings.sound, m),
-  pieceUrl: (code) => themes.pieceUrl(state.settings.pieces, code),
+  playSound: moveSound,
+  playEvent: eventSound,
+  iconUrl: (code) => themes.iconUrl(state.settings.pieces, code),
 };
 const coach = new CoachMode(ctx);
 const squares = new SquaresMode(ctx);
@@ -78,6 +95,28 @@ function drawPosition(move) {
     check: kingInCheckSquare(chess),
     hint: [],
   });
+  drawMaterial();
+}
+
+/** Puts the board back to an earlier position, without it looking like a new move. */
+function redrawPosition() {
+  const last = lastMove();
+  board.setPosition(positionMap(chess));
+  board.setMarks({
+    last: last ? [last.from, last.to] : [],
+    check: kingInCheckSquare(chess),
+    hint: [],
+    wrong: [],
+    right: [],
+  });
+  drawMaterial();
+}
+
+/** Captured pieces under the board, counting the ones taken before the puzzle began. */
+function drawMaterial() {
+  if (mode !== 'puzzles') return;
+  $('mat-me').innerHTML = materialHtml(chess, playerColor, 'You', ctx.iconUrl);
+  $('mat-coach').innerHTML = materialHtml(chess, playerColor === 'w' ? 'b' : 'w', 'Opponent', ctx.iconUrl);
 }
 
 let puzzleStatus = ['Loading puzzles…', '', ''];
@@ -103,15 +142,17 @@ function updateStats(delta) {
   $('failed-count').textContent = state.failed;
   $('best-streak').textContent = state.bestStreak;
   $('history').innerHTML = state.history
-    .map((h) => `<span class="${h.result}" title="Puzzle ${h.rating}">${h.delta > 0 ? '+' : ''}${h.delta}</span>`)
+    .map((h) => `<span class="${h.delta > 0 ? 'plus' : 'minus'} ${h.result}" title="Puzzle ${h.rating}${h.result === 'assist' ? ', solved with a hint' : ''}">${h.delta > 0 ? '+' : ''}${h.delta}</span>`)
     .join('');
 }
 
 function updateButtons() {
   $('hint-btn').disabled = !puzzle || finished || busy;
   $('solution-btn').disabled = !puzzle || finished || busy;
-  $('next-btn').textContent = finished ? 'Next puzzle' : 'Skip';
-  $('next-btn').classList.toggle('primary', finished);
+  // Step 1 is the player's first move, so there is nothing to go back to yet.
+  $('restart-btn').disabled = !puzzle || step <= 1;
+  $('next-btn').textContent = finished || replay ? 'Next puzzle' : 'Skip';
+  $('next-btn').classList.toggle('primary', finished || replay);
 }
 
 function showInfo(show) {
@@ -140,12 +181,14 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function startPuzzle(p) {
   clearTimeout(autoNextTimer);
+  const r = ++run;
   puzzle = p;
   step = 1;
   graded = false;
   usedHint = false;
   hintLevel = 0;
   finished = false;
+  replay = false;
   busy = true;
   chess = new Chess(p.fen);
   // The first move in the data is the opponent's; the player has the other color.
@@ -159,9 +202,9 @@ async function startPuzzle(p) {
   updateButtons();
 
   await wait(700);
-  if (puzzle !== p) return;
+  if (run !== r) return;
   const m = applyUci(p.moves[0]);
-  playMove(state.settings.sound, m);
+  puzzleSound(m);
   drawPosition(m);
   busy = false;
   board.setInteractive(true);
@@ -169,19 +212,41 @@ async function startPuzzle(p) {
   updateButtons();
 }
 
+/** Back to the position the puzzle started from, during or after solving it. */
+function restartPuzzle() {
+  if (!puzzle || step <= 1) return;
+  clearTimeout(autoNextTimer);
+  run += 1;
+  replay = replay || finished;
+  finished = false;
+  busy = false;
+  step = 1;
+  hintLevel = 0;
+  clearVoiceChoices();
+  board.cancelPromotion();
+  chess = new Chess(puzzle.fen);
+  applyUci(puzzle.moves[0]);
+  board.clearUserShapes();
+  redrawPosition();
+  board.setInteractive(true);
+  setStatus('Original position', `Find the best move for ${colorName(playerColor)}.${replay ? " Your rating won't change." : ''}`, 'turn');
+  updateButtons();
+}
+
 async function onUserMove(from, to) {
   if (!puzzle || finished || busy) return;
   const p = puzzle;
+  const r = run;
   const piece = chess.get(from);
   let promotion;
   if (piece?.type === 'p' && (to[1] === '8' || to[1] === '1')) {
     promotion = await board.askPromotion(piece.color);
+    if (run !== r) return;
     if (!promotion) {
       drawPosition(lastMove());
       return;
     }
   }
-  const before = chess.fen();
   const m = tryMove({ from, to, promotion });
   if (!m) {
     drawPosition(lastMove());
@@ -192,21 +257,21 @@ async function onUserMove(from, to) {
   // Like Lichess, any move that gives checkmate counts on the final move.
   const correct = uci(m) === expected || (isLast && chess.isCheckmate());
 
-  playMove(state.settings.sound, m);
+  puzzleSound(m);
   drawPosition(m);
 
   if (!correct) {
     busy = true;
     board.setInteractive(false);
     board.setMarks({ wrong: [m.to] });
+    puzzleEvent('wrong', 420);
     if (!graded) grade('loss');
     setStatus("That's not it", 'Try again, or tap Solution to see the answer.', 'bad');
     updateButtons();
     await wait(800);
-    if (puzzle !== p) return;
-    chess.load(before);
-    board.setMarks({ wrong: [] });
-    drawPosition(lastMove());
+    if (run !== r) return;
+    chess.undo();
+    redrawPosition();
     busy = false;
     board.setInteractive(true);
     updateButtons();
@@ -223,10 +288,10 @@ async function onUserMove(from, to) {
   board.setInteractive(false);
   updateButtons();
   await wait(550);
-  if (puzzle !== p) return;
+  if (run !== r) return;
   const reply = applyUci(p.moves[step]);
   step += 1;
-  playMove(state.settings.sound, reply);
+  puzzleSound(reply);
   board.setMarks({ right: [] });
   drawPosition(reply);
   busy = false;
@@ -256,8 +321,11 @@ function finish(solved) {
   board.setInteractive(false);
   let delta = null;
   if (!graded) delta = grade(usedHint ? 'assist' : 'win');
+  if (solved) puzzleEvent('solved', chess.isCheckmate() ? 1300 : 480);
   const last = state.history[0];
-  if (solved && delta !== null) {
+  if (replay) {
+    setStatus(solved ? 'Solved again' : 'Solution shown', "Your rating didn't change.", solved ? 'good' : '');
+  } else if (solved && delta !== null) {
     const sign = delta > 0 ? '+' : '';
     setStatus(usedHint ? 'Solved with a hint' : 'Solved!', `Rating ${sign}${delta} · Streak ${state.streak}`, 'good');
   } else if (solved) {
@@ -267,7 +335,7 @@ function finish(solved) {
   }
   showInfo(true);
   updateButtons();
-  if (state.settings.autoNext && solved) {
+  if (state.settings.autoNext && solved && !replay) {
     autoNextTimer = setTimeout(nextPuzzle, 1500);
   }
 }
@@ -285,6 +353,7 @@ function showHint() {
 async function showSolution() {
   if (!puzzle || finished || busy) return;
   const p = puzzle;
+  const r = run;
   if (!graded) grade('loss');
   busy = true;
   board.setInteractive(false);
@@ -292,10 +361,10 @@ async function showSolution() {
   setStatus('Showing solution…', '', 'bad');
   while (step < p.moves.length) {
     await wait(700);
-    if (puzzle !== p) return;
+    if (run !== r) return;
     const m = applyUci(p.moves[step]);
     step += 1;
-    playMove(state.settings.sound, m);
+    puzzleSound(m);
     drawPosition(m);
   }
   finish(false);
@@ -314,11 +383,25 @@ async function applyAllThemes() {
   state.settings.pieces = themes.resolveId('pieces', state.settings.pieces);
   state.settings.board = themes.resolveId('boards', state.settings.board);
   state.settings.style = themes.resolveId('styles', state.settings.style);
-  await Promise.all([themes.applyBoard(state.settings.board), themes.applyStyle(state.settings.style)]);
-  board.refreshPieceImages();
+  const [boardTheme] = await Promise.all([themes.applyBoard(state.settings.board), themes.applyStyle(state.settings.style)]);
+  boardGlow = boardTheme.glow || null;
+  realBoard.refreshPieceImages();
+  applyView();
+  if (puzzle) drawMaterial();
   applyCoords();
   const set = r.pieces.find((s) => s.id === state.settings.pieces);
   $('piece-credit').textContent = set?.credit ? `Pieces: ${set.name} by ${set.credit}.` : '';
+}
+
+let boardGlow = null;
+
+function applyView() {
+  realBoard.setView({
+    glow: boardGlow,
+    tilt: state.settings.tilt,
+    effects: state.settings.effects,
+    standing: themes.standingArt(state.settings.pieces),
+  });
 }
 
 function miniBoardHtml(b, pieceSet, codes = ['bR', 'bN', 'wB', 'wQ']) {
@@ -331,7 +414,7 @@ function miniBoardHtml(b, pieceSet, codes = ['bR', 'bN', 'wB', 'wQ']) {
     cells.push(`<div style="background:${bg}">${img}</div>`);
   }
   const style = b.imageUrl ? ` style="background-image:url('${b.imageUrl}')"` : '';
-  return `<div class="mini-board"${style}>${cells.join('')}</div>`;
+  return `<div class="mini-board${themes.standingArt(pieceSet) ? ' standing' : ''}"${style}>${cells.join('')}</div>`;
 }
 
 async function renderSettings() {
@@ -368,6 +451,8 @@ async function renderSettings() {
     const n = countForFocus(id);
     return `<option value="${id}" ${id === s.focus ? 'selected' : ''} ${n === 0 ? 'disabled' : ''}>${label} (${n})</option>`;
   }).join('');
+  $('tilt-toggle').checked = s.tilt;
+  $('effects-toggle').checked = s.effects;
   $('coords-toggle').checked = s.coords;
   $('sound-toggle').checked = s.sound;
   $('autonext-toggle').checked = s.autoNext;
@@ -408,6 +493,13 @@ function bindSettings() {
       store.save(state);
       after?.();
     });
+  toggle('tilt-toggle', 'tilt', applyView);
+  toggle('effects-toggle', 'effects', applyView);
+  $('sound-list').innerHTML = SOUND_LIST.map(([id, label]) => `<button class="btn" data-sound="${id}">${label}</button>`).join('');
+  $('sound-list').addEventListener('click', (e) => {
+    const btn = e.target.closest('button');
+    if (btn) play(btn.dataset.sound);
+  });
   toggle('coords-toggle', 'coords', applyCoords);
   toggle('voice-toggle', 'voice', updateVoiceBar);
   toggle('sound-toggle', 'sound');
@@ -596,9 +688,9 @@ async function init() {
     const btn = e.target.closest('button');
     if (btn) setMode(btn.dataset.mode);
   });
-  setMode(state.settings.mode);
   $('hint-btn').addEventListener('click', showHint);
   $('solution-btn').addEventListener('click', showSolution);
+  $('restart-btn').addEventListener('click', restartPuzzle);
   $('next-btn').addEventListener('click', nextPuzzle);
   updateStats();
   updateButtons();
@@ -610,6 +702,7 @@ async function init() {
   } catch (err) {
     console.error('Theme loading failed', err);
   }
+  setMode(state.settings.mode);  // after the themes, which say where the piece images are
 
   try {
     await loadPuzzles();

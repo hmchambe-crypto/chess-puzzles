@@ -1,0 +1,11 @@
+{
+  "name": "Night Sky",
+  "background": "#070b16",
+  "surface": "#141b2b",
+  "text": "#eaf3ff",
+  "muted": "#8fa0bd",
+  "accent": "#1d86cf",
+  "good": "#2f9de6",
+  "bad": "#d9720a",
+  "stars": true
+}

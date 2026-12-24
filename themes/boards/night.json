@@ -1,0 +1,10 @@
+{
+  "name": "Night Glow",
+  "light": "#51565d",
+  "dark": "#14171c",
+  "image": "night.webp",
+  "frame": "#262c38",
+  "lastMove": "rgba(120, 190, 255, 0.45)",
+  "selected": "rgba(255, 255, 255, 0.38)",
+  "glow": { "white": "#38b6ff", "black": "#ff9a1f", "check": "#ff2e7e" }
+}

@@ -7,12 +7,19 @@
   --accent: #7fa650;
   --good: #7fa650;
   --bad: #e0574f;
+  /* Gains and losses: blue and yellow, which stay distinct for colorblind players. */
+  --plus: #1f6fd6;
+  --minus: #f5c52b;
+  --on-minus: #1f1d1b;
   /* Board (overwritten by themes/boards/*.json) */
   --sq-light: #eeeed2;
   --sq-dark: #769656;
   --sq-last: rgba(255, 235, 59, 0.45);
   --sq-selected: rgba(20, 85, 30, 0.5);
   --board-image: none;
+  --rim: #4a3a28;
+  --rim-dark: #2a1c12;
+  --board-ratio: 1;  /* height / width of the board drawing (set by js/board.js) */
 
   --header-h: 60px;
   --panel-w: 340px;
@@ -74,8 +81,9 @@ button, select { font: inherit; color: inherit; }
 .stat { display: flex; flex-direction: column; align-items: center; line-height: 1.1; }
 .stat-label { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
 .stat-value { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.stat-value.up { color: var(--good); }
-.stat-value.down { color: var(--bad); }
+.stat-value { padding: 0 6px; margin: 0 -6px; border-radius: 6px; }
+.stat-value.up { background: var(--plus); color: #fff; }
+.stat-value.down { background: var(--minus); color: var(--on-minus); }
 .icon-btn {
   background: none; border: 0; padding: 8px; border-radius: 10px; cursor: pointer;
   display: grid; place-items: center; color: var(--text);
@@ -91,24 +99,32 @@ button, select { font: inherit; color: inherit; }
   min-height: 0;
 }
 .board-area { flex: 1; display: flex; flex-direction: column; align-items: center; min-width: 0; --extra-h: 0px; --bar-w: 0px; }
-body.coach-board .board-area { --extra-h: 40px; }
+body:is(.coach-board, [data-mode="puzzles"]) .board-area { --extra-h: 40px; }
 body.coach-board .board-area:has(.evalbar:not([hidden])) { --bar-w: 42px; }
 .board-row { display: flex; gap: 8px; width: 100%; justify-content: center; }
 .board-wrap {
   /* Largest square that fits next to the panel and under the header. */
-  width: min(100% - var(--bar-w), calc(100dvh - var(--header-h) - var(--gap) - var(--safe-t) - var(--safe-b) - var(--extra-h)));
-  aspect-ratio: 1;
+  width: min(100% - var(--bar-w), calc(100dvh - var(--header-h) - var(--gap) - var(--safe-t) - var(--safe-b) - var(--extra-h)) / var(--board-ratio));
+  aspect-ratio: 1 / var(--board-ratio);
 }
 .material { display: none; }
-body.coach-board .material {
+body:is(.coach-board, [data-mode="puzzles"]) .material {
   display: flex; justify-content: space-between; gap: 12px; height: 32px; margin-top: 8px;
-  width: min(100%, calc(100dvh - var(--header-h) - var(--gap) - var(--safe-t) - var(--safe-b) - var(--extra-h) + var(--bar-w)));
+  width: min(100%, calc(100dvh - var(--header-h) - var(--gap) - var(--safe-t) - var(--safe-b) - var(--extra-h)) / var(--board-ratio) + var(--bar-w));
 }
 .mat-side { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .mat-side .who { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
 .mat-side .caps { display: flex; flex-wrap: nowrap; }
 .mat-side .caps img { width: 22px; height: 22px; margin-right: -6px; }
-.mat-side .lead { margin-left: 10px; font-weight: 700; color: var(--good); font-variant-numeric: tabular-nums; }
+/* A thin outline in the text color, so black pieces show up on the dark styles. */
+.mat-side .caps img { filter: drop-shadow(0 0 .6px var(--text)) drop-shadow(0 0 .6px var(--text)); }
+.mat-side .lead { margin-left: 10px; font-weight: 700; color: color-mix(in srgb, var(--plus) 65%, var(--text)); font-variant-numeric: tabular-nums; }
+@media (max-width: 560px) {
+  /* Overlap more, so late endgames with nearly every piece taken still fit. */
+  .mat-side .who { font-size: 10px; letter-spacing: 0; }
+  .mat-side .caps img { width: 20px; height: 20px; margin-right: -13px; }
+  .mat-side .lead { margin-left: 13px; }
+}
 
 .evalbar {
   position: relative; width: 34px; flex: none; border-radius: 6px; overflow: hidden;
@@ -137,8 +153,8 @@ body.coach-board .material {
 @media (orientation: portrait), (max-width: 760px) {
   .layout { flex-direction: column; align-items: center; }
   .board-area { flex: none; width: 100%; }
-  .board-wrap { width: min(100% - var(--bar-w), calc(100dvh - var(--header-h) - 300px - var(--extra-h))); min-width: 280px; }
-  body.coach-board .material { width: min(100%, calc(100dvh - var(--header-h) - 300px - var(--extra-h) + var(--bar-w))); }
+  .board-wrap { width: min(100% - var(--bar-w), calc(100dvh - var(--header-h) - 300px - var(--extra-h)) / var(--board-ratio)); min-width: 280px; }
+  body:is(.coach-board, [data-mode="puzzles"]) .material { width: min(100%, calc(100dvh - var(--header-h) - 300px - var(--extra-h)) / var(--board-ratio) + var(--bar-w)); }
   .panel { width: min(100%, 720px); overflow: visible; }
 }
 
@@ -147,16 +163,39 @@ body.coach-board .material {
   position: relative;
   width: 100%;
   height: 100%;
-  border-radius: 6px;
-  overflow: hidden;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
+}
+/* The squares. js/board.js sets the size, place and tilt of .plane and .shapes. */
+.plane {
+  position: absolute;
   background-image: var(--board-image);
   background-size: cover;
+  border-radius: 6px;
   box-shadow: 0 6px 24px rgba(0, 0, 0, .35);
 }
+.board:not(.tilt) .plane { overflow: hidden; }
+.edge { position: absolute; display: none; }
+.tilt .edge {
+  display: block; border-radius: 0 0 8px 8px;
+  background: linear-gradient(var(--rim), var(--rim-dark) 75%);
+  box-shadow: 0 14px 26px rgba(0, 0, 0, .5), 0 3px 6px rgba(0, 0, 0, .4);
+}
+.tilt .plane { border-radius: 0; box-shadow: none; }
+.tilt .plane::before {  /* rim, with the board picture (if any) inside it */
+  content: ""; position: absolute; inset: -4.5%; padding: calc(var(--sq) * .36); border-radius: 5px;
+  background: var(--board-image) center / cover no-repeat content-box, linear-gradient(100deg, rgba(255, 255, 255, .16), rgba(255, 255, 255, 0) 45%, rgba(0, 0, 0, .22)), var(--rim);
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .14), 0 0 24px rgba(0, 0, 0, .4);
+}
+.tilt .plane::after {  /* light falling across the board from the top left */
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(125deg, rgba(255, 255, 255, .26), rgba(255, 255, 255, .04) 38%, rgba(0, 0, 0, .2));
+  box-shadow: inset 0 0 0 2px rgba(0, 0, 0, .35), inset 0 0 14px rgba(0, 0, 0, .28);
+}
+.tilt .square { box-shadow: inset 1px 1px 0 rgba(255, 255, 255, .2), inset -1px -1px 0 rgba(0, 0, 0, .16); }
+
 .square {
   position: absolute;
   width: 12.5%;
@@ -194,26 +233,66 @@ body.coach-board .material {
 .coord.rank { left: 5%; top: 5%; }
 .square.light .coord { color: var(--coord-dark, var(--sq-dark)); }
 .square.dark .coord { color: var(--coord-light, var(--sq-light)); }
+.tilt .square .coord {  /* on the wooden rim, in front and on the left */
+  color: rgba(255, 240, 215, .85); font-size: calc(var(--sq) * .2); line-height: 1; text-align: center;
+}
+.tilt .coord.file { left: 0; right: 0; bottom: calc(var(--sq) * -.29); }
+.tilt .coord.rank { left: calc(var(--sq) * -.36); width: calc(var(--sq) * .36); top: 40%; }
 .board.no-coords .coord { display: none; }
 
+/* A piece is a point where its foot touches the board, placed by js/board.js.
+   Inside it, .lift moves the picture up and down while .shade stays on the board. */
 .piece {
-  position: absolute;
-  width: 12.5%;
-  height: 12.5%;
+  position: absolute; left: 0; top: 0; width: 0; height: 0;
   pointer-events: none;
-  z-index: 2;
+  z-index: 10;
+  transform-origin: 0 0;
   transition: transform .22s ease;
   will-change: transform;
 }
-.piece img { width: 100%; height: 100%; display: block; -webkit-user-drag: none; }
-.piece.dragging { transition: none; z-index: 5; }
-.piece.dragging img { transform: scale(1.15); }
+.piece.airborne { transition: transform var(--move-ms, 330ms) cubic-bezier(.45, .05, .4, 1); }
+.still .piece { transition: none; }
+.piece img {
+  position: absolute; width: var(--art); height: var(--art); max-width: none;
+  left: calc(var(--art) * -.5); top: calc(var(--art) * -1 * var(--art-base));
+  display: block; -webkit-user-drag: none;
+}
+.lift { position: absolute; transition: transform .14s ease-out; }
+.shade {
+  position: absolute; width: calc(var(--sq) * 1.06); height: calc(var(--sq) * .62);
+  left: calc(var(--sq) * -.4); top: calc(var(--sq) * -.27);
+  background: radial-gradient(closest-side, rgba(0, 0, 0, .55), rgba(0, 0, 0, .3) 55%, rgba(0, 0, 0, 0));
+  transition: transform .14s ease-out, opacity .14s ease-out;
+}
+.board:not(.upright) .shade { display: none; }
+.piece.picked .lift { transform: translateY(calc(var(--sq) * -.09)); }
+.piece.picked .shade { transform: translate(6%, 6%) scale(1.06); opacity: .8; }
+.piece.dragging { transition: none; z-index: 30 !important; }
+.piece.dragging .lift { transform: translateY(calc(var(--sq) * -.16)) scale(1.12); }
+.piece.dragging .shade { transform: translate(14%, 14%) scale(1.15); opacity: .6; }
+.piece.airborne .shade { animation: shade-hop var(--move-ms, 330ms) ease-in-out; }
+@keyframes shade-hop { 45% { transform: translate(12%, 12%) scale(1.12); opacity: .5; } }
 .piece.fading { opacity: 0; transition: opacity .2s ease; }
+.piece.knocked .shade { opacity: 0; }
+.piece.toppled .lift { transform: translate(calc(var(--sq) * -.1), 0) rotate(82deg); transition: transform .34s cubic-bezier(.6, 0, 1, .7); }
+.piece.toppled .shade { transform: translateX(32%) scaleX(1.5); }
 
-.shapes { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 4; pointer-events: none; }
+.fx { position: absolute; left: -2%; top: -12%; width: 104%; height: 124%; z-index: 40; pointer-events: none; }
+.wave {
+  position: absolute; inset: 0; border-radius: 50%; pointer-events: none; z-index: 2; opacity: 0;
+  border: calc(var(--sq) * .06) solid rgba(255, 255, 255, .75);
+  animation: wave .45s ease-out;
+}
+.wave.capture { border-color: #ffd54f; border-width: calc(var(--sq) * .1); --spread: 1.75; animation-duration: .5s; }
+.wave.check { border-color: #fff; border-width: calc(var(--sq) * .11); box-shadow: 0 0 calc(var(--sq) * .2) #c00, inset 0 0 calc(var(--sq) * .2) #c00; --spread: 2.3; animation-duration: .65s; }
+.wave.promote { border-color: #ffd54f; --spread: 2.8; animation-duration: .8s; }
+@keyframes wave { from { transform: scale(.45); opacity: 1; } to { transform: scale(var(--spread, 1.3)); opacity: 0; } }
+.square.over::before { content: ""; position: absolute; inset: 0; background: rgba(255, 255, 255, .45); }
+
+.shapes { position: absolute; z-index: 25; overflow: visible; pointer-events: none; }
 
 .promo {
-  position: absolute; inset: 0; z-index: 10; background: rgba(0, 0, 0, .55);
+  position: absolute; inset: 0; z-index: 50; background: rgba(0, 0, 0, .55); border-radius: 8px;
   display: grid; place-items: center;
 }
 .promo-row { display: flex; gap: 8px; background: var(--surface); padding: 10px; border-radius: 12px; }
@@ -222,6 +301,66 @@ body.coach-board .material {
   border: 0; border-radius: 10px; background: var(--sq-light); padding: 6px; cursor: pointer;
 }
 .promo-row img { width: 100%; height: 100%; }
+/* Standing art has room around it for tall pieces, so show it larger in small frames. */
+.standing .promo-row button { background: var(--coord-dark, var(--sq-dark)); padding: 0; }
+.standing .promo-row img, .mini-board.standing img { transform: scale(1.22); transform-origin: 50% 60%; }
+
+/* ---------- Boards that glow ("glow" in themes/boards/*.json) ---------- */
+/* White's moves light up in one color, Black's in another (blue and orange, which
+   stay distinct for colorblind players). */
+.by-w { --glow: var(--glow-w); }
+.by-b { --glow: var(--glow-b); }
+.glow .square.last { z-index: 1; }
+.glow .square.last::after {
+  background: radial-gradient(circle, color-mix(in srgb, var(--glow) 72%, #fff), var(--glow) 75%); opacity: .88;
+  box-shadow: 0 0 calc(var(--sq) * .4) var(--glow);
+}
+.glow .square.check { z-index: 2; }
+.glow .square.check::after {
+  background: var(--glow-check); opacity: .9;
+  box-shadow: 0 0 calc(var(--sq) * .45) var(--glow-check), inset 0 0 0 calc(var(--sq) * .05) #fff;
+}
+/* White, because blue already means "White moved". */
+.glow .square.hint { z-index: 2; }
+.glow .square.hint::after { opacity: 1; background: rgba(255, 255, 255, .28); box-shadow: inset 0 0 0 calc(var(--sq) * .07) #fff, 0 0 calc(var(--sq) * .3) #fff; }
+.glow .square.selected::after { background: var(--sq-selected); box-shadow: inset 0 0 0 calc(var(--sq) * .04) #fff; opacity: 1; }
+.glow .square .dot { background: rgba(255, 255, 255, .5); }
+.glow .square .ring { box-shadow: inset 0 0 0 calc(var(--sq) * .06) rgba(255, 255, 255, .65); }
+.glow .square { box-shadow: inset 1px 1px 0 rgba(255, 255, 255, .07), inset -1px -1px 0 rgba(0, 0, 0, .4); }
+.glow .wave:is(.land, .capture) { border-color: color-mix(in srgb, var(--glow) 60%, #fff); box-shadow: 0 0 calc(var(--sq) * .25) var(--glow), inset 0 0 calc(var(--sq) * .15) var(--glow); --spread: 2.1; animation-duration: .7s; }
+.glow .wave.capture { --spread: 2.8; }
+.glow .wave.check { box-shadow: 0 0 calc(var(--sq) * .3) var(--glow-check), inset 0 0 calc(var(--sq) * .3) var(--glow-check); }
+.glow .tilt .plane::before { box-shadow: inset 0 0 0 1.5px rgba(150, 205, 255, .35), 0 0 34px rgba(56, 130, 255, .28); }
+.glow .tilt .plane::after { background: linear-gradient(rgba(4, 8, 18, .42), rgba(4, 8, 18, 0) 55%); }
+.glow .square .coord { color: #b9cbe6; }
+/* The flat black pieces need an outline on a dark board. */
+.glow .board:not(.standing) .piece img { filter: drop-shadow(0 0 1px #d5e4ff) drop-shadow(0 0 1px #d5e4ff); }
+
+/* Marks on right and wrong moves, so they don't depend on telling colors apart. */
+.square.right, .square.wrong { z-index: 3; }
+.square:is(.right, .wrong)::before {
+  position: absolute; right: -6%; top: -8%; z-index: 1; width: 1.5em; height: 1.5em; border-radius: 50%; background: #fff; color: #111;
+  font-size: calc(var(--sq) * .24); font-weight: 900; line-height: 1.5em; text-align: center; box-shadow: 0 1px 4px rgba(0, 0, 0, .5);
+}
+.square.right::before { content: "✓"; }
+.square.wrong::before { content: "✕"; }
+
+/* ---------- Night sky ("stars" in themes/styles/*.json) ---------- */
+.stars body { background: none; }
+.stars body::before, .stars body::after { content: ""; position: fixed; z-index: -1; pointer-events: none; }
+.stars body::before { inset: 0; background: radial-gradient(90% 60% at 35% 105%, #14295c, transparent), radial-gradient(70% 50% at 90% -5%, #10204a, transparent); }
+.stars body::after {
+  inset: -260px 0 0; opacity: .75;
+  background:
+    radial-gradient(circle at 40px 60px, #dcecff 1px, transparent 1.8px),
+    radial-gradient(circle at 190px 150px, #8fc4ff 1.4px, transparent 2.4px),
+    radial-gradient(circle at 120px 215px, #ffffff .8px, transparent 1.5px),
+    radial-gradient(circle at 235px 30px, #a9c6ee .8px, transparent 1.5px);
+  background-size: 260px 260px;
+  animation: drift 40s linear infinite;
+}
+@keyframes drift { to { transform: translateY(260px); } }
+@media (prefers-reduced-motion: reduce) { .stars body::after { animation: none; } }
 
 /* ---------- Panel ---------- */
 .status {
@@ -237,7 +376,7 @@ body.coach-board .material {
 .status-sub { color: var(--muted); margin-top: 4px; min-height: 1.2em; }
 
 .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-#next-btn { grid-column: span 2; }
+#next-btn { grid-column: 1 / -1; }
 .btn {
   border: 0; border-radius: 12px; padding: 14px 16px; min-height: 52px;
   background: var(--surface); color: var(--text); font-weight: 600; font-size: 17px; cursor: pointer;
@@ -266,9 +405,10 @@ body.coach-board .material {
   font-size: 13px; font-weight: 700; padding: 4px 8px; border-radius: 8px; color: #fff;
   font-variant-numeric: tabular-nums;
 }
-.history .win { background: var(--good); }
-.history .loss { background: var(--bad); }
-.history .assist { background: var(--muted); }
+.history .plus { background: var(--plus); }
+.history .minus { background: var(--minus); color: var(--on-minus); }
+/* Solved with a hint: a blue outline instead of solid blue. */
+.history .assist { background: none; color: var(--text); box-shadow: inset 0 0 0 2px var(--plus); }
 
 /* ---------- Settings sheet ---------- */
 .sheet {
@@ -305,6 +445,10 @@ body.coach-board .material {
 .row select { background: var(--bg); border: 0; border-radius: 8px; padding: 8px 10px; font-size: 16px; }
 .credits { color: var(--muted); font-size: 13px; margin-top: 28px; line-height: 1.5; }
 .credits a { color: var(--accent); }
+
+.sound-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.sound-list .btn { min-height: 44px; padding: 8px 14px; font-size: 15px; }
+.sound-list .btn::before { content: "▶"; font-size: 11px; margin-right: 8px; color: var(--accent); }
 
 /* ---------- Mode panels ---------- */
 #puzzle-panel, #coach-panel, #squares-panel { display: flex; flex-direction: column; gap: 12px; }

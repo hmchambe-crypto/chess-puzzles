@@ -2,7 +2,7 @@
 // Everything is served from the cache first, and refreshed in the background,
 // so a new version shows up the next time the app is opened.
 // Bump VERSION when you want every device to drop its old cache.
-const VERSION = 'v4';
+const VERSION = 'v6';
 const CACHE = `chess-puzzles-${VERSION}`;
 
 const SHELL = [
@@ -14,11 +14,13 @@ const SHELL = [
   'js/board.js',
   'js/chess-util.js',
   'js/coach.js',
+  'js/effects.js',
   'js/engine.js',
   'js/engine-worker.js',
   'js/insight.js',
   'js/squares.js',
   'js/voice.js',
+  'js/projection.js',
   'js/puzzles.js',
   'js/sound.js',
   'js/store.js',
@@ -38,8 +40,13 @@ async function themeFiles() {
   try {
     const reg = await (await fetch('themes/themes.json', { cache: 'no-cache' })).json();
     const files = [];
-    for (const p of reg.pieces || []) for (const c of PIECE_CODES) files.push(`themes/pieces/${p.id}/${c}.svg`);
-    for (const b of reg.boards || []) files.push(`themes/boards/${b.id}.json`);
+    for (const p of reg.pieces || []) for (const c of PIECE_CODES) files.push(`themes/pieces/${p.id}/${c}.${p.ext || 'svg'}`);
+    for (const b of reg.boards || []) {
+      const url = `themes/boards/${b.id}.json`;
+      files.push(url);
+      const { image } = await fetch(url, { cache: 'no-cache' }).then((r) => r.json()).catch(() => ({}));
+      if (image) files.push(`themes/boards/${image}`);
+    }
     for (const s of reg.styles || []) files.push(`themes/styles/${s.id}.json`);
     return files;
   } catch {
