@@ -3,8 +3,9 @@
 
 import { Chess } from './vendor/chess.js';
 import { LEVELS, MATE } from './engine.js';
-import { drawPosition, tryMove, applyUci, uci, lastMove, colorName, wait } from './chess-util.js';
+import { drawPosition, tryMove, applyUci, uci, lastMove, colorName, wait, showBoard } from './chess-util.js';
 import * as insight from './insight.js';
+import { TIME_CONTROLS, timeControl, describeControl, formatClock, lowTime, coachThinkTime, canWinOnTime } from './clock.js';
 
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
@@ -66,11 +67,13 @@ class EngineClient {
 
 const LIVE = { depth: 5, timeMs: 1200 };
 const REVIEW = { depth: 4, timeMs: 500 };
+const LIVE_TIMED = { depth: 5, timeMs: 500 };  // quicker, to keep up in fast games
 
 export class CoachMode {
   constructor(ctx) {
     this.ctx = ctx;
-    this.engine = null;
+    this.engine = null;     // analysis: tips, hints, ideas, reviews
+    this.player = null;     // the coach's moves, in their own worker so analysis can't cost it clock time
     this.chess = new Chess();
     this.gen = 0;          // bumps on every take-back / new game so stale engine replies are dropped
     this.thinking = false;
@@ -82,6 +85,9 @@ export class CoachMode {
     this.idea = null;       // "the idea" walkthrough that is showing
     this.ideaTimer = null;
     this.reviewing = false;
+    this.lastTick = 0;      // when the running clock was last updated
+    this.clockTimer = null;
+    this.warned = false;    // the low-time sound has played
     this.bind();
   }
 
@@ -96,6 +102,7 @@ export class CoachMode {
       c.v2 = true;
     }
     c.evalBar ??= true;
+    c.time ??= 'none';
     return c;
   }
 
@@ -121,12 +128,18 @@ export class CoachMode {
 
   enter() {
     this.engine ||= new EngineClient();
+    this.player ||= new EngineClient();
     $('coach-panel').hidden = false;
     document.body.classList.add('coach-board');
     this.chess = this.chessAt(this.g ? this.g.moves.length : 0);
     this.evals = this.g?.review?.evals?.slice() || [];
     this.viewPly = null;
     this.idea = null;
+    // A timed game always waits for you to come back to it.
+    if (this.clockStarted()) this.g.paused = true;
+    this.warned = Boolean(this.g?.left && this.g.left[this.g.color] <= lowTime(this.g.tc));
+    this.lastTick = performance.now();
+    this.clockTimer = setInterval(() => this.tick(), 100);
     this.renderSetup();
     this.showGame();
     this.redraw();
@@ -135,6 +148,10 @@ export class CoachMode {
   }
 
   leave() {
+    this.pause();
+    clearInterval(this.clockTimer);
+    document.body.classList.remove('coach-clock');
+    $('clocks').hidden = true;
     $('coach-panel').hidden = true;
     document.body.classList.remove('coach-board');
     $('evalbar').hidden = true;
@@ -150,7 +167,7 @@ export class CoachMode {
   }
 
   myTurn() {
-    return this.playing() && !this.thinking && !this.idea && this.viewPly === null
+    return this.playing() && !this.g.paused && !this.thinking && !this.idea && this.viewPly === null
       && this.chess.turn() === this.g.color;
   }
 
@@ -183,7 +200,7 @@ export class CoachMode {
     const moves = this.g.moves.slice(0, ply);
     const key = moves.join(' ') + (pass ? ' pass' : '');
     if (!this.cache.has(key)) {
-      const p = this.engine.request('analyze', { startFen: this.g.startFen, moves, pass, ...LIVE, ...opts })
+      const p = this.engine.request('analyze', { startFen: this.g.startFen, moves, pass, ...(this.g.tc ? LIVE_TIMED : LIVE), ...opts })
         .catch(() => null);
       this.cache.set(key, p);
       if (!pass) {
@@ -202,12 +219,119 @@ export class CoachMode {
     return this.viewPly ?? (this.g ? this.g.moves.length : 0);
   }
 
+  // ----- Clocks (timed games only: g.tc is the time control, g.left the ms left) -----
+
+  /** Clocks start once both sides have made their first move. */
+  clockStarted() {
+    return Boolean(this.playing() && this.g.tc && this.g.moves.length >= 2);
+  }
+
+  /** The clock stands still while paused, and while "the idea" is being explained. */
+  clockRunning() {
+    return this.clockStarted() && !this.g.paused && !this.idea;
+  }
+
+  /** Takes the time since the last tick off the clock of the side to move. */
+  tick() {
+    const now = performance.now();
+    const spent = now - this.lastTick;
+    this.lastTick = now;
+    if (!this.clockRunning()) return;
+    const g = this.g;
+    const side = this.chess.turn();
+    g.left[side] = Math.max(0, g.left[side] - spent);
+    if (g.left[side] === 0) {
+      this.runOutOfTime(side);
+    } else if (side === g.color && !this.warned && g.left[side] <= lowTime(g.tc)) {
+      this.warned = true;
+      this.ctx.playEvent('lowtime');
+    }
+    this.renderClocks();
+  }
+
+  runOutOfTime(side) {
+    const mine = side === this.g.color;
+    this.ctx.board.closePromotion?.(null);
+    const who = mine ? 'You ran out of time' : 'The coach ran out of time';
+    if (!canWinOnTime(this.chess, side === 'w' ? 'b' : 'w')) {
+      this.endGame('draw', `${who}, but ${mine ? 'the coach doesn’t' : 'you don’t'} have enough pieces to checkmate`);
+    } else {
+      this.endGame(mine ? 'loss' : 'win', who);
+    }
+  }
+
+  /** After `color` has moved: add their increment, and note both clocks for take-backs. */
+  punchClock(color, wasRunning) {
+    const g = this.g;
+    if (!g.tc) return;
+    if (wasRunning) g.left[color] += g.tc.inc * 1000;
+    g.clocks[g.moves.length] = { ...g.left };
+    this.lastTick = performance.now();
+    this.renderClocks();
+  }
+
+  pause() {
+    if (!this.clockStarted() || this.g.paused) return;
+    this.tick();
+    if (!this.playing()) return;  // time ran out just now
+    this.g.paused = true;
+    this.gen++;                   // drops the coach's move if it is thinking; it starts over on resume
+    this.thinking = false;
+    this.ctx.board.closePromotion?.(null);
+    this.ctx.board.setInteractive(false);
+    this.ctx.save();
+    this.update();
+    this.renderClocks();
+  }
+
+  unpause() {
+    if (!this.playing() || !this.g.paused) return;
+    this.g.paused = false;
+    this.closeIdea(false);
+    this.viewPly = null;
+    this.lastTick = performance.now();
+    this.redraw();
+    this.renderClocks();
+    this.resume();
+  }
+
+  renderClocks() {
+    const g = this.g;
+    const timed = Boolean(g?.tc);
+    $('clocks').hidden = !timed;
+    if (document.body.classList.contains('coach-clock') !== timed) {
+      document.body.classList.toggle('coach-clock', timed);
+    }
+    if (!timed) return;
+    const turn = this.playing() ? this.chess.turn() : null;
+    for (const [id, color] of [['clock-me', g.color], ['clock-coach', g.color === 'w' ? 'b' : 'w']]) {
+      const el = $(id);
+      const text = formatClock(g.left[color]);
+      const time = el.querySelector('.time');
+      if (time.textContent !== text) time.textContent = text;
+      el.classList.toggle('active', color === turn);
+      el.classList.toggle('low', g.left[color] <= lowTime(g.tc));
+    }
+    const btn = $('clock-pause');
+    btn.disabled = !this.clockStarted();
+    const label = g.paused ? 'Resume' : 'Pause';
+    if (btn.textContent !== label) btn.textContent = label;
+    btn.classList.toggle('primary', Boolean(g.paused));
+  }
+
   // ----- Game flow -----
 
   newGame() {
     const s = this.s;
     const color = s.color === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : s.color;
     s.game = { startFen: START, moves: [], color, level: s.level, result: null };
+    const tc = timeControl(s.time);
+    if (tc.base) {
+      s.game.tc = tc;
+      s.game.left = { w: tc.base * 60000, b: tc.base * 60000 };
+      s.game.clocks = [{ ...s.game.left }];
+    }
+    this.warned = false;
     this.ctx.save();
     this.gen++;
     this.thinking = false;
@@ -219,12 +343,13 @@ export class CoachMode {
     this.lastTip = null;
     this.showGame();
     this.redraw();
+    scrollTo(0, 0);
     this.resume();
   }
 
   /** Continue from the current position: the coach moves, or the player is told it's their turn. */
   resume() {
-    if (!this.playing()) return this.update();
+    if (!this.playing() || this.g.paused) return this.update();
     if (this.chess.turn() === this.g.color) this.startPlayerTurn();
     else this.coachMove();
   }
@@ -243,13 +368,17 @@ export class CoachMode {
     let promotion;
     if (piece?.type === 'p' && (to[1] === '8' || to[1] === '1')) {
       promotion = await this.ctx.board.askPromotion(piece.color);
-      if (!promotion) return this.redraw();
+      if (!promotion || !this.myTurn()) return this.redraw();
     }
+    this.tick();
+    if (!this.myTurn()) return this.redraw();  // time ran out just now
+    const wasRunning = this.clockRunning();
     const m = tryMove(this.chess, { from, to, promotion });
     if (!m) return this.redraw();
     const g = this.g;
     const ply = g.moves.length;
     g.moves.push(uci(m));
+    this.punchClock(g.color, wasRunning);
     delete g.review;
     this.ctx.save();
     this.ctx.playSound(m);
@@ -257,6 +386,12 @@ export class CoachMode {
     this.lastTip = null;
     if (this.checkEnd()) return;
 
+    if (g.tc) {
+      // The coach's clock is running, so it doesn't wait for the tip.
+      if (this.s.tips) this.showTipWhenReady(m, ply);
+      this.coachMove();
+      return;
+    }
     const gen = this.gen;
     this.thinking = true;
     this.ctx.board.setInteractive(false);
@@ -270,16 +405,30 @@ export class CoachMode {
     this.coachMove();
   }
 
+  async showTipWhenReady(m, ply) {
+    const g = this.g;
+    const key = g.moves.join(' ');
+    const [before, after] = await Promise.all([this.analyzeAt(ply), this.analyzeAt(ply + 1)]);
+    // Too late if the game has moved on past the coach's reply.
+    const now = g.moves.slice(0, ply + 1).join(' ');
+    if (this.g !== g || !this.playing() || now !== key || g.moves.length > ply + 2) return;
+    this.lastTip = this.tipFor(m, ply, before, after);
+    this.update();
+  }
+
   async coachMove() {
     const g = this.g;
     const gen = this.gen;
+    const think = g.tc ? coachThinkTime(g.left[this.chess.turn()], g.tc, g.moves.length) : 450;
     this.thinking = true;
     this.ctx.board.setInteractive(false);
     this.update();
     const started = performance.now();
     let reply;
     try {
-      reply = await this.engine.request('play', { startFen: g.startFen, moves: g.moves.slice(), level: g.level });
+      reply = await this.player.request('play', {
+        startFen: g.startFen, moves: g.moves.slice(), level: g.level, timeMs: g.tc ? think : undefined,
+      });
     } catch (err) {
       console.error(err);
       if (gen !== this.gen) return;
@@ -289,11 +438,15 @@ export class CoachMode {
     }
     // A short pause so the reply doesn't land the instant you let go of your piece.
     const elapsed = performance.now() - started;
-    if (elapsed < 450) await wait(450 - elapsed);
+    if (elapsed < think) await wait(think - elapsed);
     if (gen !== this.gen || !reply?.move) return;
+    this.tick();
+    if (gen !== this.gen) return;  // its time ran out just now
+    const wasRunning = this.clockRunning();
     const m = applyUci(this.chess, reply.move);
     if (!m) return;
     g.moves.push(reply.move);
+    this.punchClock(m.color, wasRunning);
     this.ctx.save();
     this.ctx.playSound(m);
     this.thinking = false;
@@ -366,7 +519,7 @@ export class CoachMode {
     this.thinking = false;
     this.gen++;
     this.ctx.board.setInteractive(false);
-    this.ctx.playEvent(result, reason === 'Checkmate' ? 1500 : reason === 'You resigned' ? 0 : 600);
+    this.ctx.playEvent(result, reason === 'Checkmate' ? 1500 : /resigned|ran out of time/.test(reason) ? 0 : 600);
     this.renderSetup();
     this.showGame();
     this.update();
@@ -393,6 +546,14 @@ export class CoachMode {
     // Go back to the player's previous turn: their move, plus the coach's reply if it came.
     const n = Math.min(plies, this.chess.turn() === g.color ? 2 : 1);
     g.moves.splice(plies - n);
+    if (g.tc) {
+      // Both clocks go back to what they showed at that point.
+      g.clocks.length = g.moves.length + 1;
+      g.left = { ...g.clocks[g.moves.length] };
+      g.paused = false;
+      this.warned = g.left[g.color] <= lowTime(g.tc);
+      this.lastTick = performance.now();
+    }
     g.takebacks = (g.takebacks || 0) + 1;
     const recT = (this.s.record[g.level] ||= { win: 0, loss: 0, draw: 0 });
     recT.takebacks = (recT.takebacks || 0) + 1;
@@ -436,6 +597,7 @@ export class CoachMode {
     this.renderMoves();
     this.renderExtras();
     this.update();
+    showBoard();
   }
 
   backToGame() {
@@ -544,6 +706,7 @@ export class CoachMode {
     this.ctx.board.setInteractive(false);
     $('coach-idea-box').hidden = false;
     this.setIdeaTab(idea.tab);
+    showBoard();
   }
 
   setIdeaTab(t) {
@@ -729,7 +892,7 @@ export class CoachMode {
   setBar(white, known, label) {
     const bar = $('evalbar');
     bar.classList.toggle('pending', !known);
-    $('eval-fill').style.height = `${insight.whiteShare(white)}%`;
+    bar.style.setProperty('--share', `${insight.whiteShare(white)}%`);
     const text = label || insight.evalText(white);
     $('eval-label').textContent = text;
     $('eval-label').className = white >= 0 ? 'top-white' : 'top-black';
@@ -755,7 +918,12 @@ export class CoachMode {
     const el = $('coach-moves');
     el.innerHTML = html;
     const cur = el.querySelector('.current');
-    if (cur) cur.scrollIntoView({ block: 'nearest' });
+    if (cur) {
+      // Scroll only the list: scrollIntoView would also move the page on phones.
+      const top = cur.offsetTop - el.offsetTop;
+      if (top < el.scrollTop) el.scrollTop = top;
+      else if (top + cur.offsetHeight > el.scrollTop + el.clientHeight) el.scrollTop = top + cur.offsetHeight - el.clientHeight;
+    }
     $('coach-viewbar').hidden = this.viewPly === null || Boolean(this.idea);
     if (this.viewPly !== null) $('view-label').textContent = `Move ${Math.ceil(this.viewPly / 2) || 0} of ${Math.ceil(sans.length / 2)}`;
   }
@@ -770,10 +938,11 @@ export class CoachMode {
     $('coach-idea').disabled = !g || this.shownPly() === 0 || this.thinking;
     $('coach-review').disabled = !g || g.moves.length < 2 || this.reviewing || (this.playing() && this.thinking);
     this.renderReview();
+    this.renderClocks();
     $('coach-takebacks').textContent = g?.takebacks
       ? `Take-backs this game: ${g.takebacks}` : '';
     if (!g) {
-      this.ctx.setStatus('Play the coach', 'Pick a level and a color, then start a game.', '');
+      this.ctx.setStatus('Play the coach', 'Pick a level, a color and a clock, then start a game.', '');
       return;
     }
     if (this.viewPly !== null && !busy) {
@@ -785,6 +954,10 @@ export class CoachMode {
       const rec = this.s.record[g.level] || { win: 0, loss: 0, draw: 0 };
       const tb = g.takebacks ? ` You took back ${g.takebacks} move${g.takebacks > 1 ? 's' : ''} this game.` : '';
       this.ctx.setStatus(title, `${g.reason}. Against ${this.levelLabel(g.level)}: ${rec.win} won, ${rec.loss} lost, ${rec.draw} drawn.${tb}`, g.result === 'win' ? 'good' : g.result === 'loss' ? 'bad' : '');
+      return;
+    }
+    if (g.paused) {
+      this.ctx.setStatus('Clock paused', 'Tap Resume when you’re ready to go on.', '');
       return;
     }
     const tip = this.lastTip;
@@ -826,6 +999,9 @@ export class CoachMode {
     for (const btn of document.querySelectorAll('#coach-color button')) {
       btn.classList.toggle('active', btn.dataset.color === s.color);
     }
+    $('coach-time').innerHTML = TIME_CONTROLS.map((t) => `<button class="${t.id === s.time ? 'active' : ''}" data-time="${t.id}" aria-pressed="${t.id === s.time}">
+        ${t.base ? `<b>${t.base} + ${t.inc}</b><small>${t.name}</small>` : `<b>${t.name}</b>`}</button>`).join('');
+    $('coach-time-note').textContent = describeControl(timeControl(s.time));
     $('coach-tips').checked = s.tips;
   }
 
@@ -861,6 +1037,17 @@ export class CoachMode {
       this.renderSetup();
       if (!this.g) this.redraw();
     });
+    $('coach-time').addEventListener('click', (e) => {
+      const btn = e.target.closest('button');
+      if (!btn) return;
+      this.s.time = btn.dataset.time;
+      this.ctx.save();
+      this.renderSetup();
+    });
+    $('clock-pause').addEventListener('click', () => (this.g?.paused ? this.unpause() : this.pause()));
+    // Leaving the app (or closing it) pauses a timed game.
+    document.addEventListener('visibilitychange', () => document.hidden && this.pause());
+    addEventListener('pagehide', () => this.pause());
     $('coach-tips').addEventListener('change', (e) => {
       this.s.tips = e.target.checked;
       this.ctx.save();

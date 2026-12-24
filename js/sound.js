@@ -127,13 +127,14 @@ const SOUNDS = {
   },
   win: (t) => [[523, 0], [659, 0.13], [784, 0.26], [1047, 0.42]].forEach(([f, d]) => bell(t + d, f, 0.8, 0.22)),
   loss: (t) => [[392, 0], [330, 0.2], [262, 0.4]].forEach(([f, d]) => tone(t + d, f, 0.55, 0.24, { type: 'triangle', attack: 0.01 })),
+  lowtime: (t) => [0, 0.16, 0.32].forEach((d) => tone(t + d, 1320, 0.09, 0.22, { type: 'triangle' })),
   draw: (t) => [[440, 0], [440, 0.2]].forEach(([f, d]) => bell(t + d, f, 0.4, 0.2)),
 };
 
 /** Names and labels for the "hear them" buttons in Settings. */
 export const SOUND_LIST = [
   ['move', 'Move'], ['capture', 'Capture'], ['castle', 'Castle'], ['check', 'Check'], ['promote', 'Promotion'],
-  ['mate', 'Checkmate'], ['solved', 'Puzzle solved'], ['wrong', 'Wrong move'], ['win', 'Win'], ['loss', 'Loss'], ['draw', 'Draw'],
+  ['mate', 'Checkmate'], ['solved', 'Puzzle solved'], ['wrong', 'Wrong move'], ['win', 'Win'], ['loss', 'Loss'], ['draw', 'Draw'], ['lowtime', 'Low on time'],
 ];
 
 /** Plays a sound from the list, `delay` ms from now. */
