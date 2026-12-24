@@ -5,20 +5,63 @@ let ctx = null;
 let out = null;    // everything goes through one volume + limiter chain
 let noise = null;
 
+let enabled = true;
+let listening = false;  // the microphone is in use
+
 function setup() {
   if (ctx) return;
-  build(new (window.AudioContext || window.webkitAudioContext)());
+  build(new (window.AudioContext || window.webkitAudioContext)(), true);
 }
 
-/** Points the sounds at an audio context and builds what they share. */
-function build(context) {
+/**
+ * By default iPadOS treats web sounds as background noise: silent mode mutes
+ * them. "playback" makes them count like a video or a song. The microphone
+ * doesn't work with that, so it goes back to "auto" while listening.
+ */
+function setSession() {
+  if (!navigator.audioSession) return;
+  try {
+    navigator.audioSession.type = enabled && !listening ? 'playback' : 'auto';
+  } catch {
+    // Not supported here.
+  }
+}
+
+/** Tells the sounds that voice input is starting or has ended. */
+export function setListening(on) {
+  listening = on;
+  setSession();
+}
+
+/** Follows the "Play sounds" setting. When off, the app leaves other apps' music alone. */
+export function setEnabled(on) {
+  enabled = on;
+  setSession();
+  if (!on) reset();
+}
+
+function reset() {
+  ctx?.close().catch(() => {});
+  ctx = null;
+}
+
+/** Points the sounds at an audio context and builds what they share. `loud` is for the app itself; videos have their own mix. */
+function build(context, loud = false) {
   ctx = context;
   const limiter = ctx.createDynamicsCompressor();
   limiter.threshold.value = -10;
   limiter.ratio.value = 8;
   out = ctx.createGain();
   out.gain.value = 0.9;
-  out.connect(limiter).connect(ctx.destination);
+  out.connect(limiter);
+  if (loud) {
+    // Rounds off the loudest peaks, so the sounds can be turned up without crackling.
+    const soft = ctx.createWaveShaper();
+    soft.curve = Float32Array.from({ length: 2049 }, (_, i) => Math.tanh((i / 1024 - 1) * 1.6) / Math.tanh(1.6));
+    limiter.connect(soft).connect(ctx.destination);
+  } else {
+    limiter.connect(ctx.destination);
+  }
 
   noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
   const d = noise.getChannelData(0);
@@ -39,16 +82,22 @@ function build(context) {
 }
 
 // Browsers only allow audio after a touch or key press, and iPadOS can pause it
-// again when the app is in the background, so every touch makes sure it runs.
+// again at any time, so every touch makes sure it runs. Resolves when it does.
 function unlock() {
   try {
+    setSession();
     setup();
-    if (ctx.state !== 'running') ctx.resume().catch(() => {});
-  } catch {
-    // Audio not available.
+    return ctx.state === 'running' ? Promise.resolve() : ctx.resume();
+  } catch (err) {
+    return Promise.reject(err);
   }
 }
-for (const type of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) addEventListener(type, unlock, { capture: true, passive: true });
+for (const type of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) {
+  addEventListener(type, () => { if (enabled) unlock().catch(() => {}); }, { capture: true, passive: true });
+}
+// After the app has been in the background, iPadOS can leave the old audio
+// "running" but silent. Start over with a new one.
+document.addEventListener('visibilitychange', () => { if (document.hidden) reset(); });
 
 // ---------- Building blocks (t is the start time in seconds) ----------
 
@@ -127,8 +176,9 @@ const SOUNDS = {
     bell(t + 0.11, 988, 0.6, 0.24);
   },
   wrong: (t) => {
-    tone(t, 196, 0.16, 0.26, { type: 'triangle' });
-    tone(t + 0.15, 147, 0.28, 0.28, { type: 'triangle' });
+    // Not lower than this: small speakers can't play deep notes.
+    tone(t, 330, 0.16, 0.26, { type: 'triangle' });
+    tone(t + 0.15, 247, 0.28, 0.28, { type: 'triangle' });
   },
   win: (t) => [[523, 0], [659, 0.13], [784, 0.26], [1047, 0.42]].forEach(([f, d]) => bell(t + d, f, 0.8, 0.22)),
   loss: (t) => [[392, 0], [330, 0.2], [262, 0.4]].forEach(([f, d]) => tone(t + d, f, 0.55, 0.24, { type: 'triangle', attack: 0.01 })),
@@ -142,14 +192,34 @@ export const SOUND_LIST = [
   ['mate', 'Checkmate'], ['solved', 'Puzzle solved'], ['wrong', 'Wrong move'], ['win', 'Win'], ['loss', 'Loss'], ['draw', 'Draw'], ['lowtime', 'Low on time'],
 ];
 
-/** Plays a sound from the list, `delay` ms from now. */
-export function play(name, delay = 0) {
-  // Skip rather than queue while audio is blocked, or old sounds pile up.
-  if (!ctx || ctx.state !== 'running') return;
+// How much to turn each sound up, so they are all about equally loud.
+const LEVELS = {
+  move: 7, capture: 4, castle: 2.8, check: 1.7, promote: 2.4, mate: 1.7,
+  solved: 2, wrong: 2.6, win: 1.8, loss: 2.4, draw: 2.5, lowtime: 5,
+};
+
+/** Plays a sound from the list, `delay` ms from now. Resolves with whether it could play. */
+export async function play(name, delay = 0) {
+  const asked = performance.now();
   try {
-    SOUNDS[name](ctx.currentTime + 0.005 + delay / 1000);
+    if (!ctx || ctx.state !== 'running') {
+      await Promise.race([unlock(), new Promise((r) => setTimeout(r, 400))]);
+      if (ctx.state !== 'running') return false;
+    }
+    // Keep to the time asked for, even if the audio had to wake up first.
+    const wait = Math.max(0, delay - (performance.now() - asked)) / 1000;
+    const master = out;
+    out = ctx.createGain();
+    out.gain.value = LEVELS[name];
+    out.connect(master);
+    try {
+      SOUNDS[name](ctx.currentTime + 0.005 + wait);
+    } finally {
+      out = master;
+    }
+    return true;
   } catch {
-    // Audio not available.
+    return false;  // audio not available
   }
 }
 

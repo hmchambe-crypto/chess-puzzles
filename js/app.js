@@ -4,7 +4,7 @@ import * as themes from './themes.js';
 import * as store from './store.js';
 import { Progress, MIN_RATING, clampRating } from './progress.js';
 import { loadPuzzles, pickPuzzle, ratingChange, FOCUS_OPTIONS, countForFocus } from './puzzles.js';
-import { play, playMove, SOUND_LIST } from './sound.js';
+import { play, playMove, setEnabled as setSoundEnabled, SOUND_LIST } from './sound.js';
 import * as voice from './voice.js';
 import { CoachMode } from './coach.js';
 import { SquaresMode } from './squares.js';
@@ -518,11 +518,17 @@ function bindSettings() {
   $('sound-list').innerHTML = SOUND_LIST.map(([id, label]) => `<button class="btn" data-sound="${id}">${label}</button>`).join('');
   $('sound-list').addEventListener('click', (e) => {
     const btn = e.target.closest('button');
-    if (btn) play(btn.dataset.sound);
+    if (!btn) return;
+    play(btn.dataset.sound).then((ok) => {
+      $('sound-note').textContent = ok
+        ? "Playing now. If you can't hear it, turn the volume up while it plays, and check that no headphones or speaker are connected."
+        : 'Sound is blocked right now. Close the app fully, open it again and try once more.';
+    });
   });
   toggle('coords-toggle', 'coords', applyCoords);
   toggle('voice-toggle', 'voice', updateVoiceBar);
-  toggle('sound-toggle', 'sound');
+  toggle('sound-toggle', 'sound', () => setSoundEnabled(state.settings.sound));
+  setSoundEnabled(state.settings.sound);
   toggle('autonext-toggle', 'autoNext');
 
   // Two taps to reset, so it can't happen by accident.

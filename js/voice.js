@@ -1,6 +1,8 @@
 // Voice input: listens once with the browser's speech recognition and turns
 // what was said ("knight to f3", "e4", "bee five", "castle short") into a move request.
 
+import { setListening } from './sound.js';
+
 const Recognition = globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition;
 
 export const supported = Boolean(Recognition);
@@ -28,6 +30,7 @@ export function listen({ hold = false } = {}) {
       if (done) return;
       done = true;
       if (active === rec) active = null;
+      if (!active) setListening(false);
       fn(v);
     };
     rec.onresult = (e) => {
@@ -50,6 +53,7 @@ export function listen({ hold = false } = {}) {
       finish(reject, new Error(msg));
     };
     rec.onend = () => (latest ? finish(resolve, latest) : finish(reject, new Error("I didn't catch that. Try again.")));
+    setListening(true);
     try {
       rec.start();
     } catch (err) {
@@ -62,6 +66,7 @@ export function stop() {
   if (active) {
     try { active.abort(); } catch { /* already stopped */ }
     active = null;
+    setListening(false);
   }
 }
 
