@@ -422,6 +422,20 @@ body:is(.coach-board, [data-mode="puzzles"]) .material {
 /* Solved with a hint: a blue outline instead of solid blue. */
 .history .assist { background: none; color: var(--text); box-shadow: inset 0 0 0 2px var(--plus); }
 
+/* ---------- Make a video ---------- */
+.video-body { display: flex; gap: 24px; align-items: flex-start; }
+.video-stage { flex: none; }
+.video-stage :is(canvas, video) { display: block; height: min(68dvh, 720px); aspect-ratio: 9 / 16; border-radius: 14px; background: #000; }
+.video-stage [hidden] { display: none; }
+.video-stage:not(:has(> :not([hidden]))) { display: none; }
+.video-side { flex: 1; display: flex; flex-direction: column; gap: 12px; }
+.video-side .row { margin: 0; }
+.video-side progress { width: 100%; height: 10px; accent-color: var(--accent); }
+@media (max-width: 640px) {
+  .video-body { flex-direction: column; align-items: stretch; }
+  .video-stage :is(canvas, video) { height: 46dvh; margin: 0 auto; }
+}
+
 /* ---------- Settings sheet ---------- */
 .sheet {
   position: fixed; inset: 0; z-index: 50; background: rgba(0, 0, 0, .5);

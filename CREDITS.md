@@ -5,4 +5,7 @@
 - **Accounts and online games:** [supabase-js](https://github.com/supabase/supabase-js), MIT license (see `js/vendor/supabase.js-LICENSE.txt`).
 - **Cburnett pieces** (`themes/pieces/cburnett/`): by [Colin M.L. Burnett](https://en.wikipedia.org/wiki/User:Cburnett), GPLv2 or later, taken from [Lichess](https://github.com/lichess-org/lila) (via the `@lichess-org/chessground` package). A `viewBox` was added to each file so it scales.
 - **3D pieces** (`themes/pieces/staunton3d/`, `themes/pieces/night3d/`) **and sounds:** made for this project. The pieces are drawn by `scripts/pieces3d/` with [three.js](https://threejs.org) (MIT).
+- **Video files:** packed with [mp4-muxer](https://github.com/Vanilagy/mp4-muxer) by Vanilagy, MIT license (see `js/vendor/mp4-muxer-LICENSE.txt`).
+- **Caption font in videos** (`fonts/archivo-wide.woff2`): [Archivo](https://github.com/Omnibus-Type/Archivo) by Omnibus-Type, SIL Open Font License 1.1 (see `fonts/archivo-LICENSE.txt`), cut down to its widest, heaviest style.
+- **Music in videos:** made for this project, in code.
 - **Board colors and app styles:** made for this project.
