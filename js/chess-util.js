@@ -55,3 +55,9 @@ export const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const PIECE_NAMES = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
 export const pieceName = (t) => PIECE_NAMES[t] || 'piece';
+
+/** Scrolls back up if the board is out of view (on phones the page is longer than the screen). */
+export function showBoard() {
+  const r = document.getElementById('board').getBoundingClientRect();
+  if (r.top < -r.height * 0.15) scrollTo({ top: 0, behavior: 'smooth' });
+}

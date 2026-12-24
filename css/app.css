@@ -72,11 +72,6 @@ button, select { font: inherit; color: inherit; }
 }
 .tabs button[aria-selected="true"] { background: var(--accent); color: #fff; }
 .topbar .stats { margin-left: auto; }
-@media (max-width: 560px) {
-  .brand { display: none; }
-  .tabs button { padding: 8px 4px; font-size: 14px; }
-  .topbar .stats { gap: 12px; }
-}
 .stats { display: flex; gap: 20px; }
 .stat { display: flex; flex-direction: column; align-items: center; line-height: 1.1; }
 .stat-label { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
@@ -115,17 +110,11 @@ body:is(.coach-board, [data-mode="puzzles"]) .material {
 }
 .mat-side { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .mat-side .who { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
-.mat-side .caps { display: flex; flex-wrap: nowrap; }
+.mat-side .caps, .mat-side .grp { display: flex; flex-wrap: nowrap; }
 .mat-side .caps img { width: 22px; height: 22px; margin-right: -6px; }
 /* A thin outline in the text color, so black pieces show up on the dark styles. */
 .mat-side .caps img { filter: drop-shadow(0 0 .6px var(--text)) drop-shadow(0 0 .6px var(--text)); }
 .mat-side .lead { margin-left: 10px; font-weight: 700; color: color-mix(in srgb, var(--plus) 65%, var(--text)); font-variant-numeric: tabular-nums; }
-@media (max-width: 560px) {
-  /* Overlap more, so late endgames with nearly every piece taken still fit. */
-  .mat-side .who { font-size: 10px; letter-spacing: 0; }
-  .mat-side .caps img { width: 20px; height: 20px; margin-right: -13px; }
-  .mat-side .lead { margin-left: 13px; }
-}
 
 /* ---------- Clocks (timed coach games) ---------- */
 .clocks {
@@ -142,7 +131,7 @@ body:is(.coach-board, [data-mode="puzzles"]) .material {
 .clock.low { background: var(--minus); color: var(--on-minus); }
 .clocks .btn { min-height: 0; padding: 0 14px; font-size: 15px; min-width: 88px; }
 @media (max-width: 560px) {
-  .clocks { gap: 6px; }
+  .clocks { gap: 6px; margin-bottom: 6px; }
   .clock { padding: 0 7px; gap: 4px; }
   .clock .who { font-size: 10px; letter-spacing: 0; }
   .clock .time { font-size: 21px; }
@@ -153,7 +142,7 @@ body:is(.coach-board, [data-mode="puzzles"]) .material {
   position: relative; width: 34px; flex: none; border-radius: 6px; overflow: hidden;
   background: #403d39; box-shadow: 0 6px 24px rgba(0, 0, 0, .35);
 }
-.eval-fill { position: absolute; left: 0; right: 0; bottom: 0; height: 50%; background: #f2f0ea; transition: height .5s ease; }
+.eval-fill { position: absolute; left: 0; right: 0; bottom: 0; height: var(--share, 50%); background: #f2f0ea; transition: height .5s ease, width .5s ease; }
 .evalbar.flipped .eval-fill { bottom: auto; top: 0; }
 .evalbar.pending { opacity: .6; }
 #eval-label {
@@ -593,3 +582,109 @@ body:is(.coach-board, [data-mode="puzzles"]) .material {
 .note { color: var(--muted); font-size: 14px; margin: 4px 4px 0; line-height: 1.4; }
 
 [hidden] { display: none !important; }
+
+/* ---------- Phones ---------- */
+/* Captured pieces: a line for each side, sorted into groups. */
+@media (orientation: portrait) and (max-width: 560px), (orientation: landscape) and (max-height: 480px) {
+  body:is(.coach-board, [data-mode="puzzles"]) .material { flex-direction: column; justify-content: flex-start; gap: 2px; width: 100%; height: 44px; margin-top: 6px; padding: 0 6px; }
+  .mat-side { height: 21px; }
+  .mat-side .who { font-size: 10px; letter-spacing: .02em; width: 60px; flex: none; }
+  .mat-side .caps { gap: 5px; }
+  .mat-side .caps img { width: 21px; height: 21px; margin-right: 0; }
+  .mat-side .grp img + img { margin-left: -9px; }
+  .mat-side .grp.p img + img { margin-left: -11px; }
+  .mat-side .lead { margin-left: 4px; font-size: 15px; }
+}
+@media (max-width: 350px) {
+  .mat-side .caps { gap: 2px; }
+  .mat-side .caps img { width: 19px; height: 19px; }
+}
+
+/* Upright: the tabs sit at the bottom of the screen, and everything needed to
+   play fits above them. --below is the room kept for what goes under the board. */
+@media (orientation: portrait) and (max-width: 560px) {
+  :root { --header-h: 48px; --gap: 8px; --tabs-h: 56px; }
+  html { scroll-padding-bottom: calc(var(--safe-b) + var(--tabs-h) + 8px); }
+  /* Grows with the page, so the last button can scroll clear of the tabs. */
+  body { height: auto; padding-bottom: calc(var(--safe-b) + var(--tabs-h)); }
+  .topbar .stats { margin-left: 0; flex: 1; justify-content: center; }
+  .topbar .icon-btn { margin-left: auto; }
+  .tabs {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 45; max-width: none; border-radius: 0;
+    height: calc(var(--tabs-h) + var(--safe-b)); padding: 6px calc(8px + var(--safe-r)) calc(6px + var(--safe-b)) calc(8px + var(--safe-l));
+    border-top: 1px solid color-mix(in srgb, var(--text) 14%, transparent);
+  }
+  .tabs button { padding: 0 4px; font-size: 14px; }
+
+  .layout { gap: 8px; }
+  body .board-area { --below: 190px; --extra-h: 0px; --bar-w: 0px !important; }
+  body:is(.coach-board, [data-mode="puzzles"]) .board-area { --extra-h: 50px; }
+  body.coach-board .board-area:has(.evalbar:not([hidden])) { --extra-h: 74px; }
+  body.coach-board.coach-clock .board-area { --extra-h: 100px; }
+  body.coach-board.coach-clock .board-area:has(.evalbar:not([hidden])) { --extra-h: 124px; }
+  .board-row { flex-direction: column; align-items: center; gap: 6px; }
+  .board-wrap {
+    width: min(100%, calc(100dvh - var(--safe-t) - var(--safe-b) - var(--header-h) - var(--below) - var(--extra-h)) / var(--board-ratio));
+    min-width: min(100%, 320px);
+  }
+
+  /* Who's winning, as a strip above the board. Your side is on the left. */
+  .evalbar { width: 100%; height: 18px; border-radius: 5px; }
+  .eval-fill { top: 0; right: auto; width: var(--share, 50%); height: auto; }
+  .evalbar.flipped .eval-fill { left: auto; right: 0; bottom: 0; }
+  #eval-label { line-height: 18px; }
+  #eval-label.top-white, .evalbar.flipped #eval-label.top-black { inset: 0 auto 0 6px; }
+  #eval-label.top-black, .evalbar.flipped #eval-label.top-white { inset: 0 6px 0 auto; }
+
+  /* The mic is a button beside the status. Its text shows once it's been used. */
+  .panel { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+  .panel > * { grid-column: 1 / -1; }
+  .panel:has(.voice-bar:not([hidden])) .status { grid-column: 1; }
+  .voice-bar { display: contents; }
+  .voice-bar .mic { grid-column: 2; width: 56px; padding: 0; min-height: 0; }
+  #mic-label, .voice-bar:not(.used) .voice-help { display: none; }
+  .voice-help, .voice-choices { grid-column: 1 / -1; }
+  .voice-choices .btn { background: var(--surface); }
+  /* Nothing to say before a coach game starts. */
+  body.coach-board .panel:has(#coach-game[hidden]) .status { grid-column: 1 / -1; }
+  body.coach-board .panel:has(#coach-game[hidden]) .voice-bar { display: none; }
+
+  .status { padding: 9px 14px; border-left-width: 5px; }
+  .status-title { font-size: 17px; }
+  .status-sub { font-size: 14px; margin-top: 2px; }
+  #puzzle-panel, #coach-panel, #squares-panel { gap: 8px; }
+  .btn { min-height: 46px; padding: 10px 12px; font-size: 16px; }
+  .actions, .actions.three { gap: 8px; }
+  .actions.three .btn { padding: 10px 4px; font-size: 15px; }
+  #puzzle-panel .actions { grid-template-columns: repeat(4, 1fr); }
+  #next-btn { grid-column: auto; }
+  #next-btn .long, .pencil-note { display: none; }
+  .card { padding: 10px; }
+  .sq-prompt { font-size: 44px; }
+  .sheet-inner { padding: 16px 16px calc(24px + var(--safe-b)); }
+  .sheet-head { top: -16px; }
+}
+
+/* Sideways: the board gets the full height, and the top bar moves over the panel. */
+@media (orientation: landscape) and (max-height: 480px) {
+  :root { --header-h: 8px; --gap: 8px; --panel-w: min(400px, 48vw); }
+  .topbar { position: absolute; z-index: 5; top: var(--safe-t); right: var(--safe-r); width: var(--panel-w); height: 48px; gap: 8px; }
+  .brand, .topbar .stat:nth-child(2) { display: none; }
+  .tabs button { padding: 4px; font-size: 13px; min-height: 34px; }
+  .layout { overflow: clip; flex-direction: row; align-items: stretch; padding-top: 8px; height: calc(100dvh - var(--safe-t) - var(--safe-b)); flex: none; }
+  body .board-area { flex: 1; width: auto; }
+  body:is(.coach-board, [data-mode="puzzles"]) .board-area { --extra-h: 48px; }
+  body.coach-board.coach-clock .board-area { --extra-h: 88px; }
+  .clocks { height: 36px; margin-bottom: 4px; }
+  .clock .time { font-size: 20px; }
+  .board-wrap { min-width: 0; width: min(100% - var(--bar-w), calc(100dvh - var(--header-h) - var(--gap) - var(--safe-t) - var(--safe-b) - var(--extra-h)) / var(--board-ratio)); }
+  .panel { width: var(--panel-w); margin-top: 44px; gap: 8px; overflow-y: auto; }
+  .status { padding: 8px 12px; }
+  .status-title { font-size: 17px; }
+  .status-sub { font-size: 14px; margin-top: 2px; }
+  .voice-bar { padding: 0; }
+  .voice-bar:not(.used) .voice-help, .pencil-note { display: none; }
+  body.coach-board .panel:has(#coach-game[hidden]) .voice-bar { display: none; }
+  .btn { min-height: 44px; padding: 8px 12px; font-size: 15px; }
+  #puzzle-panel, #coach-panel, #squares-panel { gap: 8px; }
+}

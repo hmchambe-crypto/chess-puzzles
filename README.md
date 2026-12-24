@@ -34,6 +34,7 @@ and can be added to the iPad Home Screen like a normal app.
   (Safari on iPad needs Dictation turned on, and an internet connection)
 - **Squares:** a 30-second game for learning square names. *Find it* shows a name and you tap the
   square; *Name it* lights a square and you pick or say its name. Play from White's side, Black's or both
+- Fits phones too: the tabs sit at the bottom, and the board, captured pieces and main buttons share one screen
 - Works offline after the first visit (except voice input)
 
 ## Put it on your iPad

@@ -74,6 +74,7 @@ export class SquaresMode {
     this.endsAt = performance.now() + ROUND_MS;
     $('sq-setup').hidden = true;
     $('sq-play').hidden = false;
+    scrollTo(0, 0);
     $('sq-result').hidden = true;
     $('sq-mic').hidden = !(this.s.game === 'name' && voice.supported);
     this.next();
