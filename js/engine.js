@@ -657,16 +657,19 @@ function buildPosition(startFen, moves) {
   return pos;
 }
 
-/** The coach's move at a level. Returns { move: uci, score }. */
-export function chooseMove({ startFen, moves, level, random = Math.random }) {
+/** The coach's move at a level, in at most about timeMs. Returns { move: uci, score }. */
+export function chooseMove({ startFen, moves, level, timeMs = Infinity, random = Math.random }) {
   const pos = buildPosition(startFen, moves);
   const L = LEVELS.find((l) => l.id === level) || LEVELS[1];
-  if (!pos.legalMoves().length) return { move: null, score: 0 };
+  const legal = pos.legalMoves().length;
+  if (!legal) return { move: null, score: 0 };
   if (L.spread === 0) {
-    const r = searcher.best(pos, { maxDepth: L.depth, timeMs: L.timeMs });
+    const r = searcher.best(pos, { maxDepth: L.depth, timeMs: Math.min(L.timeMs, timeMs) });
     return { move: pos.moveToUci(r.move), score: r.score };
   }
-  const scored = searcher.scoreAll(pos, L.depth, 4000);
+  let scored = searcher.scoreAll(pos, L.depth, Math.min(4000, timeMs));
+  // Not enough clock time to look at every move: take a quick look at all of them instead.
+  if (timeMs < 4000 && scored.length < legal) scored = searcher.scoreAll(pos, 1);
   if (L.blunder && random() < L.blunder) {
     // A careless move: it may drop a pawn or a piece, but not the queen or the game.
     const ok = scored.filter((s) => s.score > -MATE + 100 && s.score >= scored[0].score - 400);
