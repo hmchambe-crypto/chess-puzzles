@@ -20,6 +20,8 @@ and can be added to the iPad Home Screen like a normal app.
 - Swappable piece sets, boards and app colors in Settings, remembered on your device
 - **Play coach:** play full games against a built-in coach at seven levels (about 300 to 1900 rating),
   with a tip after each of your moves, hints and take-backs (counted per game and per level)
+  - **Timed games:** bullet, blitz, rapid and classical clocks, from 1 to 30 minutes each, some with seconds added per move.
+    The clocks start after both first moves. Pause any time; leaving the app pauses too, and so does reading "The idea"
   - Captured pieces and the points difference under the board, and a bar showing who's winning (can be switched off)
   - **The idea:** for any move, yours or the coach's, plays out on the board why it was bad,
     the threat it stopped, what it threatens, or the likely next moves
@@ -62,7 +64,7 @@ Plain HTML, CSS and JavaScript with no build step, so GitHub Pages serves the fi
 | `index.html`, `css/`, `js/` | The app |
 | `js/vendor/chess.js` | Chess rules ([chess.js](https://github.com/jhlywa/chess.js)) |
 | `js/engine.js`, `js/engine-worker.js` | The coach's chess engine, run in a background worker |
-| `js/coach.js`, `js/insight.js` | Play coach, and turning engine output into tips, ideas and reviews |
+| `js/coach.js`, `js/clock.js`, `js/insight.js` | Play coach, its clocks, and turning engine output into tips, ideas and reviews |
 | `js/board.js`, `js/projection.js`, `js/effects.js` | The board: input and pieces, the 3D tilt, and move effects |
 | `js/sound.js` | Sounds, made in code (no audio files) |
 | `js/squares.js`, `js/voice.js` | The square trainer and voice moves |

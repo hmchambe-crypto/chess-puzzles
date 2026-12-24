@@ -34,6 +34,11 @@
 
   <main class="layout">
     <section class="board-area">
+      <div class="clocks" id="clocks" hidden>
+        <div class="clock" id="clock-me" role="timer" aria-label="Your time"><span class="who">You</span><span class="time"></span></div>
+        <button class="btn" id="clock-pause">Pause</button>
+        <div class="clock" id="clock-coach" role="timer" aria-label="The coach's time"><span class="who">Coach</span><span class="time"></span></div>
+      </div>
       <div class="board-row">
         <div class="evalbar" id="evalbar" hidden aria-label="Who is winning">
           <div class="eval-fill" id="eval-fill"></div>
@@ -134,6 +139,9 @@
             <button data-color="random">Random</button>
             <button data-color="b">Black</button>
           </div>
+          <h3>Time</h3>
+          <div class="times" id="coach-time"></div>
+          <p class="note" id="coach-time-note"></p>
           <label class="row"><span>Coach tips after each move</span><input type="checkbox" id="coach-tips"></label>
           <button class="btn primary wide" id="coach-start">Start game</button>
         </div>
