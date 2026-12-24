@@ -35,6 +35,15 @@ export function material(chess) {
   return { took, diff };
 }
 
+/** One side of the captured-pieces row: who, what they took, and their lead in points. */
+export function materialHtml(chess, color, who, pieceUrl) {
+  const { took, diff } = material(chess);
+  const victim = color === 'w' ? 'b' : 'w';
+  const pieces = took[color].map((t) => `<img src="${pieceUrl(victim + t.toUpperCase())}" alt="${NAMES[t]}">`).join('');
+  const lead = color === 'w' ? diff : -diff;
+  return `<span class="who">${who}</span><span class="caps">${pieces}</span>${lead > 0 ? `<span class="lead">+${lead}</span>` : ''}`;
+}
+
 /** Engine score (side to move's view) -> White's view. */
 export function whiteScore(score, turn) {
   return turn === 'w' ? score : -score;

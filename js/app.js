@@ -7,6 +7,7 @@ import { play, playMove, SOUND_LIST } from './sound.js';
 import * as voice from './voice.js';
 import { CoachMode } from './coach.js';
 import { SquaresMode } from './squares.js';
+import { materialHtml } from './insight.js';
 import { positionMap, kingInCheckSquare, tryMove as tryMoveOn, uci, pieceName } from './chess-util.js';
 
 const $ = (id) => document.getElementById(id);
@@ -19,6 +20,8 @@ let graded = false;    // has this puzzle already counted toward the rating?
 let usedHint = false;
 let hintLevel = 0;
 let finished = false;
+let replay = false;    // going through a finished puzzle again (never changes the rating)
+let run = 0;           // goes up on every start or reset, so older timers know to stop
 let busy = false;      // opponent or solution moves are playing
 let autoNextTimer = null;
 let playerColor = 'w';
@@ -92,6 +95,28 @@ function drawPosition(move) {
     check: kingInCheckSquare(chess),
     hint: [],
   });
+  drawMaterial();
+}
+
+/** Puts the board back to an earlier position, without it looking like a new move. */
+function redrawPosition() {
+  const last = lastMove();
+  board.setPosition(positionMap(chess));
+  board.setMarks({
+    last: last ? [last.from, last.to] : [],
+    check: kingInCheckSquare(chess),
+    hint: [],
+    wrong: [],
+    right: [],
+  });
+  drawMaterial();
+}
+
+/** Captured pieces under the board, counting the ones taken before the puzzle began. */
+function drawMaterial() {
+  if (mode !== 'puzzles') return;
+  $('mat-me').innerHTML = materialHtml(chess, playerColor, 'You', ctx.iconUrl);
+  $('mat-coach').innerHTML = materialHtml(chess, playerColor === 'w' ? 'b' : 'w', 'Opponent', ctx.iconUrl);
 }
 
 let puzzleStatus = ['Loading puzzles…', '', ''];
@@ -117,15 +142,17 @@ function updateStats(delta) {
   $('failed-count').textContent = state.failed;
   $('best-streak').textContent = state.bestStreak;
   $('history').innerHTML = state.history
-    .map((h) => `<span class="${h.result}" title="Puzzle ${h.rating}">${h.delta > 0 ? '+' : ''}${h.delta}</span>`)
+    .map((h) => `<span class="${h.delta > 0 ? 'plus' : 'minus'} ${h.result}" title="Puzzle ${h.rating}${h.result === 'assist' ? ', solved with a hint' : ''}">${h.delta > 0 ? '+' : ''}${h.delta}</span>`)
     .join('');
 }
 
 function updateButtons() {
   $('hint-btn').disabled = !puzzle || finished || busy;
   $('solution-btn').disabled = !puzzle || finished || busy;
-  $('next-btn').textContent = finished ? 'Next puzzle' : 'Skip';
-  $('next-btn').classList.toggle('primary', finished);
+  // Step 1 is the player's first move, so there is nothing to go back to yet.
+  $('restart-btn').disabled = !puzzle || step <= 1;
+  $('next-btn').textContent = finished || replay ? 'Next puzzle' : 'Skip';
+  $('next-btn').classList.toggle('primary', finished || replay);
 }
 
 function showInfo(show) {
@@ -154,12 +181,14 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function startPuzzle(p) {
   clearTimeout(autoNextTimer);
+  const r = ++run;
   puzzle = p;
   step = 1;
   graded = false;
   usedHint = false;
   hintLevel = 0;
   finished = false;
+  replay = false;
   busy = true;
   chess = new Chess(p.fen);
   // The first move in the data is the opponent's; the player has the other color.
@@ -173,7 +202,7 @@ async function startPuzzle(p) {
   updateButtons();
 
   await wait(700);
-  if (puzzle !== p) return;
+  if (run !== r) return;
   const m = applyUci(p.moves[0]);
   puzzleSound(m);
   drawPosition(m);
@@ -183,19 +212,41 @@ async function startPuzzle(p) {
   updateButtons();
 }
 
+/** Back to the position the puzzle started from, during or after solving it. */
+function restartPuzzle() {
+  if (!puzzle || step <= 1) return;
+  clearTimeout(autoNextTimer);
+  run += 1;
+  replay = replay || finished;
+  finished = false;
+  busy = false;
+  step = 1;
+  hintLevel = 0;
+  clearVoiceChoices();
+  board.cancelPromotion();
+  chess = new Chess(puzzle.fen);
+  applyUci(puzzle.moves[0]);
+  board.clearUserShapes();
+  redrawPosition();
+  board.setInteractive(true);
+  setStatus('Original position', `Find the best move for ${colorName(playerColor)}.${replay ? " Your rating won't change." : ''}`, 'turn');
+  updateButtons();
+}
+
 async function onUserMove(from, to) {
   if (!puzzle || finished || busy) return;
   const p = puzzle;
+  const r = run;
   const piece = chess.get(from);
   let promotion;
   if (piece?.type === 'p' && (to[1] === '8' || to[1] === '1')) {
     promotion = await board.askPromotion(piece.color);
+    if (run !== r) return;
     if (!promotion) {
       drawPosition(lastMove());
       return;
     }
   }
-  const before = chess.fen();
   const m = tryMove({ from, to, promotion });
   if (!m) {
     drawPosition(lastMove());
@@ -218,10 +269,9 @@ async function onUserMove(from, to) {
     setStatus("That's not it", 'Try again, or tap Solution to see the answer.', 'bad');
     updateButtons();
     await wait(800);
-    if (puzzle !== p) return;
-    chess.load(before);
-    board.setMarks({ wrong: [] });
-    drawPosition(lastMove());
+    if (run !== r) return;
+    chess.undo();
+    redrawPosition();
     busy = false;
     board.setInteractive(true);
     updateButtons();
@@ -238,7 +288,7 @@ async function onUserMove(from, to) {
   board.setInteractive(false);
   updateButtons();
   await wait(550);
-  if (puzzle !== p) return;
+  if (run !== r) return;
   const reply = applyUci(p.moves[step]);
   step += 1;
   puzzleSound(reply);
@@ -273,7 +323,9 @@ function finish(solved) {
   if (!graded) delta = grade(usedHint ? 'assist' : 'win');
   if (solved) puzzleEvent('solved', chess.isCheckmate() ? 1300 : 480);
   const last = state.history[0];
-  if (solved && delta !== null) {
+  if (replay) {
+    setStatus(solved ? 'Solved again' : 'Solution shown', "Your rating didn't change.", solved ? 'good' : '');
+  } else if (solved && delta !== null) {
     const sign = delta > 0 ? '+' : '';
     setStatus(usedHint ? 'Solved with a hint' : 'Solved!', `Rating ${sign}${delta} · Streak ${state.streak}`, 'good');
   } else if (solved) {
@@ -283,7 +335,7 @@ function finish(solved) {
   }
   showInfo(true);
   updateButtons();
-  if (state.settings.autoNext && solved) {
+  if (state.settings.autoNext && solved && !replay) {
     autoNextTimer = setTimeout(nextPuzzle, 1500);
   }
 }
@@ -301,6 +353,7 @@ function showHint() {
 async function showSolution() {
   if (!puzzle || finished || busy) return;
   const p = puzzle;
+  const r = run;
   if (!graded) grade('loss');
   busy = true;
   board.setInteractive(false);
@@ -308,7 +361,7 @@ async function showSolution() {
   setStatus('Showing solution…', '', 'bad');
   while (step < p.moves.length) {
     await wait(700);
-    if (puzzle !== p) return;
+    if (run !== r) return;
     const m = applyUci(p.moves[step]);
     step += 1;
     puzzleSound(m);
@@ -333,6 +386,7 @@ async function applyAllThemes() {
   await Promise.all([themes.applyBoard(state.settings.board), themes.applyStyle(state.settings.style)]);
   realBoard.refreshPieceImages();
   applyView();
+  if (puzzle) drawMaterial();
   applyCoords();
   const set = r.pieces.find((s) => s.id === state.settings.pieces);
   $('piece-credit').textContent = set?.credit ? `Pieces: ${set.name} by ${set.credit}.` : '';
@@ -632,6 +686,7 @@ async function init() {
   });
   $('hint-btn').addEventListener('click', showHint);
   $('solution-btn').addEventListener('click', showSolution);
+  $('restart-btn').addEventListener('click', restartPuzzle);
   $('next-btn').addEventListener('click', nextPuzzle);
   updateStats();
   updateButtons();

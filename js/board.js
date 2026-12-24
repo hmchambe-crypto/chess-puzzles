@@ -674,10 +674,17 @@ export class Board {
       const close = (v) => {
         wrap.remove();
         this.promoEl = null;
+        this.closePromotion = null;
         resolve(v);
       };
+      this.closePromotion = close;
       this.promoEl = wrap;
       this.el.appendChild(wrap);
     });
+  }
+
+  /** Closes the promotion choice, if it is open, without picking a piece. */
+  cancelPromotion() {
+    this.closePromotion?.(null);
   }
 }

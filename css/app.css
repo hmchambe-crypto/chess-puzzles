@@ -7,6 +7,10 @@
   --accent: #7fa650;
   --good: #7fa650;
   --bad: #e0574f;
+  /* Gains and losses: blue and yellow, which stay distinct for colorblind players. */
+  --plus: #1f6fd6;
+  --minus: #f5c52b;
+  --on-minus: #1f1d1b;
   /* Board (overwritten by themes/boards/*.json) */
   --sq-light: #eeeed2;
   --sq-dark: #769656;
@@ -77,8 +81,9 @@ button, select { font: inherit; color: inherit; }
 .stat { display: flex; flex-direction: column; align-items: center; line-height: 1.1; }
 .stat-label { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
 .stat-value { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.stat-value.up { color: var(--good); }
-.stat-value.down { color: var(--bad); }
+.stat-value { padding: 0 6px; margin: 0 -6px; border-radius: 6px; }
+.stat-value.up { background: var(--plus); color: #fff; }
+.stat-value.down { background: var(--minus); color: var(--on-minus); }
 .icon-btn {
   background: none; border: 0; padding: 8px; border-radius: 10px; cursor: pointer;
   display: grid; place-items: center; color: var(--text);
@@ -94,7 +99,7 @@ button, select { font: inherit; color: inherit; }
   min-height: 0;
 }
 .board-area { flex: 1; display: flex; flex-direction: column; align-items: center; min-width: 0; --extra-h: 0px; --bar-w: 0px; }
-body.coach-board .board-area { --extra-h: 40px; }
+body:is(.coach-board, [data-mode="puzzles"]) .board-area { --extra-h: 40px; }
 body.coach-board .board-area:has(.evalbar:not([hidden])) { --bar-w: 42px; }
 .board-row { display: flex; gap: 8px; width: 100%; justify-content: center; }
 .board-wrap {
@@ -103,7 +108,7 @@ body.coach-board .board-area:has(.evalbar:not([hidden])) { --bar-w: 42px; }
   aspect-ratio: 1 / var(--board-ratio);
 }
 .material { display: none; }
-body.coach-board .material {
+body:is(.coach-board, [data-mode="puzzles"]) .material {
   display: flex; justify-content: space-between; gap: 12px; height: 32px; margin-top: 8px;
   width: min(100%, calc(100dvh - var(--header-h) - var(--gap) - var(--safe-t) - var(--safe-b) - var(--extra-h)) / var(--board-ratio) + var(--bar-w));
 }
@@ -111,7 +116,15 @@ body.coach-board .material {
 .mat-side .who { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
 .mat-side .caps { display: flex; flex-wrap: nowrap; }
 .mat-side .caps img { width: 22px; height: 22px; margin-right: -6px; }
-.mat-side .lead { margin-left: 10px; font-weight: 700; color: var(--good); font-variant-numeric: tabular-nums; }
+/* A thin outline in the text color, so black pieces show up on the dark styles. */
+.mat-side .caps img { filter: drop-shadow(0 0 .6px var(--text)) drop-shadow(0 0 .6px var(--text)); }
+.mat-side .lead { margin-left: 10px; font-weight: 700; color: color-mix(in srgb, var(--plus) 65%, var(--text)); font-variant-numeric: tabular-nums; }
+@media (max-width: 560px) {
+  /* Overlap more, so late endgames with nearly every piece taken still fit. */
+  .mat-side .who { font-size: 10px; letter-spacing: 0; }
+  .mat-side .caps img { width: 20px; height: 20px; margin-right: -13px; }
+  .mat-side .lead { margin-left: 13px; }
+}
 
 .evalbar {
   position: relative; width: 34px; flex: none; border-radius: 6px; overflow: hidden;
@@ -141,7 +154,7 @@ body.coach-board .material {
   .layout { flex-direction: column; align-items: center; }
   .board-area { flex: none; width: 100%; }
   .board-wrap { width: min(100% - var(--bar-w), calc(100dvh - var(--header-h) - 300px - var(--extra-h)) / var(--board-ratio)); min-width: 280px; }
-  body.coach-board .material { width: min(100%, calc(100dvh - var(--header-h) - 300px - var(--extra-h)) / var(--board-ratio) + var(--bar-w)); }
+  body:is(.coach-board, [data-mode="puzzles"]) .material { width: min(100%, calc(100dvh - var(--header-h) - 300px - var(--extra-h)) / var(--board-ratio) + var(--bar-w)); }
   .panel { width: min(100%, 720px); overflow: visible; }
 }
 
@@ -264,7 +277,7 @@ body.coach-board .material {
 .piece.toppled .lift { transform: translate(calc(var(--sq) * -.1), 0) rotate(82deg); transition: transform .34s cubic-bezier(.6, 0, 1, .7); }
 .piece.toppled .shade { transform: translateX(32%) scaleX(1.5); }
 
-.fx { position: absolute; inset: -12%; width: 124%; height: 124%; z-index: 40; pointer-events: none; }
+.fx { position: absolute; left: -2%; top: -12%; width: 104%; height: 124%; z-index: 40; pointer-events: none; }
 .wave {
   position: absolute; inset: 0; border-radius: 50%; pointer-events: none; z-index: 2; opacity: 0;
   border: calc(var(--sq) * .06) solid rgba(255, 255, 255, .75);
@@ -306,7 +319,7 @@ body.coach-board .material {
 .status-sub { color: var(--muted); margin-top: 4px; min-height: 1.2em; }
 
 .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-#next-btn { grid-column: span 2; }
+#next-btn { grid-column: 1 / -1; }
 .btn {
   border: 0; border-radius: 12px; padding: 14px 16px; min-height: 52px;
   background: var(--surface); color: var(--text); font-weight: 600; font-size: 17px; cursor: pointer;
@@ -335,9 +348,10 @@ body.coach-board .material {
   font-size: 13px; font-weight: 700; padding: 4px 8px; border-radius: 8px; color: #fff;
   font-variant-numeric: tabular-nums;
 }
-.history .win { background: var(--good); }
-.history .loss { background: var(--bad); }
-.history .assist { background: var(--muted); }
+.history .plus { background: var(--plus); }
+.history .minus { background: var(--minus); color: var(--on-minus); }
+/* Solved with a hint: a blue outline instead of solid blue. */
+.history .assist { background: none; color: var(--text); box-shadow: inset 0 0 0 2px var(--plus); }
 
 /* ---------- Settings sheet ---------- */
 .sheet {
