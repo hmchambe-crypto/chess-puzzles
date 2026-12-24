@@ -7,14 +7,20 @@ export const available = Boolean(ONLINE.url);
 
 const SESSION_KEY = 'chess-online-session';
 let loading = null;
+const authListeners = [];
 
 function client() {
   loading ||= new Promise((resolve, reject) => {
     const s = document.createElement('script');
     s.src = new URL('./vendor/supabase.js', import.meta.url).href;
-    s.onload = () => resolve(window.supabase.createClient(ONLINE.url, ONLINE.key, {
-      auth: { storageKey: SESSION_KEY, detectSessionInUrl: false },
-    }));
+    s.onload = () => {
+      const c = window.supabase.createClient(ONLINE.url, ONLINE.key, {
+        auth: { storageKey: SESSION_KEY, detectSessionInUrl: false },
+      });
+      // Listeners run a moment later, because the library can't be called from inside this one.
+      c.auth.onAuthStateChange(() => setTimeout(() => authListeners.forEach((fn) => fn())));
+      resolve(c);
+    };
     s.onerror = () => { loading = null; reject(new Error('Could not load the online part of the app.')); };
     document.head.append(s);
   });
@@ -24,6 +30,11 @@ function client() {
 /** True if someone logged in on this device before (without loading anything). */
 export function remembered() {
   try { return Boolean(localStorage.getItem(SESSION_KEY)); } catch { return false; }
+}
+
+/** Calls `fn` after someone logs in or out on this device. */
+export function onAuth(fn) {
+  authListeners.push(fn);
 }
 
 function friendly(error) {
