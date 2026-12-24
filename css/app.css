@@ -619,6 +619,16 @@ body:is(.coach-board, [data-mode="puzzles"]) .material {
 .fr-req { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
 .fr-req b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .fr-req .btn { min-height: 44px; padding: 8px 14px; font-size: 15px; }
+.fr-starts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.fr-starts .btn { display: grid; gap: 2px; padding: 8px; }
+.fr-starts small, .fr-rate small, .fr-ratings small { color: var(--muted); font-size: 13px; font-weight: 400; }
+.fr-rate { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.fr-rate span { display: grid; }
+.fr-rate .field { width: 110px; flex: none; text-align: center; font-variant-numeric: tabular-nums; }
+.fr-ratings { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; text-align: center; }
+.fr-ratings div { display: grid; gap: 2px; min-width: 0; }
+.fr-ratings small { font-size: 12px; }
+.fr-ratings b { font-size: 18px; font-variant-numeric: tabular-nums; }
 .fr-table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
 .fr-table th { color: var(--muted); font-weight: 600; font-size: 12px; }
 .fr-table :is(th, td) { padding: 6px 3px; text-align: right; }

@@ -35,6 +35,8 @@ and can be added to the iPad Home Screen like a normal app.
 - **Friends:** play people you know, over days. Log in with a code sent to your email (no password), add friends by
   username or send an invite link, and pick 1, 3 or 7 days for each move. Running out of time loses the game.
   Games are saved online, there's a leaderboard for you and your friends, and you can turn on "your turn" notifications
+- **A rating for each type of game:** you enter your current ratings when you make an account. Games with friends move your
+  daily rating; timed coach games move your bullet, blitz, rapid or classical one, unless you use a hint, a take-back or The idea
 - **Draw on the board:** arrows and circles with Apple Pencil, or by two-finger clicking and dragging on a trackpad
 - **Voice moves:** tap the mic (or hold the space bar on a keyboard) and say where a piece should go ("e4", "knight f3", "castle").
   If two pieces can reach that square, you pick which one. Uses the browser's speech recognition

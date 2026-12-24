@@ -9,6 +9,12 @@ import * as online from './online.js';
 const $ = (id) => document.getElementById(id);
 const DAY = 86400000;
 const PENDING_JOIN = 'chess-join-code';
+const PENDING_GAMES = 'chess-coach-games';
+
+/** Each type of game has its own rating. Daily is against friends; the rest are timed games against the coach. */
+const KINDS = [['daily', 'Daily'], ['bullet', 'Bullet'], ['blitz', 'Blitz'], ['rapid', 'Rapid'], ['classical', 'Classical']];
+const KIND_NOTES = { daily: 'days for each move', bullet: '1 or 2 minutes', blitz: '3 to 5 minutes', rapid: '10 to 15 minutes', classical: '30 minutes' };
+const STARTS = [[400, 'New to chess'], [700, 'Beginner'], [1000, 'Casual'], [1400, 'Club player']];
 
 const REASONS = {
   checkmate: 'Checkmate', stalemate: 'Stalemate', material: 'Not enough pieces to checkmate',
@@ -31,7 +37,7 @@ export class FriendsMode {
   constructor(ctx) {
     this.ctx = ctx;
     this.active = false;     // is the Friends tab showing?
-    this.view = 'loading';   // loading | error | login | code | username | home | game
+    this.view = 'loading';   // loading | error | login | code | username | ratings | home | game
     this.data = null;        // what home() returned
     this.clockSkew = 0;      // server time minus this device's time
     this.openId = null;
@@ -42,6 +48,7 @@ export class FriendsMode {
     this.message = '';
     this.email = '';
     this.pick = { friend: '', color: 'random', days: 3 };
+    this.board = 'daily';    // which rating the leaderboard shows
     this.unwatch = null;
     if (online.available) this.bind();
   }
@@ -73,8 +80,11 @@ export class FriendsMode {
       this.clockSkew = new Date(data.now) - Date.now();
       this.data = data;
       this.badge();
+      this.ctx.ratingsLoaded();
       this.startWatching();
       if (!data.me) return this.show('username');
+      this.sendCoachGames();
+      if (!Object.keys(data.me.ratings).length || (quiet && this.view === 'ratings')) return this.show('ratings');
       if (await this.joinPending()) return;
       this.showData();
     } catch (err) {
@@ -142,6 +152,54 @@ export class FriendsMode {
     const el = $('fr-message');
     el.textContent = this.message;
     el.hidden = !this.message;
+  }
+
+  // ----- Ratings -----
+
+  /** Your rating for a type of game, or null if you aren't logged in or haven't set one. */
+  rating(kind) {
+    return this.me?.ratings[kind]?.rating ?? null;
+  }
+
+  /**
+   * Counts a finished timed game against the coach. It's kept on this device until
+   * the server has it. Resolves to { rating, change }, or null if it has to wait.
+   */
+  async coachGame({ kind, coachRating, result }) {
+    if (!this.me) return null;
+    const game = { id: crypto.randomUUID(), player: this.me.id, kind, coach_rating: coachRating, result };
+    this.saveCoachGames([...this.waitingGames(), game]);
+    return (await this.sendCoachGames())[game.id] || null;
+  }
+
+  waitingGames() {
+    try { return JSON.parse(localStorage.getItem(PENDING_GAMES)) || []; } catch { return []; }
+  }
+
+  saveCoachGames(games) {
+    try { localStorage.setItem(PENDING_GAMES, JSON.stringify(games.slice(-100))); } catch { /* storage full */ }
+  }
+
+  /** Sends waiting games in order, one run at a time. Resolves to the results by game id. */
+  sendCoachGames() {
+    this.sendingGames = (this.sendingGames || Promise.resolve()).then(async () => {
+      const done = {};
+      for (const { player, ...game } of this.waitingGames()) {
+        if (player !== this.me?.id) continue;  // someone else played it on this device
+        try {
+          done[game.id] = await online.rpc('coach_game', game);
+        } catch (err) {
+          console.warn(err);
+          break;
+        }
+        this.saveCoachGames(this.waitingGames().filter((g) => g.id !== game.id));
+        const r = (this.me.ratings[game.kind] ||= { wins: 0, losses: 0, draws: 0 });
+        r.rating = done[game.id].rating;
+        r[{ win: 'wins', loss: 'losses', draw: 'draws' }[game.result]] += 1;
+      }
+      return done;
+    });
+    return this.sendingGames;
   }
 
   // ----- Links into the app -----
@@ -365,7 +423,7 @@ export class FriendsMode {
     this.ctx.refreshVoice();
     if (this.view === 'game') this.ctx.board.setInteractive(this.myTurn());
     // Don't wipe out what someone is typing when a live update comes in.
-    const typing = this.isTyping() && $('fr-body').dataset.view === this.view;
+    const typing = (this.isTyping() || this.view === 'ratings') && $('fr-body').dataset.view === this.view;
     if (!typing) {
       $('fr-body').innerHTML = this[`${this.view}Html`]();
       $('fr-body').dataset.view = this.view;
@@ -387,6 +445,7 @@ export class FriendsMode {
     }
     if (this.view === 'code') return ['Check your email', `We sent a code to ${this.email}.`, 'turn'];
     if (this.view === 'username') return ['Pick a username', 'It’s the name your friends see and add you by.', 'turn'];
+    if (this.view === 'ratings') return ['Your ratings', 'Put in what you’re rated now. Each one goes up and down from there.', 'turn'];
     if (this.view === 'home') {
       const n = this.data.matches.filter((m) => this.isMyTurn(m)).length;
       return n ? [`Your turn in ${n} game${n > 1 ? 's' : ''}`, `Logged in as ${this.me.username}`, 'turn'] : ['Friends', `Logged in as ${this.me.username}`, ''];
@@ -449,6 +508,29 @@ export class FriendsMode {
     </form>`;
   }
 
+  ratingsHtml() {
+    const now = this.me.ratings;
+    const first = !Object.keys(now).length;
+    return `<form class="card" data-form="ratings">
+      <h3>Not sure? Start from</h3>
+      <div class="fr-starts">${STARTS.map(([r, label]) => `<button class="btn" type="button" data-start="${r}"><b>${r}</b><small>${label}</small></button>`).join('')}</div>
+      <h3>Rating for each type of game</h3>
+      ${KINDS.map(([k, label]) => `<label class="fr-rate"><span><b>${label}</b><small>${KIND_NOTES[k]}</small></span>
+        <input class="field" type="number" inputmode="numeric" name="${k}" min="100" max="3200" step="1" required value="${now[k]?.rating ?? ''}"></label>`).join('')}
+      <button class="btn primary wide">Save</button>
+      ${first ? '' : '<button class="btn wide" type="button" data-do="keep-ratings">Cancel</button>'}
+      <p class="note">${first ? 'You can change these later.' : 'Your wins and losses stay.'} A rating you’ve just set moves faster for the first 15 games.</p>
+    </form>`;
+  }
+
+  leaderboardHtml() {
+    const kind = this.board;
+    const table = [{ ...this.me, you: true }, ...this.data.friends].map((p) => ({ ...p, ...p.ratings[kind] })).sort((a, b) => (b.rating || 0) - (a.rating || 0));
+    return `<table class="fr-table"><thead><tr><th></th><th>Player</th><th>Rating</th><th>Won</th><th>Lost</th><th>Drawn</th></tr></thead><tbody>
+      ${table.map((p, i) => `<tr class="${p.you ? 'you' : ''}"><td>${i + 1}</td><td>${esc(p.username)}${p.you ? ' (you)' : ''}</td><td>${p.rating ?? '–'}</td><td>${p.wins ?? 0}</td><td>${p.losses ?? 0}</td><td>${p.draws ?? 0}</td></tr>`).join('')}
+      </tbody></table>`;
+  }
+
   gameRow(m) {
     let note;
     if (m.status === 'pending') note = this.incoming(m) ? `Challenge: ${days(m.days_per_move)} a move` : m.invite_code ? 'Waiting for someone to join' : 'Waiting for them to accept';
@@ -466,9 +548,12 @@ export class FriendsMode {
     const pick = this.pick;
     if (!friends.some((f) => f.id === pick.friend)) pick.friend = '';
     const seg = (key, options) => `<div class="segmented" data-seg="${key}">${options.map(([v, label]) => `<button data-v="${v}" class="${String(pick[key]) === String(v) ? 'active' : ''}">${label}</button>`).join('')}</div>`;
-    const table = [{ ...this.me, you: true }, ...friends].sort((a, b) => b.rating - a.rating);
     return `
       ${urgent.length || waiting.length ? `<div class="card"><h3>Games</h3>${[...urgent, ...waiting].map((m) => this.gameRow(m)).join('')}</div>` : ''}
+      <div class="card"><h3>Your ratings</h3>
+        <div class="fr-ratings">${KINDS.map(([k, label]) => `<div><small>${label}</small><b>${this.rating(k) ?? '–'}</b></div>`).join('')}</div>
+        <button class="btn wide" data-do="ratings">Change my ratings</button>
+      </div>
       ${requests.length ? `<div class="card"><h3>Friend requests</h3>${requests.map((r) => `
         <div class="fr-req"><b>${esc(r.username)}</b>${r.incoming
           ? `<button class="btn primary" data-do="friend-yes" data-id="${esc(r.id)}">Accept</button><button class="btn" data-do="friend-no" data-id="${esc(r.id)}">Decline</button>`
@@ -477,7 +562,7 @@ export class FriendsMode {
         <h3>New game</h3>
         <select class="field" id="fr-opponent" aria-label="Opponent">
           <option value="">Anyone with an invite link</option>
-          ${friends.map((f) => `<option value="${esc(f.id)}" ${pick.friend === f.id ? 'selected' : ''}>${esc(f.username)} (${f.rating})</option>`).join('')}
+          ${friends.map((f) => `<option value="${esc(f.id)}" ${pick.friend === f.id ? 'selected' : ''}>${esc(f.username)}${f.ratings.daily ? ` (${f.ratings.daily.rating})` : ''}</option>`).join('')}
         </select>
         <h3>You play</h3>
         ${seg('color', [['w', 'White'], ['random', 'Random'], ['b', 'Black']])}
@@ -492,9 +577,8 @@ export class FriendsMode {
         <p class="note">Anyone who joins with your invite link becomes your friend too.</p>
       </form>
       <div class="card"><h3>Leaderboard</h3>
-        <table class="fr-table"><thead><tr><th></th><th>Player</th><th>Rating</th><th>Won</th><th>Lost</th><th>Drawn</th></tr></thead><tbody>
-        ${table.map((p, i) => `<tr class="${p.you ? 'you' : ''}"><td>${i + 1}</td><td>${esc(p.username)}${p.you ? ' (you)' : ''}</td><td>${p.rating}</td><td>${p.wins}</td><td>${p.losses}</td><td>${p.draws}</td></tr>`).join('')}
-        </tbody></table>
+        <select class="field" id="fr-board" aria-label="Type of game">${KINDS.map(([k, label]) => `<option value="${k}" ${k === this.board ? 'selected' : ''}>${label} (${k === 'daily' ? 'against friends' : 'against the coach'})</option>`).join('')}</select>
+        <div id="fr-leaders">${this.leaderboardHtml()}</div>
         ${friends.length ? '' : '<p class="note">Add a friend and they’ll show up here.</p>'}
       </div>
       ${done.length ? `<div class="card"><h3>Finished games</h3>${done.map((m) => this.gameRow(m)).join('')}</div>` : ''}
@@ -594,6 +678,8 @@ export class FriendsMode {
         this.openGame(match);
       }
     },
+    ratings: () => { this.show('ratings'); scrollTo({ top: 0 }); },
+    'keep-ratings': () => this.show('home'),
     share: () => this.share(this.game.invite_code),
     accept: () => this.act('answer_challenge', { match: this.openId, accept: true }),
     decline: async () => {
@@ -646,6 +732,12 @@ export class FriendsMode {
       await this.refresh();
       online.keepNotifications().catch((err) => console.warn(err));
     },
+    ratings: async () => {
+      const inputs = [...$('fr-body').querySelectorAll('.fr-rate input')];
+      await online.rpc('set_ratings', { ratings: Object.fromEntries(inputs.map((i) => [i.name, Number(i.value)])) });
+      this.view = 'loading';
+      await this.refresh();
+    },
     friend: async () => {
       const name = $('fr-friend').value.trim();
       await online.act('add_friend', { name });
@@ -673,6 +765,10 @@ export class FriendsMode {
       if (!btn) return;
       if (btn.dataset.game) return this.openGame(btn.dataset.game);
       if (btn.dataset.ply) return this.showPly(Number(btn.dataset.ply));
+      if (btn.dataset.start) {
+        for (const i of body.querySelectorAll('.fr-rate input')) i.value = btn.dataset.start;
+        return;
+      }
       const seg = btn.closest('[data-seg]');
       if (seg) {
         const key = seg.dataset.seg;
@@ -695,6 +791,10 @@ export class FriendsMode {
       if (e.target.id === 'fr-opponent') {
         this.pick.friend = e.target.value;
         body.querySelector('[data-do="new-game"]').textContent = this.pick.friend ? 'Send challenge' : 'Make invite link';
+      }
+      if (e.target.id === 'fr-board') {
+        this.board = e.target.value;
+        $('fr-leaders').innerHTML = this.leaderboardHtml();
       }
       if (e.target.id === 'fr-notify-box') {
         const on = e.target.checked;

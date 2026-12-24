@@ -516,6 +516,7 @@ export class CoachMode {
     const rec = (this.s.record[g.level] ||= { win: 0, loss: 0, draw: 0 });
     rec[result] += 1;
     this.ctx.save();
+    this.rateGame(g);
     this.thinking = false;
     this.gen++;
     this.ctx.board.setInteractive(false);
@@ -523,6 +524,24 @@ export class CoachMode {
     this.renderSetup();
     this.showGame();
     this.update();
+  }
+
+  /** The rating a timed game counts toward ('blitz'), or null for a game without a clock. */
+  ratingKind(tc) {
+    return tc?.base ? tc.name.toLowerCase() : null;
+  }
+
+  /** Moves the player's rating after a timed game they played without help. */
+  async rateGame(g) {
+    const kind = this.ratingKind(g.tc);
+    const was = this.ctx.ratings.get(kind);
+    if (!kind || was === null || g.helped || g.takebacks || g.moves.length < 2) return;
+    const done = await this.ctx.ratings.coachGame({ kind, coachRating: this.level(g.level).rating, result: g.result });
+    g.rated = done
+      ? `${g.tc.name} rating ${done.rating} (${done.change > 0 ? '+' : done.change < 0 ? '−' : ''}${Math.abs(done.change)}).`
+      : `Your ${kind} rating will update when you’re back online.`;
+    this.ctx.save();
+    if (this.g === g && $('coach-panel').hidden === false) { this.renderSetup(); this.update(); }
   }
 
   resign() {
@@ -542,6 +561,7 @@ export class CoachMode {
       if (rec && rec[g.result] > 0) rec[g.result] -= 1;
       g.result = null;
       g.reason = '';
+      delete g.rated;
     }
     // Go back to the player's previous turn: their move, plus the coach's reply if it came.
     const n = Math.min(plies, this.chess.turn() === g.color ? 2 : 1);
@@ -578,6 +598,7 @@ export class CoachMode {
     if (gen !== this.gen || !a?.best || !this.myTurn()) return this.update();
     const from = a.best.slice(0, 2), to = a.best.slice(2, 4);
     this.hintShown = this.hintShown ? 2 : 1;
+    this.g.helped = true;
     this.ctx.board.setMarks({ hint: this.hintShown === 1 ? [from] : [from, to] });
     this.ctx.setStatus('Hint', this.hintShown === 1 ? 'Try moving this piece. Tap Hint again to see where.' : 'Move it here.', 'turn');
   }
@@ -703,6 +724,7 @@ export class CoachMode {
   openIdea(idea) {
     this.closeIdea(false);
     this.idea = idea;
+    if (this.playing()) this.g.helped = true;  // it shows good moves, so the game isn't rated
     this.ctx.board.setInteractive(false);
     $('coach-idea-box').hidden = false;
     this.setIdeaTab(idea.tab);
@@ -974,7 +996,7 @@ export class CoachMode {
       const title = g.result === 'win' ? 'You won!' : g.result === 'loss' ? 'The coach won' : 'Draw';
       const rec = this.s.record[g.level] || { win: 0, loss: 0, draw: 0 };
       const tb = g.takebacks ? ` You took back ${g.takebacks} move${g.takebacks > 1 ? 's' : ''} this game.` : '';
-      this.ctx.setStatus(title, `${g.reason}. Against ${this.levelLabel(g.level)}: ${rec.win} won, ${rec.loss} lost, ${rec.draw} drawn.${tb}`, g.result === 'win' ? 'good' : g.result === 'loss' ? 'bad' : '');
+      this.ctx.setStatus(title, `${g.reason}. Against ${this.levelLabel(g.level)}: ${rec.win} won, ${rec.loss} lost, ${rec.draw} drawn.${tb}${g.rated ? ` ${g.rated}` : ''}`, g.result === 'win' ? 'good' : g.result === 'loss' ? 'bad' : '');
       return;
     }
     if (g.paused) {
@@ -1022,7 +1044,11 @@ export class CoachMode {
     }
     $('coach-time').innerHTML = TIME_CONTROLS.map((t) => `<button class="${t.id === s.time ? 'active' : ''}" data-time="${t.id}" aria-pressed="${t.id === s.time}">
         ${t.base ? `<b>${t.base} + ${t.inc}</b><small>${t.name}</small>` : `<b>${t.name}</b>`}</button>`).join('');
-    $('coach-time-note').textContent = describeControl(timeControl(s.time));
+    const tc = timeControl(s.time);
+    const kind = this.ratingKind(tc);
+    const mine = this.ctx.ratings.get(kind);
+    $('coach-time-note').textContent = describeControl(tc) + (mine === null ? ''
+      : ` Counts toward your ${kind} rating (${mine}), unless you use a hint, a take-back or “The idea”.`);
     $('coach-tips').checked = s.tips;
   }
 
