@@ -1,5 +1,5 @@
 // Loads the bundled puzzle set, picks puzzles near the player's rating, and
-// updates the rating after each puzzle (a simple Elo system).
+// works out how much each result is worth (a simple Elo system).
 
 export const FOCUS_OPTIONS = [
   ['all', 'Everything'],
@@ -18,7 +18,6 @@ export const FOCUS_OPTIONS = [
   ['long', 'Long puzzles'],
 ];
 
-const SEEN_LIMIT = 1500;
 let all = [];
 
 export async function loadPuzzles() {
@@ -68,32 +67,12 @@ export function pickPuzzle(state) {
 }
 
 /**
- * Records a result and updates rating and streak.
- * result: 'win' (solved clean), 'assist' (solved after a hint), 'loss'.
+ * How much the rating changes for a result:
+ * 'win' (solved clean), 'assist' (solved after a hint) or 'loss'.
  */
-export function recordResult(state, puzzle, result) {
-  const k = Math.max(16, 48 - state.games * 2); // moves fast at first, then settles
+export function ratingChange(state, puzzle, result) {
+  const k = Math.max(16, 48 - state.sinceStart * 2); // moves fast at first, then settles
   const expected = 1 / (1 + 10 ** ((puzzle.rating - state.rating) / 400));
-  let delta = 0;
-  if (result === 'win') delta = Math.round(k * (1 - expected));
-  else if (result === 'assist') delta = Math.round((k * (1 - expected)) / 2);
-  else delta = Math.round(k * (0 - expected));
-  if (result !== 'loss') delta = Math.max(delta, 1);
-  else delta = Math.min(delta, -1);
-
-  state.rating = Math.min(3000, Math.max(400, state.rating + delta));
-  state.games += 1;
-  if (result === 'loss') {
-    state.failed += 1;
-    state.streak = 0;
-  } else {
-    state.solved += 1;
-    state.streak += 1;
-    state.bestStreak = Math.max(state.bestStreak, state.streak);
-  }
-  state.seen.push(puzzle.id);
-  if (state.seen.length > SEEN_LIMIT) state.seen.splice(0, state.seen.length - SEEN_LIMIT);
-  state.history.unshift({ id: puzzle.id, result, delta, rating: puzzle.rating });
-  state.history.length = Math.min(state.history.length, 30);
-  return delta;
+  if (result === 'loss') return Math.min(-1, Math.round(-k * expected));
+  return Math.max(1, Math.round((k * (1 - expected)) / (result === 'assist' ? 2 : 1)));
 }

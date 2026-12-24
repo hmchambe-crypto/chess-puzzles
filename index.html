@@ -25,7 +25,7 @@
       <button role="tab" data-mode="squares">Squares</button>
     </nav>
     <div class="stats" id="puzzle-stats">
-      <div class="stat"><span class="stat-label">Rating</span><span class="stat-value" id="rating">1200</span></div>
+      <button class="stat" id="rating-btn" aria-label="Your puzzle rating. Tap to change it"><span class="stat-label">Rating</span><span class="stat-value" id="rating">1200</span></button>
       <div class="stat"><span class="stat-label">Streak</span><span class="stat-value" id="streak">0</span></div>
     </div>
     <button class="icon-btn" id="settings-btn" aria-label="Settings">
@@ -76,6 +76,14 @@
           <button class="btn" id="solution-btn">Solution</button>
           <button class="btn" id="restart-btn" aria-label="Reset to the original position">Reset</button>
           <button class="btn primary" id="next-btn">Next puzzle</button>
+        </div>
+
+        <div class="card" id="start-card" hidden>
+          <p>Your puzzle rating is <b id="start-now">1200</b>. You can pick where it starts, and it goes up or down from there.</p>
+          <div class="actions">
+            <button class="btn primary" id="start-choose">Choose rating</button>
+            <button class="btn" id="start-keep">Keep 1200</button>
+          </div>
         </div>
 
         <div class="info" id="info" hidden>
@@ -236,6 +244,29 @@
         Move rules by <a href="https://github.com/jhlywa/chess.js" target="_blank" rel="noopener">chess.js</a> (BSD-2).
         <span id="piece-credit"></span>
       </p>
+    </div>
+  </div>
+
+  <div class="sheet" id="rating-sheet" hidden>
+    <div class="sheet-inner">
+      <div class="sheet-head">
+        <h2>Puzzle rating</h2>
+        <button class="btn" id="rating-close">Close</button>
+      </div>
+      <h3>Starting rating</h3>
+      <div class="stepper">
+        <button class="btn" id="start-less" aria-label="50 lower">−</button>
+        <strong id="start-pick" aria-live="polite">1200</strong>
+        <button class="btn" id="start-more" aria-label="50 higher">+</button>
+      </div>
+      <div class="levels" id="start-levels"></div>
+      <button class="btn primary wide" id="start-use">Start from 1200</button>
+      <p class="note">It goes up when you solve a puzzle and down when you miss one, faster over the first puzzles. Your history and best streak stay.</p>
+      <div id="saved">
+        <h3>Saving</h3>
+        <p class="note"><b id="saved-title"></b><br><span id="saved-note"></span></p>
+        <button class="btn wide" id="saved-login">Log in to save it</button>
+      </div>
     </div>
   </div>
 

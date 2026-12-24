@@ -8,7 +8,8 @@ and can be added to the iPad Home Screen like a normal app.
 ## Features
 
 - Thousands of rated puzzles from the Lichess puzzle database, bundled in the app
-- Your rating adapts as you play, and puzzles are picked near your rating
+- Choose your starting rating (tap the rating at the top to change it). It goes up or down as you play, and puzzles are picked near it
+- Log in with your email to keep your rating and history in your account and on all your devices. Offline results are added later
 - Hints (first the piece, then the square), full solutions, streaks and history (blue for points gained, yellow for points lost)
 - **Reset** puts a puzzle back to its original position, even after you solve it. Playing it again doesn't change your rating
 - Captured pieces and the points difference under the board
@@ -46,7 +47,8 @@ and can be added to the iPad Home Screen like a normal app.
 2. Tap the **Share** button, then **Add to Home Screen**.
 3. Open it from the new icon. It runs full screen and works without internet.
 
-Progress is saved in Safari on that device. Clearing website data resets it.
+Without logging in, progress is saved only in the browser or Home Screen app you play in. Safari and the Home Screen icon
+each keep their own, and clearing website data resets it. Log in from the Friends tab to keep your puzzle rating in your account.
 
 ## Add your own designs
 
@@ -74,6 +76,7 @@ Plain HTML, CSS and JavaScript with no build step, so GitHub Pages serves the fi
 | `js/squares.js`, `js/voice.js` | The square trainer and voice moves |
 | `js/friends.js`, `js/online.js`, `js/online-config.js` | Games with friends: the screens, the connection, and which server to use |
 | `supabase/` | The server side of those games: database rules, and the function that checks moves and sends notifications |
+| `js/store.js`, `js/progress.js` | What's saved on the device, and puzzle progress saved to the account |
 | `puzzles/puzzles.json` | Bundled puzzles |
 | `themes/` | Piece sets, boards and app styles |
 | `sw.js`, `manifest.webmanifest`, `icons/` | Offline support and Home Screen install |
