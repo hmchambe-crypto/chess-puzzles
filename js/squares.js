@@ -154,7 +154,7 @@ export class SquaresMode {
       this.score++;
       this.streak++;
       b.setMarks({ hint: [], right: [this.target] });
-      el?.classList.add('right');
+      this.mark(el, 'right', '✓');
       $('sq-prompt').textContent = this.target;
       setTimeout(() => this.running && this.next(), 250);
     } else {
@@ -162,12 +162,19 @@ export class SquaresMode {
       this.streak = 0;
       this.missed.push(this.target);
       b.setMarks({ hint: [], right: [this.target], wrong: this.s.game === 'find' ? [sq] : [] });
-      el?.classList.add('wrong');
+      this.mark(el, 'wrong', '✕');
       $('sq-prompt').textContent = this.target;
       this.ctx.setStatus(`That was ${sq}`, `The answer is ${this.target}.`, 'bad');
       setTimeout(() => this.running && this.next(), 1100);
     }
     $('sq-score').textContent = this.score;
+  }
+
+  /** Colors the tapped answer and puts a sign on it, so it doesn't depend on the color. */
+  mark(el, cls, sign) {
+    if (!el) return;
+    el.classList.add(cls);
+    el.textContent = `${sign} ${el.dataset.sq}`;
   }
 
   onTap(sq) {

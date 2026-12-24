@@ -325,7 +325,10 @@ export class Position {
       }
     }
     this.castling &= CASTLE_MASK[from] & CASTLE_MASK[to];
-    this.ep = flags & F_DOUBLE ? (from + to) >> 1 : -1;
+    // Only noted when a pawn is there to take, so the same position always looks the same.
+    const foe = P | ((us ^ 1) << 3);
+    this.ep = flags & F_DOUBLE && ((!((to - 1) & 0x88) && this.b[to - 1] === foe) || (!((to + 1) & 0x88) && this.b[to + 1] === foe))
+      ? (from + to) >> 1 : -1;
     this.half = (piece & 7) === P || captured ? 0 : this.half + 1;
     this.side ^= 1;
     this.h1 ^= ZS1; this.h2 ^= ZS2;

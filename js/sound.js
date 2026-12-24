@@ -212,6 +212,8 @@ export async function play(name, delay = 0) {
     out = ctx.createGain();
     out.gain.value = LEVELS[name];
     out.connect(master);
+    const volume = out;
+    setTimeout(() => volume.disconnect(), wait * 1000 + 3000);  // longer than any sound
     try {
       SOUNDS[name](ctx.currentTime + 0.005 + wait);
     } finally {

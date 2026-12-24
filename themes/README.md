@@ -62,10 +62,12 @@ Everything the app can look like lives in this folder. There are three kinds:
      "text": "#e9f2ec",
      "muted": "#93a89a",
      "accent": "#5fbf7f",
-     "good": "#5fbf7f",
-     "bad": "#e66a5c"
+     "good": "#4a9be8",
+     "bad": "#f0a030"
    }
    ```
+   Make `good` and `bad` easy to tell apart for colorblind players: blue and orange work, green and red don't.
+   Colors have to be written like `#5fbf7f`. Text on them turns white or near black by itself.
    Add `"stars": true` for a drifting starry background.
 2. Add a line to the `styles` list in `themes.json`.
 

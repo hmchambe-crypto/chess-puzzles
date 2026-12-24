@@ -91,6 +91,8 @@ function rate(plies, analysis) {
     let chase = n - 1;
     while (chase >= 2 && plies[chase - 2].check) chase -= 2;
     if (chase < n - 1 && (mateStart < 0 || chase < mateStart)) mateStart = chase;
+    // The engine may have missed it, or failed. The last move is mate either way.
+    if (mateStart < 0) mateStart = n - 1;
   }
 
   for (const p of plies) {

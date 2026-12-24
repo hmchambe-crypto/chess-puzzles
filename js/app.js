@@ -774,10 +774,13 @@ function bindVoice() {
 
 // ---------- Links into the app ----------
 
+let touched = false;  // has the player done anything yet?
+
 /** Opens an invite link (?join=CODE), or a game from a notification (?game=ID). */
 function openLink(params) {
   const join = params.get('join'), game = params.get('game');
   if (!online.available || (!join && !game)) return false;
+  touched = true;  // reloading would lose the link
   friends.openLink({ join, game });
   setMode('friends');
   return true;
@@ -792,7 +795,20 @@ function bindLinks() {
 
 // ---------- Start ----------
 
+/**
+ * A new version usually shows up the next time the app is opened. If it arrives
+ * before anything has been touched, switch to it right away.
+ */
+function reloadWhenUpdated() {
+  if (!navigator.serviceWorker.controller) return;  // the very first visit
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!touched) location.reload();
+  }, { once: true });
+}
+
 async function init() {
+  for (const type of ['pointerdown', 'keydown']) addEventListener(type, () => { touched = true; }, { once: true, capture: true });
+
   bindSettings();
   bindRating();
   bindVoice();
@@ -832,6 +848,7 @@ async function init() {
   startPuzzle(pickPuzzle(state));
 
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    reloadWhenUpdated();
     navigator.serviceWorker.register('./sw.js').catch((err) => console.warn('SW registration failed', err));
   }
 }

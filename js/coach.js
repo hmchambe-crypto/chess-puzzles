@@ -69,6 +69,9 @@ const LIVE = { depth: 5, timeMs: 1200 };
 const REVIEW = { depth: 4, timeMs: 500 };
 const LIVE_TIMED = { depth: 5, timeMs: 500 };  // quicker, to keep up in fast games
 
+/** The signs chess players write after a move, so ratings don't depend on color. */
+const SIGNS = { best: '★', good: '✓', inaccuracy: '?!', mistake: '?', blunder: '??' };
+
 export class CoachMode {
   constructor(ctx) {
     this.ctx = ctx;
@@ -953,8 +956,9 @@ export class CoachMode {
       html += `<span class="num">${i / 2 + 1}.</span>`;
       for (const j of [i, i + 1]) {
         if (j >= sans.length) { html += '<span></span>'; continue; }
-        const cls = [labels[j] ? `lbl-${labels[j]}` : '', j + 1 === shown ? 'current' : ''].join(' ');
-        html += `<button class="mv ${cls}" data-ply="${j + 1}">${sans[j]}</button>`;
+        const label = labels[j];
+        const mark = label ? `<span class="mark ${label}" role="img" aria-label="${label}" title="${label}">${SIGNS[label]}</span>` : '';
+        html += `<button class="mv ${j + 1 === shown ? 'current' : ''}" data-ply="${j + 1}">${sans[j]}${mark}</button>`;
       }
     }
     const el = $('coach-moves');

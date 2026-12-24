@@ -1,10 +1,12 @@
 // Service worker: makes the app work offline.
 // Everything is served from the cache first, and refreshed in the background,
-// so a new version shows up the next time the app is opened.
+// so a new version shows up the next time the app is opened
+// (or right away, if nothing has been touched yet: see js/app.js).
 // Bump VERSION when you want every device to drop its old cache.
-const VERSION = 'v13';
+const VERSION = 'v14';
 const CACHE = `chess-puzzles-${VERSION}`;
 
+// Not js/vendor/supabase.js: it's large and only needed online, so it's saved the first time it's used.
 const SHELL = [
   './',
   'index.html',
@@ -38,7 +40,6 @@ const SHELL = [
   'js/vendor/chess.js',
   'js/vendor/mp4-muxer.js',
   'fonts/archivo-wide.woff2',
-  'js/vendor/supabase.js',
   'puzzles/puzzles.json',
   'themes/themes.json',
   'icons/icon-192.png',
