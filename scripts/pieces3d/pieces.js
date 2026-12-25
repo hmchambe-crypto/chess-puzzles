@@ -189,7 +189,7 @@ function knight() {
   return [turned([...foot(0.32), [0.24, 0.24], [0.23, 0.27, 0.0001, 0.27]]), head];
 }
 
-const BUILD = { K: king, Q: queen, R: rook, B: bishop, N: knight, P: pawn };
+export const BUILD = { K: king, Q: queen, R: rook, B: bishop, N: knight, P: pawn };
 
 // Finishes: one folder of images in themes/pieces/ for each.
 export const FINISHES = {

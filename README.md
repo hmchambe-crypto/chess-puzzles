@@ -97,6 +97,7 @@ Plain HTML, CSS and JavaScript with no build step, so GitHub Pages serves the fi
 | `js/engine.js`, `js/engine-worker.js`, `js/engine-client.js` | The coach's chess engine, run in a background worker |
 | `js/coach.js`, `js/clock.js`, `js/insight.js` | Play coach, its clocks, and turning engine output into tips, ideas and reviews |
 | `js/board.js`, `js/projection.js`, `js/orbit.js`, `js/effects.js` | The board: input and pieces, the 3D view, turning it, and move effects |
+| `js/sunboard.js` | The sun that goes around the 3D board, and the light and shadows it makes |
 | `js/video/` | Highlight videos: `director.js` picks the moments, `scene.js` draws them, `soundtrack.js` makes the music, `export.js` writes the file |
 | `js/sound.js` | Sounds, made in code (no audio files) |
 | `js/squares.js`, `js/voice.js` | The square trainer and voice moves |
@@ -111,7 +112,7 @@ Plain HTML, CSS and JavaScript with no build step, so GitHub Pages serves the fi
 | `puzzles/puzzles.json` | Bundled puzzles |
 | `themes/` | Piece sets, boards and app styles |
 | `sw.js`, `manifest.webmanifest`, `icons/` | Offline support and Home Screen install |
-| `scripts/pieces3d/` | 3D models of the pieces, and the script that draws them |
+| `scripts/pieces3d/` | 3D models of the pieces, and the scripts that draw them (`render.mjs`) and their light and shadows (`sun.mjs`) |
 | `scripts/constellation/` | Draws the flat constellation pieces |
 | `scripts/icon/` | Draws the app icon |
 | `scripts/build_puzzles.py` | Picks puzzles from the Lichess database |

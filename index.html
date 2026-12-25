@@ -269,6 +269,34 @@
         <label class="row"><span>Turn it with one finger on empty squares</span><input type="checkbox" id="turn-toggle"></label>
         <p class="note">To turn the 3D board, hold one finger on it and drag another, or twist two fingers. With a mouse, drag an empty square, or hold Shift and drag from anywhere. Shift and the arrow keys work too.</p>
       </div>
+      <div id="sun-settings">
+        <h3>Sun and shadows</h3>
+        <label class="row"><span>A sun that goes around the board as you play</span><input type="checkbox" id="sun-toggle"></label>
+        <div id="sun-choices">
+          <div class="row"><span>One trip around</span>
+            <div class="segmented" data-key="sunTrip" role="group" aria-label="One trip around">
+              <button data-value="10">10 moves</button><button data-value="20">20 moves</button><button data-value="40">40 moves</button>
+            </div>
+          </div>
+          <div class="row"><span>The sun's height</span>
+            <div class="segmented" data-key="sunPath" role="group" aria-label="The sun's height">
+              <button data-value="day">Rises and sets</button><button data-value="level">Stays level</button>
+            </div>
+          </div>
+          <div class="row" id="shadow-row"><span>Shadow length</span>
+            <div class="segmented" data-key="shadows" role="group" aria-label="Shadow length">
+              <button data-value="short">Short</button><button data-value="medium">Medium</button><button data-value="long">Long</button>
+            </div>
+          </div>
+          <div class="row"><span>The sun's path</span>
+            <div class="segmented" data-key="sunLine" role="group" aria-label="The sun's path">
+              <button data-value="true">Show</button><button data-value="false">Hide</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <h3>Moves</h3>
       <label class="row"><span>Move effects (hops, captures, check)</span><input type="checkbox" id="effects-toggle"></label>
 
       <h3>App style</h3>

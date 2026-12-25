@@ -77,6 +77,17 @@ export function standingArt(setId) {
   return registry.pieces.find((p) => p.id === setId)?.standing || null;
 }
 
+/** The colors the sun board paints a piece set with, or null if it has no pictures for that. */
+export function sunArt(setId) {
+  const colors = registry.pieces.find((p) => p.id === setId)?.sun;
+  return colors ? { id: setId, ...colors } : null;
+}
+
+/** A picture for the sun board: one of a piece set's own, or one that all sets share. */
+export function sunUrl(name, setId) {
+  return new URL(setId ? `pieces/${setId}/sun/${name}.webp` : `sun/${name}.webp`, ROOT).href;
+}
+
 /** Whether a piece set brings its own light outline, so it needs none added on dark boards. */
 export function litArt(setId) {
   return Boolean(registry.pieces.find((p) => p.id === setId)?.lit);

@@ -1,5 +1,5 @@
 import { Chess } from './vendor/chess.js';
-import { Board } from './board.js';
+import { SunBoard } from './sunboard.js';
 import { Orbit } from './orbit.js';
 import * as themes from './themes.js';
 import { moonPhase } from './moon.js';
@@ -20,7 +20,7 @@ import { SquaresMode } from './squares.js';
 import { FriendsMode } from './friends.js';
 import * as online from './online.js';
 import { materialHtml } from './insight.js';
-import { drawPosition as drawPositionOn, positionMap, kingInCheckSquare, tryMove as tryMoveOn, uci, pieceName } from './chess-util.js';
+import { drawPosition as drawPositionOn, positionMap, plyOf, kingInCheckSquare, tryMove as tryMoveOn, uci, pieceName } from './chess-util.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -51,7 +51,7 @@ const onPuzzle = () => mode === 'puzzles' || mode === 'today';
 /** The mode that plays whole games, if one is showing. */
 const gameMode = () => ({ coach, friends })[mode];
 
-const realBoard = new Board($('board'), {
+const realBoard = new SunBoard($('board'), {
   pieceUrl: (code) => themes.pieceUrl(state.settings.pieces, code),
   pieceTurns: (code) => themes.pieceTurns(state.settings.pieces, code),
   destsFor: (sq) => {
@@ -178,6 +178,7 @@ const progress = new Progress({
 
 function drawPosition(move) {
   board.setPosition(positionMap(chess), move);
+  board.setPly(plyOf(chess));
   board.setMarks({
     last: move ? [move.from, move.to] : [],
     check: kingInCheckSquare(chess),
@@ -190,6 +191,7 @@ function drawPosition(move) {
 function redrawPosition() {
   const last = lastMove();
   board.setPosition(positionMap(chess));
+  board.setPly(plyOf(chess));
   board.setMarks({
     last: last ? [last.from, last.to] : [],
     check: kingInCheckSquare(chess),
@@ -743,8 +745,16 @@ function applyView() {
   orbit.setOn(state.settings.tilt);
   orbit.oneFinger = state.settings.oneFinger;
   $('turn-settings').hidden = !state.settings.tilt;
+  applySun();
   // Until these pictures are in, pieces on a turned board show their front.
   if (state.settings.tilt) themes.loadTurns(state.settings.pieces).then(() => realBoard.refreshPieceImages());
+}
+
+function applySun() {
+  const s = state.settings;
+  const on = s.tilt && s.sun;
+  document.body.classList.toggle('sun-on', on);  // leaves room for it around the board
+  realBoard.setSun(on ? { trip: s.sunTrip, path: s.sunPath, shadows: s.shadows, line: s.sunLine, art: themes.sunArt(s.pieces) } : null);
 }
 
 function miniBoardHtml(b, pieceSet, codes = ['bR', 'bN', 'wB', 'wQ']) {
@@ -801,6 +811,7 @@ async function renderSettings() {
     btn.setAttribute('aria-pressed', String(on));
   }
   $('turn-toggle').checked = s.oneFinger;
+  renderSunSettings();
   $('effects-toggle').checked = s.effects;
   $('coords-toggle').checked = s.coords;
   $('sound-toggle').checked = s.sound;
@@ -808,6 +819,19 @@ async function renderSettings() {
   $('voice-toggle').checked = s.voice && voice.supported;
   $('voice-toggle').disabled = !voice.supported;
   if (!voice.supported) $('voice-note').textContent = "Voice moves aren't available in this browser. They work in Safari on iPad and in Chrome.";
+}
+
+function renderSunSettings() {
+  const s = state.settings;
+  $('sun-settings').hidden = !s.tilt;
+  $('sun-toggle').checked = s.sun;
+  $('sun-choices').hidden = !s.sun;
+  $('shadow-row').hidden = s.sunPath === 'day';  // the shadows change length by themselves
+  for (const btn of $('sun-choices').querySelectorAll('button')) {
+    const on = String(s[btn.parentElement.dataset.key]) === btn.dataset.value;
+    btn.classList.toggle('active', on);
+    btn.setAttribute('aria-pressed', String(on));
+  }
 }
 
 const KIND_TO_SETTING = { pieces: 'pieces', boards: 'board', styles: 'style' };
@@ -849,6 +873,17 @@ function bindSettings() {
     await renderSettings();
   });
   toggle('turn-toggle', 'oneFinger', applyView);
+  toggle('sun-toggle', 'sun', () => { applySun(); renderSunSettings(); });
+  $('sun-choices').addEventListener('click', (e) => {
+    const btn = e.target.closest('button');
+    if (!btn) return;
+    const { key } = btn.parentElement.dataset;
+    const { value } = btn.dataset;
+    state.settings[key] = { sunTrip: Number(value), sunLine: value === 'true' }[key] ?? value;
+    store.save(state);
+    applySun();
+    renderSunSettings();
+  });
   $('straighten-btn').addEventListener('click', () => orbit.reset());
   toggle('effects-toggle', 'effects', applyView);
   $('sound-list').innerHTML = SOUND_LIST.map(([id, label]) => `<button class="btn" data-sound="${id}">${label}</button>`).join('');

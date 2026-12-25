@@ -11,6 +11,11 @@ const DEFAULTS = {
     tilt: true,     // 3D view, with the board tilted back; false is the 2D view
     otherLook: { pieces: 'constellation', board: 'starmap' },  // what the view not in use shows, for switching back
     oneFinger: true,  // one finger turns the 3D board, on squares with nothing to move
+    sun: true,        // a sun goes around the 3D board as moves are played, and the pieces cast shadows
+    sunTrip: 20,      // moves in one trip: 10, 20 or 40
+    sunPath: 'day',   // 'day' rises and sets on each trip, 'level' stays at the height 'shadows' sets
+    shadows: 'medium',  // 'short', 'medium' or 'long'
+    sunLine: false,   // show the line the sun follows
     effects: true,  // hops, chips and rings when pieces move
     board: 'night',
     style: 'night',

@@ -370,6 +370,32 @@ body:is(.coach-board, [data-mode="puzzles"], [data-mode="today"]) .material {
 /* The flat black pieces need an outline on a dark board. */
 .glow .board:not(.standing, .lit) .piece img { filter: drop-shadow(0 0 1px #d5e4ff) drop-shadow(0 0 1px #d5e4ff); }
 
+/* ---------- The sun (js/sunboard.js) ---------- */
+/* .sunny: the sun is up. .relit: it also lights the pieces, in the .sunlit pictures. */
+.ground { position: absolute; inset: -4.5%; width: 109%; height: 109%; z-index: 1; border-radius: 5px; pointer-events: none; }
+.sun-disc, .sun-halo { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
+.sun-disc::before, .sun-disc::after, .sun-halo::before { content: ""; position: absolute; border-radius: 50%; }
+.sun-disc::before { inset: -170px; background: radial-gradient(closest-side, var(--c) 26%, var(--c2) 38%, transparent); opacity: .75; }
+.sun-disc::after { inset: -50px; background: radial-gradient(circle, #fffdf4 30%, #ffe9b0 62%, var(--c)); }
+.sun-halo::before { inset: -200px; background: radial-gradient(closest-side, var(--c2), transparent); }
+.sun-track { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; fill: none; }
+.sun-track path { stroke: color-mix(in srgb, var(--text) 30%, transparent); stroke-width: 1.5; }
+.sun-track path.past { stroke: #ffc55a; stroke-width: 2.5; stroke-linecap: round; }
+.sun-track circle { fill: var(--muted); }
+.sun-track circle.past { fill: #ffc55a; }
+.board:not(.sunny) :is(.ground, .sun-disc, .sun-halo), .board:not(.sunny.sun-line) .sun-track { display: none; }
+.sunlit { position: absolute; width: var(--art); height: var(--art); left: calc(var(--art) * -.5); top: calc(var(--art) * -1 * var(--art-base)); display: none; }
+.relit .sunlit { display: block; }
+.relit .piece :is(img, .art) { display: none; }
+.sunny .shade, .sunny.tilt .plane::after { display: none; }
+/* Sunlight and shadows fall on the board and on the last move, but not on what you need to read. */
+.sunny .square:is(.selected, .hint, .check, .right, .wrong), .sunny .square:has(.ring), .sunny .square :is(.dot, .coords) { z-index: 2; }
+/* Room for the sun around the board. It passes behind what else is there. */
+.sun-on .board { width: 90%; height: 90%; left: 5%; top: 5%; }
+.sun-on { overflow-x: clip; }
+.tabs, .topbar .icon-btn { position: relative; z-index: 1; }
+.sun-on :is(.evalbar, .clocks, .material, .panel) { position: relative; z-index: 1; }
+
 /* Marks on right and wrong moves, so they don't depend on telling colors apart. */
 .square.right, .square.wrong { z-index: 3; }
 .square:is(.right, .wrong)::before {
@@ -525,6 +551,8 @@ body:is(.coach-board, [data-mode="puzzles"], [data-mode="today"]) .material {
 }
 .segmented button.active { background: var(--accent); color: var(--on-accent); }
 #view-choice button { min-width: 64px; }
+#sun-choices .row { flex-wrap: wrap; gap: 8px 16px; }
+#sun-choices button { flex: 1 0 auto; min-width: 64px; padding: 10px; white-space: nowrap; }
 
 .times { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .times button {
