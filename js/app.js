@@ -121,7 +121,10 @@ const ctx = {
   playEvent: eventSound,
   refreshVoice: () => updateVoiceBar(),
   ratings: { get: (kind) => friends.rating(kind), coachGame: (game) => friends.coachGame(game) },
-  ratingsLoaded: () => mode === 'coach' && coach.renderSetup(),
+  ratingsLoaded: () => {
+    if (mode === 'coach') coach.renderSetup();
+    else if (mode === 'today' && puzzlesReady) renderToday();  // games with friends waiting for a move
+  },
   accountDeleted: () => { progress.forgetAccount(); learn.forgetAccount(); },
   iconUrl: (code) => themes.iconUrl(state.settings.pieces, code),
   // Practice sessions
@@ -607,8 +610,10 @@ function enterToday() {
   if (puzzle) showPuzzle();
   else showBoardAtRest();
   todayStatus();
-  pages.renderToday({ session, learn, games: waitingGames() });
+  renderToday();
 }
+
+const renderToday = () => pages.renderToday({ session, learn, games: waitingGames() });
 
 let puzzlesReady = false;
 let previewed = false;  // is the puzzle on the board the current step of today's session?
