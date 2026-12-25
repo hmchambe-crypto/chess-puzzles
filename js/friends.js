@@ -7,6 +7,7 @@ import { materialHtml } from './insight.js';
 import { canWinOnTime } from './clock.js';
 import * as online from './online.js';
 import { lessonHtml } from './pages.js';
+import { bookMark, openingHtml, readOpening } from './openings.js';
 
 const $ = (id) => document.getElementById(id);
 const DAY = 86400000;
@@ -153,6 +154,8 @@ export class FriendsMode {
       this.ctx.gameOver({ id: m.id, moves: m.moves.slice(), color: mine, vs: this.opponent(m), result: m.result === 'draw' ? 'draw' : m.result === mine ? 'win' : 'loss' });
     }
   }
+
+  openingsLoaded() { this.update(); }
 
   lessonChanged() {
     if (this.view === 'game' && this.game?.status === 'finished') this.update();
@@ -470,6 +473,9 @@ export class FriendsMode {
     this.showMessage();
     const [title, sub, tone] = this.status();
     this.ctx.setStatus(title, sub, tone);
+    const g = this.view === 'game' && this.game;
+    const mine = g && this.myColor(g);
+    this.ctx.setOpening(g ? openingHtml(g.moves, undefined, this.shownPly(), { [mine]: 'You', [mine === 'w' ? 'b' : 'w']: esc(this.opponent(g)) }) : '');
     const cur = this.view === 'game' && $('fr-body').querySelector('.current');
     if (cur) {
       // Scroll only the list: scrollIntoView would also move the page on phones.
@@ -688,11 +694,12 @@ export class FriendsMode {
     }
     const c = new Chess();
     const sans = g.moves.map((u) => applyUci(c, u)?.san || u);
+    const plies = readOpening(g.moves);
     let list = '';
     for (let i = 0; i < sans.length; i += 2) {
       list += `<span class="num">${i / 2 + 1}.</span>`;
       for (const j of [i, i + 1]) {
-        list += j < sans.length ? `<button class="mv ${j + 1 === this.shownPly() ? 'current' : ''}" data-ply="${j + 1}">${esc(sans[j])}</button>` : '<span></span>';
+        list += j < sans.length ? `<button class="mv ${j + 1 === this.shownPly() ? 'current' : ''}" data-ply="${j + 1}">${esc(sans[j])}${plies?.[j]?.book ? bookMark : ''}</button>` : '<span></span>';
       }
     }
     const lesson = g.status === 'finished' ? lessonHtml(this.ctx.lesson(g.id)) : '';
