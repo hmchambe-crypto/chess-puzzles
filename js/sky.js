@@ -6,6 +6,8 @@ const FRAME_MS = 31;       // about 30 pictures a second: enough for a slow sky,
 const MAX_PIXELS = 2.6e6;
 const DIM = .74;           // clouds stay dark enough to read text on
 
+import { loadMoon, moonAngle, moonPhase, paintMoon } from './moon.js';
+
 const TAU = Math.PI * 2;
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const smooth = (a, b, v) => { v = clamp((v - a) / (b - a)); return v * v * (3 - 2 * v); };
@@ -244,12 +246,41 @@ function planet({ w, h, u, spot }) {
   };
 }
 
-const SKIES = { orion, milkyway, starflight, planet };
+// ---------- The Moon, in the phase it's in right now ----------
+let moonPictures = null;
+const safeTop = () => parseFloat(getComputedStyle(document.body).paddingTop) || 0;  // the iPad's or phone's own status bar
+
+function moon({ w, h, u, spot, beside }) {
+  const base = canvas(w, h), g = base.getContext('2d'), L = Math.max(w, h);
+  cover(g, cloud(w, h, 420, (x, y) => { const a = x / L, b = y / L, n = fbm(a * 3 + 60 + fbm(a * 4, b * 4, 3) * .7, b * 3 + 12, 6); return mix([5, 8, 23], [24, 48, 116], smooth(.36, .9, n) * .8 * DIM); }), w, h);
+  const bright = field(g, w, h, u, 67, .9); grain(g, w, h);
+  // In the open corner beside the board; in upright layouts, small in the free part of the top bar, since the board covers
+  // the rest; and otherwise behind everything, big and dimmed so that text stays readable.
+  const upright = !beside && h > w, big = !beside && !upright;
+  const R = beside ? spot.r * .78 : upright ? 22 * u : Math.min(w * .46, h * .4);
+  const X = upright ? (w < 561 * u ? w * .235 : (w < 800 * u ? w + 294 * u : w + 212 * u) / 2) : spot.x, Y = beside ? spot.y + spot.r * .22 : upright ? 30 * u + safeTop() * u : spot.y;
+  const halo = glow([120, 160, 235]);
+  let disk = null, lit = 0, painted = 0;
+  const paint = () => { painted = Date.now(); disk = paintMoon(moonPictures, R * 2, moonAngle(), big ? .42 : 1); lit = moonPhase().lit; };
+  return (c, t) => {
+    if (Date.now() - painted > 30 * 60000) paint();
+    c.globalAlpha = 1; cover(c, base, w, h, .02, Math.sin(t / 30) * w * .012, Math.cos(t / 37) * h * .008); twinkle(c, bright, t);
+    const x = X, y = Y + Math.sin(t * TAU / 40) * R * .012, H = R * 2.1;
+    c.globalAlpha = (.1 + lit * .5) * (big ? .5 : 1) * (.92 + .08 * Math.sin(t * .6)); c.drawImage(halo, 28, 28, 200, 200, x - H, y - H, H * 2, H * 2);
+    c.globalAlpha = 1; c.drawImage(disk, x - R, y - R, R * 2, R * 2);
+    meteors(c, w, h, u, t, 15, 820);
+  };
+}
+
+const SKIES = { orion, milkyway, starflight, planet, moon };
+// Skies that need pictures fetch them first.
+const LOAD = { moon: async () => { moonPictures = await loadMoon(); } };
 
 // ---------- Showing one ----------
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const wide = matchMedia('(orientation: landscape) and (min-width: 761px) and (min-height: 481px)');  // the panel is beside the board (css/app.css)
 let el = null, ctx = null, name = null, draw = null, clock = 14, last = 0, timer = 0, looping = false;
+let ready = false;  // the sky's pictures are in
 let sharp = 1, frames = 0, spent = 0;
 
 /** Where the constellation or planet goes: the open corner under the panel, or the middle where there's none. */
@@ -261,7 +292,7 @@ function openSpot(w, h) {
 
 function build() {
   const w = el.clientWidth, h = el.clientHeight;
-  if (!name || !w || !h) return;
+  if (!name || !ready || !w || !h) return;
   const u = Math.min(devicePixelRatio || 1, 2, Math.sqrt(MAX_PIXELS / (w * h))) * sharp, spot = openSpot(w, h);
   el.width = Math.round(w * u);
   el.height = Math.round(h * u);
@@ -324,5 +355,15 @@ export function showSky(next) {
     reduced.addEventListener('change', loop);
   }
   clock = 14;
-  later(30);  // let the app itself show first
+  ready = !LOAD[name];
+  if (ready) later(30);  // let the app itself show first
+  else {
+    // Until the pictures are in, the plain stars show.
+    draw = null;
+    document.documentElement.classList.remove('live-sky');
+    LOAD[name]().then(() => { if (name === next) { ready = true; later(0); } }, (err) => {
+      console.warn('No picture for the live background', err);
+      if (name === next) name = null;  // choosing it again tries again
+    });
+  }
 }

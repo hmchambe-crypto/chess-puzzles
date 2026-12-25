@@ -21,6 +21,7 @@
     { "id": "milkyway", "name": "Milky Way" },
     { "id": "starflight", "name": "Starflight" },
     { "id": "planet", "name": "Ringed Planet" },
+    { "id": "moon", "name": "Moon Tonight" },
     { "id": "dark", "name": "Dark" },
     { "id": "light", "name": "Light" },
     { "id": "midnight", "name": "Midnight" }

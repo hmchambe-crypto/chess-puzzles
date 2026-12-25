@@ -29,7 +29,7 @@ and can be added to the iPad Home Screen like a normal app.
   Settings can switch off the effects
 - A 2D view with constellation pieces, stars joined by lines on a star map board. Switch between 3D and 2D at the top of Settings;
   each view remembers its own pieces and board
-- Live space backgrounds: Orion, the Milky Way, a flight through the stars or a ringed planet (Settings, App style)
+- Live space backgrounds: Orion, the Milky Way, a flight through the stars, a ringed planet, or the real Moon in tonight's phase (Settings, App style)
 - A night look where White's moves glow blue and Black's glow orange, with light trails; wood and classic looks are in Settings
 - Its own sound for moves, captures, castling, check, promotion, checkmate and more, with buttons in Settings to hear each one
 - Swappable piece sets, boards and app colors in Settings, remembered on your device
