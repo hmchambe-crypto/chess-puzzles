@@ -20,7 +20,7 @@ import { SquaresMode } from './squares.js';
 import { FriendsMode } from './friends.js';
 import * as online from './online.js';
 import { materialHtml } from './insight.js';
-import { drawPosition as drawPositionOn, positionMap, plyOf, kingInCheckSquare, tryMove as tryMoveOn, uci, pieceName } from './chess-util.js';
+import { drawPosition as drawPositionOn, positionMap, kingInCheckSquare, tryMove as tryMoveOn, uci, pieceName } from './chess-util.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -41,6 +41,7 @@ let playerColor = 'w';
 let mode = 'today';    // 'today' | 'practice' | 'puzzles' | 'drill' | 'squares' | 'coach' | 'friends' | 'sky'
 
 let session = null;    // the practice going on (js/session.js), or null when playing freely
+let freePlay = {};      // where the sun is while playing puzzles freely (see stepSun)
 let stepBusy = false;  // the current step hasn't been answered yet
 let practice = { shown: null, note: null };  // the open weak spot, and how the last session went
 let skyShown = null;   // the star whose card is open
@@ -143,6 +144,7 @@ const ctx = {
   stepDone: (kind, ok) => stepDone(ok),
   next: () => nextStep(),
   answered: (id, ok) => {
+    stepSun();
     levelUp(id, learn.practice(id, ok ? 'win' : 'loss', { src: 'drill' }));
     stepDone(ok);
   },
@@ -178,7 +180,6 @@ const progress = new Progress({
 
 function drawPosition(move) {
   board.setPosition(positionMap(chess), move);
-  board.setPly(plyOf(chess));
   board.setMarks({
     last: move ? [move.from, move.to] : [],
     check: kingInCheckSquare(chess),
@@ -191,7 +192,6 @@ function drawPosition(move) {
 function redrawPosition() {
   const last = lastMove();
   board.setPosition(positionMap(chess));
-  board.setPly(plyOf(chess));
   board.setMarks({
     last: last ? [last.from, last.to] : [],
     check: kingInCheckSquare(chess),
@@ -268,6 +268,30 @@ function showInfo(show) {
   $('why-source').hidden = Boolean(puzzle.own);
   $('puzzle-rating').textContent = puzzle.rating;
   $('lichess-link').href = `https://lichess.org/training/${puzzle.id}`;
+}
+
+// ---------- The sun during practice ----------
+
+// In a game the sun follows the moves. Puzzles come from all over a game, so
+// there it would swing about. Instead it starts afresh with each session, and
+// goes one step for each guess and one for each new puzzle or question.
+
+/** Where the sun of this practice is kept. Today's is saved, so it carries on after a break. */
+const sunOf = () => (session ? session.data : freePlay);
+
+const placeSun = () => realBoard.setMoves(sunOf().sun || 0);
+
+function stepSun() {
+  sunOf().sun = (sunOf().sun || 0) + 1;
+  placeSun();
+}
+
+/** A puzzle or question comes up. The first one leaves the sun at its start, and one that was up already doesn't count again. */
+function sunForStep() {
+  const { data } = session;
+  if (data.sunStep !== undefined && data.sunStep !== data.i) data.sun = (data.sun || 0) + 1;
+  data.sunStep = data.i;
+  placeSun();
 }
 
 // ---------- Puzzle flow ----------
@@ -373,6 +397,7 @@ async function onUserMove(from, to) {
 
   puzzleSound(m);
   drawPosition(m);
+  stepSun();
 
   if (!correct) {
     busy = true;
@@ -511,6 +536,7 @@ function nextPuzzle() {
   if (session) return nextStep();
   if (!puzzle) return;
   // Skipping an unfinished, ungraded puzzle doesn't change the rating.
+  stepSun();
   startPuzzle(pickPuzzle(state, learn.focus(2)));
 }
 
@@ -526,6 +552,8 @@ function startSession(next) {
 /** Free play: one puzzle after another, for as long as you like. */
 function playFreely() {
   session = null;
+  freePlay = {};
+  placeSun();
   startPuzzle(pickPuzzle(state, learn.focus(2)));
   setMode('puzzles');
 }
@@ -559,6 +587,7 @@ function runStep({ preview = false } = {}) {
   if (!s) return preview ? undefined : endSession();
   stepBusy = true;
   previewed = Boolean(p);
+  sunForStep();
   if (p) {
     startPuzzle(p, { rated: s.k === 'new' });
     if (!preview) setMode('puzzles');
@@ -1003,6 +1032,7 @@ function enterPuzzles() {
 
 /** Draws the puzzle where it was left. */
 function showPuzzle() {
+  placeSun();
   board.setOrientation(playerColor);
   drawPosition(lastMove());
   board.setMarks({ wrong: [], right: [] });

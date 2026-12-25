@@ -4,7 +4,7 @@
 import { Chess } from './vendor/chess.js';
 import { LEVELS, MATE } from './engine.js';
 import { EngineClient } from './engine-client.js';
-import { drawPosition, tryMove, applyUci, uci, lastMove, colorName, wait, showBoard } from './chess-util.js';
+import { drawGame, tryMove, applyUci, uci, lastMove, colorName, wait, showBoard } from './chess-util.js';
 import * as insight from './insight.js';
 import { lessonHtml } from './pages.js';
 import { TIME_CONTROLS, timeControl, describeControl, formatClock, lowTime, coachThinkTime, canWinOnTime } from './clock.js';
@@ -574,7 +574,7 @@ export class CoachMode {
     this.viewPly = ply === n ? null : ply;
     const c = this.chessAt(ply);
     this.ctx.board.setInteractive(this.myTurn());
-    drawPosition(this.ctx.board, c, lastMove(c), { wrong: [], right: [] });
+    drawGame(this.ctx.board, c, lastMove(c), { wrong: [], right: [] });
     this.ctx.board.setAutoShapes([]);
     this.renderMoves();
     this.renderExtras();
@@ -738,7 +738,7 @@ export class CoachMode {
     let last = null;
     if (tab) for (const m of tab.moves.slice(0, idea.step)) last = c.move(m.san);
     if (!tab) last = lastMove(this.chessAt(idea.ply + 1));
-    drawPosition(this.ctx.board, c, last, { wrong: [], right: [] });
+    drawGame(this.ctx.board, c, last, { wrong: [], right: [] });
     const next = tab?.moves[idea.step];
     this.ctx.board.setAutoShapes(next ? [{ from: next.from, to: next.to, color: tab.color }] : []);
     this.renderExtras(c);
@@ -859,7 +859,7 @@ export class CoachMode {
     const g = this.g;
     this.ctx.board.setOrientation(g ? g.color : this.s.color === 'b' ? 'b' : 'w');
     this.ctx.board.setAutoShapes([]);
-    drawPosition(this.ctx.board, this.chess, move ?? lastMove(this.chess), { wrong: [], right: [] });
+    drawGame(this.ctx.board, this.chess, move ?? lastMove(this.chess), { wrong: [], right: [] });
     this.renderMoves();
     this.renderExtras();
   }

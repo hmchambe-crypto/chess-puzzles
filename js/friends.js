@@ -2,7 +2,7 @@
 // emailed code, add friends, send challenges or invite links, and see who's ahead.
 
 import { Chess } from './vendor/chess.js';
-import { drawPosition, tryMove, applyUci, uci, lastMove, colorName } from './chess-util.js';
+import { drawGame, drawPosition, tryMove, applyUci, uci, lastMove, colorName } from './chess-util.js';
 import { materialHtml } from './insight.js';
 import { canWinOnTime } from './clock.js';
 import * as online from './online.js';
@@ -414,7 +414,7 @@ export class FriendsMode {
     const c = this.viewPly === null ? this.chess : this.chessAt(this.viewPly);
     const mine = this.myColor(g);
     board.setOrientation(mine);
-    drawPosition(board, c, move ?? lastMove(c), { wrong: [], right: [] });
+    drawGame(board, c, move ?? lastMove(c), { wrong: [], right: [] });
     $('mat-me').innerHTML = materialHtml(c, mine, 'You', this.ctx.iconUrl);
     $('mat-coach').innerHTML = materialHtml(c, mine === 'w' ? 'b' : 'w', esc(this.opponent(g)), this.ctx.iconUrl);
     this.shownId = g.id;
