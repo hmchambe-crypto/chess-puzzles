@@ -1,5 +1,5 @@
 // The board with a sun travelling around it. How far around it is depends on how
-// many moves have been played: tell it with setPly().
+// many moves have been played: tell it with setMoves().
 //
 //   Shadows: each piece's outline, as the sun sees it, laid on the board in one
 //            canvas that lies in the tilted board, so the perspective is free.
@@ -65,7 +65,7 @@ export class SunBoard extends Board {
     super(el, opts);
     this.sun = null;          // what setSun() was given, once its pictures are in
     this.wanted = null;       // what it was given last
-    this.ply = 0;
+    this.moves = 0;
     this.sunAt = { angle: START, height: HEIGHTS.medium };
     this.spots = new Map();   // piece element -> where it stands: { u, v, from, to, t0, ms }
     this.pictures = {};       // address -> promise of an image, then the image
@@ -136,16 +136,16 @@ export class SunBoard extends Board {
     return this.pictures[url];
   }
 
-  /** How far the game is, in half moves. The sun goes where that puts it. */
-  setPly(ply) {
-    if (ply === this.ply) return;
-    this.ply = ply;
+  /** How many moves have been played. The sun goes where that puts it. */
+  setMoves(moves) {
+    if (moves === this.moves) return;
+    this.moves = moves;
     if (this.sunny) this.moveSun(TRAVEL_MS);
   }
 
   moveSun(ms) {
     const { trip, path, shadows } = this.sun;
-    const k = (this.ply / 2 / trip) % 1;
+    const k = (this.moves / trip) % 1;
     const to = { angle: START + 360 * k, height: path === 'day' ? 16 + 40 * Math.sin(Math.PI * k) : HEIGHTS[shadows] };
     const from = { ...this.sunAt };
     from.angle = to.angle - wrap(to.angle - from.angle);  // the short way round
