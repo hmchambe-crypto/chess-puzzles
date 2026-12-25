@@ -436,7 +436,7 @@ export class AnalysisMode {
       this.showStep(talk.i + 1);
       const { text } = talk.steps[talk.i];
       const pace = PACE[this.s.pace];
-      const reading = (900 + text.split(' ').length * 300) * pace;
+      const reading = (900 + text.split(' ').length * 300) * pace + this.ctx.board.showLeft();
       await Promise.all([wait(reading), this.s.voice ? speech.say(text, { rate: { slow: 0.8, normal: 0.95, fast: 1.15 }[this.s.pace] }).then(() => wait(350 * pace)) : null]);
     }
     if (current()) {
@@ -455,7 +455,7 @@ export class AnalysisMode {
     if (played) this.ctx.playSound(talk.shown.m);
     if (!before || before.fen !== talk.shown.fen) this.drawBoard(talk.shown.fen, talk.shown.m);
     // Arrows wait for the piece to land.
-    const after = played ? 450 : 0;
+    const after = played ? 450 + this.ctx.board.showLeft() : 0;
     this.ctx.board.setAutoShapes([
       ...step.rings.map((r) => ({ from: r.square, to: r.square, color: COLORS[r.by], star: true, after })),
       ...step.arrows.map((a, n) => ({ from: a.from, to: a.to, color: a.kind === 'guard' ? '#c9d8f5' : COLORS[a.by], star: true, dashed: a.kind === 'guard', after: after + n * 350 })),

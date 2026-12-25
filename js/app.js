@@ -1,5 +1,5 @@
 import { Chess } from './vendor/chess.js';
-import { SunBoard } from './sunboard.js';
+import { UfoBoard } from './ufo.js';
 import { Orbit } from './orbit.js';
 import * as themes from './themes.js';
 import { moonPhase } from './moon.js';
@@ -13,7 +13,7 @@ import * as pages from './pages.js';
 import { DrillMode } from './drills.js';
 import { Explorer } from './explorer.js';
 import { GameAnalyzer } from './games.js';
-import { play, playMove, setEnabled as setSoundEnabled, SOUND_LIST } from './sound.js';
+import { play, playMove, playUfo, setEnabled as setSoundEnabled, SOUND_LIST } from './sound.js';
 import * as voice from './voice.js';
 import { CoachMode } from './coach.js';
 import { loadOpenings } from './openings.js';
@@ -54,7 +54,7 @@ const onPuzzle = () => mode === 'puzzles' || mode === 'today';
 /** The mode that plays whole games, if one is showing. */
 const gameMode = () => ({ coach, friends, analysis })[mode];
 
-const realBoard = new SunBoard($('board'), {
+const realBoard = new UfoBoard($('board'), {
   pieceUrl: (code) => themes.pieceUrl(state.settings.pieces, code),
   pieceTurns: (code) => themes.pieceTurns(state.settings.pieces, code),
   destsFor: (sq) => {
@@ -76,6 +76,9 @@ const realBoard = new SunBoard($('board'), {
     else if (mode === 'drill') drills.onTap(sq);
     else if (mode === 'analysis') analysis.onTap(sq);
   },
+  // The UFO that comes for captured pieces: quicker while a clock runs, and it makes its own sounds.
+  hurry: () => mode === 'coach' && coach.timed(),
+  onCapture: (event, info) => playUfo(state.settings.sound, event, info),
 });
 
 // Turns the 3D board. The view stays as it is until you straighten it.
@@ -97,11 +100,13 @@ const board = new Proxy(realBoard, {
 
 /** The sound of a move, timed for when the piece lands. Call it before drawing the move. */
 function moveSound(m) {
+  if (realBoard.takesSound(m)) return;  // a capture the UFO comes for
   playMove(state.settings.sound, m, realBoard.landingDelay(m));
 }
 
+/** A sound for something other than a move. One that follows a move waits for a capture's show to land. */
 function eventSound(name, delay = 0) {
-  if (state.settings.sound) play(name, delay);
+  if (state.settings.sound) play(name, delay && delay + realBoard.showLeft());
 }
 
 // Puzzle timers keep running behind the other modes, but shouldn't be heard there.
@@ -339,6 +344,9 @@ function applyUci(u) {
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/** A pause after a move that was just drawn. It starts once a capture's show has landed. */
+const waitAfterMove = (ms) => wait(ms + realBoard.showLeft());
+
 /** opts.rated: does the result move the puzzle rating? Only the first try at a new puzzle does. */
 async function startPuzzle(p, { rated = true } = {}) {
   explorer.close();
@@ -440,7 +448,7 @@ async function onUserMove(from, to) {
     if (!graded) grade('loss');
     setStatus("That's not it", 'Try again, or tap Solution to see the answer.', 'bad');
     updateButtons();
-    await wait(800);
+    await waitAfterMove(800);
     if (run !== r) return;
     chess.undo();
     redrawPosition();
@@ -459,7 +467,7 @@ async function onUserMove(from, to) {
   busy = true;
   board.setInteractive(false);
   updateButtons();
-  await wait(550);
+  await waitAfterMove(550);
   if (run !== r) return;
   const reply = applyUci(p.moves[step]);
   step += 1;
@@ -517,7 +525,7 @@ function finish(solved) {
   // On a phone the explanation starts below the screen.
   if (mode === 'puzzles') $('info').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   if (state.settings.autoNext && solved && !replay) {
-    autoNextTimer = setTimeout(nextPuzzle, 1500);
+    autoNextTimer = setTimeout(nextPuzzle, 1500 + realBoard.showLeft());
   }
 }
 
@@ -555,7 +563,7 @@ async function showSolution() {
   updateButtons();
   setStatus('Showing solution…', '', 'bad');
   while (step < p.moves.length) {
-    await wait(700);
+    await waitAfterMove(700);
     if (run !== r) return;
     const m = applyUci(p.moves[step]);
     step += 1;
@@ -807,6 +815,7 @@ function applyView() {
   orbit.setOn(state.settings.tilt);
   orbit.oneFinger = state.settings.oneFinger;
   $('turn-settings').hidden = !state.settings.tilt;
+  realBoard.setCaptures(state.settings.captures);
   applySun();
   // Until these pictures are in, pieces on a turned board show their front.
   if (state.settings.tilt) themes.loadTurns(state.settings.pieces).then(() => realBoard.refreshPieceImages());
@@ -875,6 +884,7 @@ async function renderSettings() {
   $('turn-toggle').checked = s.oneFinger;
   renderSunSettings();
   $('effects-toggle').checked = s.effects;
+  renderCaptureSettings();
   $('coords-toggle').checked = s.coords;
   $('sound-toggle').checked = s.sound;
   $('autonext-toggle').checked = s.autoNext;
@@ -891,6 +901,17 @@ function renderSunSettings() {
   $('shadow-row').hidden = s.sunPath === 'day';  // the shadows change length by themselves
   for (const btn of $('sun-choices').querySelectorAll('button')) {
     const on = String(s[btn.parentElement.dataset.key]) === btn.dataset.value;
+    btn.classList.toggle('active', on);
+    btn.setAttribute('aria-pressed', String(on));
+  }
+}
+
+/** The UFO only comes to the 3D board, and only while move effects are on. */
+function renderCaptureSettings() {
+  const s = state.settings;
+  $('capture-settings').hidden = !s.tilt || !s.effects || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  for (const btn of $('capture-choice').children) {
+    const on = btn.dataset.value === s.captures;
     btn.classList.toggle('active', on);
     btn.setAttribute('aria-pressed', String(on));
   }
@@ -947,7 +968,15 @@ function bindSettings() {
     renderSunSettings();
   });
   $('straighten-btn').addEventListener('click', () => orbit.reset());
-  toggle('effects-toggle', 'effects', applyView);
+  toggle('effects-toggle', 'effects', () => { applyView(); renderCaptureSettings(); });
+  $('capture-choice').addEventListener('click', (e) => {
+    const value = e.target.closest('button')?.dataset.value;
+    if (!value) return;
+    state.settings.captures = value;
+    store.save(state);
+    applyView();
+    renderCaptureSettings();
+  });
   $('sound-list').innerHTML = SOUND_LIST.map(([id, label]) => `<button class="btn" data-sound="${id}">${label}</button>`).join('');
   $('sound-list').addEventListener('click', (e) => {
     const btn = e.target.closest('button');

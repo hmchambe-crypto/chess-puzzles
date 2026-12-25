@@ -396,6 +396,11 @@ body:is(.coach-board, [data-mode="puzzles"], [data-mode="today"]) .material {
 .tabs, .topbar .icon-btn { position: relative; z-index: 1; }
 .sun-on :is(.evalbar, .clocks, .material, .panel) { position: relative; z-index: 1; }
 
+/* ---------- UFO captures (js/ufo.js) ---------- */
+/* The sky covers the page, so the saucer can fly in from outside the board. Both are hidden unless a show is on. */
+.ufo-sky { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 40; pointer-events: none; }
+.ufo-ground { position: absolute; inset: -4.5%; width: 109%; height: 109%; z-index: 2; pointer-events: none; }
+
 /* Marks on right and wrong moves, so they don't depend on telling colors apart. */
 .square.right, .square.wrong { z-index: 3; }
 .square:is(.right, .wrong)::before {

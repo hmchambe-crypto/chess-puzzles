@@ -396,6 +396,9 @@ export class CoachMode {
     // A short pause so the reply doesn't land the instant you let go of your piece.
     const elapsed = performance.now() - started;
     if (elapsed < think) await wait(think - elapsed);
+    // Your capture may still be on its way down.
+    const show = this.ctx.board.showLeft();
+    if (show) await wait(show + 400);
     if (gen !== this.gen || !reply?.move) return;
     this.tick();
     if (gen !== this.gen) return;  // its time ran out just now
@@ -720,7 +723,7 @@ export class CoachMode {
       if (!this.idea || this.idea.step >= tab.moves.length) return;
       this.stepIdea(1);
       this.autoPlayIdea();
-    }, this.idea.step === 0 ? 1200 : 1300);
+    }, (this.idea.step === 0 ? 1200 : 1300) + this.ctx.board.showLeft());
   }
 
   stepIdea(d) {
