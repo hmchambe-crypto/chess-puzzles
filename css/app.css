@@ -185,6 +185,42 @@ body:is(.coach-board, [data-mode="puzzles"], [data-mode="today"]) .material {
   .panel { width: min(100%, 720px); overflow: visible; }
 }
 
+/* ---------- Statue heads (js/heads.js) ---------- */
+.seats { display: flex; justify-content: space-around; flex: none; padding-top: 6px; }
+.seat {
+  display: flex; flex-direction: column; align-items: center; width: 150px; min-width: 0; padding: 0; border: 0; border-radius: 12px;
+  background: none; color: var(--text); text-align: center; line-height: 1.2; cursor: pointer;
+}
+.seat:disabled { cursor: default; }
+.seat svg { width: 100%; height: 150px; display: block; overflow: visible; pointer-events: none; }
+.seat b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.seat span { font-size: 14px; color: var(--muted); }
+/* Low windows need the room for the buttons. */
+@media (orientation: landscape) and (max-height: 700px) { .seat svg { height: 104px; } }
+/* Upright, one stands on each side of the status. */
+@media (orientation: portrait) and (min-width: 561px) {
+  body.heads-on .panel { display: grid; grid-template-columns: 128px minmax(0, 1fr) 128px; }
+  body.heads-on .panel > * { grid-column: 1 / -1; }
+  body.heads-on .seats { display: contents; }
+  .seat { width: 128px; grid-row: 1; }
+  .seat svg { height: 126px; }
+  #seat-me { grid-column: 1; }
+  #seat-them { grid-column: 3; }
+  body.heads-on .panel > .status { grid-column: 2; grid-row: 1; align-self: center; }
+}
+
+.statue-try {
+  display: flex; align-items: center; justify-content: center; gap: 20px; width: 100%; padding: 14px 0; border: 0;
+  background: none; color: var(--text); text-align: left; cursor: pointer;
+}
+.statue-try > svg { width: 190px; height: 210px; flex: none; }
+.statue-try > span { display: flex; flex-direction: column; gap: 4px; min-width: 0; color: var(--muted); }
+.statue-try b { font-size: 26px; line-height: 1.1; color: var(--text); }
+#statues-for { background: var(--surface); }
+#statue-choices { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
+#statue-choices .choice { align-items: center; gap: 2px; padding: 6px 2px 8px; }
+#statue-choices svg { width: 88px; height: 108px; }
+
 /* ---------- Board ---------- */
 .board {
   position: relative;
@@ -937,6 +973,19 @@ body[data-mode="sky"] .panel { width: 100%; max-height: none; }
   .mat-side .grp img + img { margin-left: -9px; }
   .mat-side .grp.p img + img { margin-left: -11px; }
   .mat-side .lead { margin-left: 4px; font-size: 15px; }
+
+  /* With the statue heads, each side has its half: the head outside, its captures inside. */
+  body.heads-on .board-area { --heads-h: 18px; }
+  body.heads-on.coach-board .material { flex-direction: row; align-items: center; gap: 6px; height: 62px; padding: 0 2px; }
+  body.heads-on .seat { width: 54px; height: 62px; flex: none; }
+  body.heads-on .seat svg { height: 62px; }
+  body.heads-on .seat :is(b, span) { display: none; }
+  body.heads-on .mat-side { flex: 1 1 0; flex-wrap: wrap; align-content: center; height: 100%; gap: 1px 3px; }
+  body.heads-on .mat-side .who { width: 100%; }
+  body.heads-on .mat-side .caps { flex-wrap: wrap; gap: 0 4px; }
+  body.heads-on .mat-side .caps img { width: 19px; height: 19px; }
+  body.heads-on #mat-coach { justify-content: flex-end; text-align: right; }
+  body.heads-on #mat-coach .caps { justify-content: flex-end; }
 }
 @media (max-width: 760px) {
   .sky-map { grid-template-columns: 1fr; gap: 14px; }
@@ -978,7 +1027,7 @@ body[data-mode="sky"] .panel { width: 100%; max-height: none; }
   body.coach-board:has(#coach-panel:not([hidden]) #coach-game:not([hidden]), .opening:not([hidden])) .board-area { --below: 230px; }
   .board-row { flex-direction: column; align-items: center; gap: 6px; }
   .board-wrap {
-    width: min(100%, calc(100dvh - var(--safe-t) - var(--safe-b) - var(--header-h) - var(--below) - var(--extra-h)) / var(--board-ratio));
+    width: min(100%, calc(100dvh - var(--safe-t) - var(--safe-b) - var(--header-h) - var(--below) - var(--extra-h) - var(--heads-h, 0px)) / var(--board-ratio));
     min-width: min(100%, 320px);
   }
 
@@ -1050,10 +1099,11 @@ body[data-mode="sky"] .panel { width: 100%; max-height: none; }
   .layout { overflow: clip; flex-direction: row; align-items: stretch; padding-top: 8px; height: calc(100dvh - var(--safe-t) - var(--safe-b)); flex: none; }
   body .board-area { flex: 1; width: auto; }
   body:is(.coach-board, [data-mode="puzzles"], [data-mode="today"]) .board-area { --extra-h: 48px; }
+  body.heads-on .board-area { --heads-h: 26px; }
   body.coach-board.coach-clock .board-area { --extra-h: 96px; }
   .clocks { margin-bottom: 4px; }
   .clock .time { font-size: 20px; }
-  .board-wrap { min-width: 0; width: min(100% - var(--bar-w), calc(100dvh - var(--header-h) - var(--gap) - var(--safe-t) - var(--safe-b) - var(--extra-h)) / var(--board-ratio)); }
+  .board-wrap { min-width: 0; width: min(100% - var(--bar-w), calc(100dvh - var(--header-h) - var(--gap) - var(--safe-t) - var(--safe-b) - var(--extra-h) - var(--heads-h, 0px)) / var(--board-ratio)); }
   .panel { width: var(--panel-w); margin-top: 44px; gap: 8px; overflow-y: auto; }
   .status { padding: 8px 12px; }
   .status-title { font-size: 17px; }

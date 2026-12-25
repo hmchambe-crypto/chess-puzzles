@@ -65,6 +65,10 @@
     </section>
 
     <aside class="panel">
+      <div class="seats" id="seats" hidden>
+        <button class="seat" id="seat-me" hidden><svg aria-hidden="true"></svg><b></b><span></span></button>
+        <button class="seat" id="seat-them" hidden><svg aria-hidden="true"></svg><b></b><span></span></button>
+      </div>
       <div class="session-bar" id="session-bar" hidden>
         <div><b id="session-title"></b><span id="session-count"></span><button class="btn" id="session-stop">Stop</button></div>
         <progress id="session-progress" max="1" value="0" aria-label="How far you are"></progress>
@@ -368,6 +372,11 @@
       <h3>Moves</h3>
       <label class="row"><span>Move effects (hops, captures, check)</span><input type="checkbox" id="effects-toggle"></label>
 
+      <h3>Statue heads</h3>
+      <label class="row"><span>Show them in games with friends and the coach</span><input type="checkbox" id="heads-toggle"></label>
+      <button class="btn" id="statues-btn">Choose statues</button>
+      <p class="note">They react to what’s on the board, like captures and checks. They never show whether a move was good or bad.</p>
+
       <h3>App style</h3>
       <div class="choices" id="style-choices"></div>
       <p class="note" id="moon-note" hidden></p>
@@ -395,6 +404,23 @@
         Videos are packed with <a href="https://github.com/Vanilagy/mp4-muxer" target="_blank" rel="noopener">mp4-muxer</a> (MIT).
         <span id="piece-credit"></span>
       </p>
+    </div>
+  </div>
+
+  <div class="sheet" id="statues" role="dialog" aria-label="Choose statues" hidden>
+    <div class="sheet-inner">
+      <div class="sheet-head">
+        <h2>Choose statues</h2>
+        <button class="btn" id="statues-close">Done</button>
+      </div>
+      <div class="segmented" id="statues-for" role="group" aria-label="Whose statue">
+        <button data-v="me">For you</button><button data-v="coach">For the coach</button>
+      </div>
+      <button class="statue-try" id="statue-try" aria-label="Show the next expression">
+        <svg aria-hidden="true"></svg>
+        <span><b id="statue-name"></b><span id="statue-title"></span><small>Tap for its next expression: <span id="statue-face"></span></small></span>
+      </button>
+      <div class="choices" id="statue-choices"></div>
     </div>
   </div>
 

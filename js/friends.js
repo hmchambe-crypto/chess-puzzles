@@ -90,6 +90,7 @@ export class FriendsMode {
       this.clockSkew = new Date(data.now) - Date.now();
       this.data = data;
       this.badge();
+      this.syncStatue();
       this.sendLessons();
       this.ctx.ratingsLoaded();
       this.startWatching();
@@ -297,6 +298,7 @@ export class FriendsMode {
   leave() {
     this.active = false;
     clearInterval(this.clock);
+    this.ctx.heads.show(null);
     $('friends-panel').hidden = true;
     document.body.classList.remove('coach-board', 'no-game');
   }
@@ -444,6 +446,42 @@ export class FriendsMode {
     this.update();
   }
 
+  // ----- Statue heads -----
+
+  /** Both players' statues beside the game. */
+  showHeads() {
+    const g = this.view === 'game' && this.game;
+    if (!g || g.status === 'pending') return this.ctx.heads.show(null);
+    const color = this.myColor(g);
+    const [player, statue] = color === 'w' ? [g.black, g.black_statue] : [g.white, g.white_statue];
+    this.ctx.heads.show({
+      id: g.id, color, chess: this.chess, moves: g.moves, undos: 0, vs: this.opponent(g), player, statue,
+      turn: g.status === 'active' && !this.late(g) && !this.chess.isGameOver() ? this.turnOf(g) : null,
+      result: g.status !== 'finished' ? null : g.reason === 'agreed' ? 'agreed' : g.result,
+    });
+  }
+
+  /** Your account keeps your statue, so friends and your other devices show it. */
+  syncStatue() {
+    if (!this.me || !('statue' in this.me)) return;  // the server doesn't keep statues yet
+    if (this.ctx.state.settings.statues.unsent) this.sendStatue();
+    else if (this.me.statue) this.ctx.heads.fromAccount(this.me.statue);
+  }
+
+  /** Sends the one you picked. If that fails, the next refresh tries again. */
+  async sendStatue() {
+    if (!this.me || !('statue' in this.me)) return;
+    const statue = this.ctx.heads.mine;
+    try {
+      await online.rpc('set_statue', { statue });
+    } catch (err) {
+      return console.warn(err);
+    }
+    if (this.ctx.heads.mine !== statue) return;  // another was picked meanwhile
+    this.refreshes += 1;  // an answer that is on its way still has the old one
+    this.ctx.heads.fromAccount(statue);
+  }
+
   // ----- Drawing the panel -----
 
   show(view) {
@@ -475,6 +513,7 @@ export class FriendsMode {
   update() {
     if (!this.active) return;
     this.ctx.refreshVoice();
+    this.showHeads();
     if (this.view === 'game') this.ctx.board.setInteractive(this.myTurn());
     // Don't wipe out what someone is typing when a live update comes in.
     const typing = (this.isTyping() || this.view === 'ratings') && $('fr-body').dataset.view === this.view;

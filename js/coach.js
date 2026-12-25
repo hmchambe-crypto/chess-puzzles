@@ -101,6 +101,7 @@ export class CoachMode {
 
   leave() {
     this.pause();
+    this.ctx.heads.show(null);
     clearInterval(this.clockTimer);
     document.body.classList.remove('coach-clock');
     $('clocks').hidden = true;
@@ -137,6 +138,18 @@ export class CoachMode {
 
   legalMoves() {
     return this.myTurn() ? this.chess.moves({ verbose: true }) : [];
+  }
+
+  /** The statue heads beside the board. */
+  showHeads() {
+    const g = this.g;
+    const color = g?.color || (this.s.color === 'b' ? 'b' : 'w');
+    const other = color === 'w' ? 'b' : 'w';
+    this.ctx.heads.show({
+      id: g?.id || 'new', color, chess: this.chess, moves: g?.moves || [], undos: g?.takebacks || 0, vs: 'Coach',
+      turn: this.playing() && !g.paused ? this.chess.turn() : null,
+      result: g?.result ? { win: color, loss: other, draw: 'draw' }[g.result] : null,
+    });
   }
 
   // ----- Positions and analysis -----
@@ -968,6 +981,7 @@ export class CoachMode {
   }
 
   update() {
+    this.showHeads();
     const g = this.g;
     const L = this.level(g?.level ?? this.s.level);
     const busy = this.thinking || Boolean(this.idea);
