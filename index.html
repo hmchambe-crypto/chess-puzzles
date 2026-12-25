@@ -27,6 +27,7 @@
     <div class="segmented" id="play-switch" role="group" aria-label="Who to play" hidden>
       <button data-mode="coach">Coach</button>
       <button data-mode="friends">Friends<span class="tab-badge" id="friends-badge" hidden></span></button>
+      <button data-mode="analysis">Analyze</button>
     </div>
     <div class="stats" id="puzzle-stats">
       <button class="stat" id="rating-btn" aria-label="Your puzzle rating. Tap to change it"><span class="stat-label">Rating</span><span class="stat-value" id="rating">1200</span></button>
@@ -152,7 +153,10 @@
             <button class="btn" id="coach-idea">💡 The idea</button>
             <button class="btn" id="coach-review">Review game</button>
           </div>
-          <button class="btn wide" id="coach-video">🎬 Make video</button>
+          <div class="actions">
+            <button class="btn" id="coach-analyze">🔭 Analyze</button>
+            <button class="btn" id="coach-video">🎬 Make video</button>
+          </div>
 
           <div class="idea" id="coach-idea-box" hidden>
             <div class="idea-title" id="idea-title"></div>
@@ -194,6 +198,69 @@
           <p class="note" id="coach-time-note"></p>
           <label class="row"><span>Coach tips after each move</span><input type="checkbox" id="coach-tips"></label>
           <button class="btn primary wide" id="coach-start">Start game</button>
+        </div>
+      </div>
+
+      <div id="analysis-panel" hidden>
+        <div id="an-main">
+          <div class="card an-talk" id="an-talk" hidden>
+            <div class="idea-title" id="an-talk-title"></div>
+            <div class="an-says" id="an-says" aria-live="polite"></div>
+            <div class="an-row">
+              <button class="btn" id="an-talk-prev" aria-label="Back one step">◀</button>
+              <button class="btn" id="an-talk-play">Pause</button>
+              <button class="btn" id="an-talk-next" aria-label="Forward one step">▶</button>
+              <button class="btn primary" id="an-talk-done">Done</button>
+            </div>
+            <button class="btn wide" id="an-talk-explore">Try moves from here</button>
+          </div>
+
+          <div class="an-row" id="an-nav">
+            <button class="btn" id="an-start" aria-label="To the start">⏮</button>
+            <button class="btn" id="an-prev" aria-label="Back one move">◀</button>
+            <button class="btn" id="an-next" aria-label="Forward one move">▶</button>
+            <button class="btn" id="an-end" aria-label="To the end">⏭</button>
+            <button class="btn" id="an-flip" aria-label="Turn the board around">⇅</button>
+          </div>
+
+          <div class="card" id="an-ask-card">
+            <div class="an-head"><h3>Ask the coach</h3><button class="btn" id="an-voice" aria-pressed="true">🔊 Voice on</button></div>
+            <div class="an-ask" id="an-ask"></div>
+          </div>
+
+          <div class="card">
+            <label class="row"><span>Show the engine’s best moves</span><input type="checkbox" id="an-lines-on"></label>
+            <div class="an-lines" id="an-lines"></div>
+          </div>
+
+          <div class="card">
+            <h3 id="an-title"></h3>
+            <div class="moves" id="an-moves" aria-label="Moves"></div>
+            <button class="btn wide" id="an-check">Find the mistakes</button>
+            <div class="review" id="an-report" hidden></div>
+            <button class="btn wide" id="an-clear" hidden>Remove my tries</button>
+            <button class="btn wide" id="an-other">Open another game</button>
+          </div>
+
+          <div class="card">
+            <h3>The coach’s pace</h3>
+            <div class="segmented" id="an-pace"><button data-v="slow">Slow</button><button data-v="normal">Normal</button><button data-v="fast">Fast</button></div>
+            <h3>Which side are you?</h3>
+            <div class="segmented" id="an-side"><button data-v="w">White</button><button data-v="b">Black</button><button data-v="">Neither</button></div>
+          </div>
+        </div>
+
+        <div id="an-picker" hidden>
+          <button class="btn wide" id="an-close">Back to the board</button>
+          <button class="btn primary wide" id="an-empty">New board, move anything</button>
+          <div class="card"><h3>Your games</h3><div class="an-list" id="an-games"></div></div>
+          <form class="card" id="an-paste">
+            <h3>Paste a game or position</h3>
+            <textarea class="field" id="an-text" rows="3" aria-label="PGN or FEN" placeholder="PGN or FEN, from Chess.com, Lichess or anywhere" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+            <button class="btn wide">Open it</button>
+            <p class="note" id="an-error" role="alert"></p>
+          </form>
+          <div class="card"><h3>Famous games</h3><div class="an-list" id="an-famous"></div></div>
         </div>
       </div>
 
@@ -324,6 +391,7 @@
       <p class="credits">
         Puzzles from the <a href="https://database.lichess.org/#puzzles" target="_blank" rel="noopener">Lichess puzzle database</a> (CC0).
         Move rules by <a href="https://github.com/jhlywa/chess.js" target="_blank" rel="noopener">chess.js</a> (BSD-2).
+        The analysis board thinks with <a href="https://github.com/nmrugg/stockfish.js" target="_blank" rel="noopener">Stockfish</a> (GPL-3).
         Videos are packed with <a href="https://github.com/Vanilagy/mp4-muxer" target="_blank" rel="noopener">mp4-muxer</a> (MIT).
         <span id="piece-credit"></span>
       </p>

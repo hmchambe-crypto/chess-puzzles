@@ -1,0 +1,840 @@
+// The analysis board: go through a game or any position, try moves for both
+// sides, see the engine's best moves, and have the coach explain what's going on
+// by moving the pieces (js/explain.js decides what it says).
+
+import { Chess } from './vendor/chess.js';
+import { MATE } from './engine.js';
+import { Analyst } from './analyst.js';
+import { QUESTIONS, Talk, aboutPiece, judge, moveWords, whoIsWinning } from './explain.js';
+import { FAMOUS } from './famous.js';
+import * as insight from './insight.js';
+import * as speech from './speech.js';
+import { loadOpenings, bookMark, openingHtml, readOpening } from './openings.js';
+import { applyUci, drawGame, pieceName, showBoard, tryMove, uci, wait } from './chess-util.js';
+
+const START = new Chess().fen();
+const SIGNS = { best: '★', good: '✓', inaccuracy: '?!', mistake: '?', blunder: '??' };
+const COLORS = { w: '#4fa8ff', b: '#ff9a2e' };   // like the glow of each side's moves
+const LOOK = { lines: 3, ms: 1500, depth: 18 };
+const QUICK = { lines: 1, ms: 350, depth: 13, group: 'game' };
+const SURE = { ...LOOK, group: 'game' };
+const PACE = { slow: 1.5, normal: 1, fast: 0.6 };
+const RESULTS = { win: 'You won', loss: 'You lost', draw: 'Draw' };
+const ASK = [['best', 'Best move'], ['why', 'Why this move?'], ['threat', 'The threat'], ['danger', 'In danger'], ['winning', 'Who’s winning'], ['next', 'What’s next']];
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
+const cap = (s) => s && s[0].toUpperCase() + s.slice(1);
+
+/** One position in the tree of moves. kids[0] carries on the line; the others are tries. */
+const makeNode = (parent, m, fen, game) => ({ parent, m, uci: m && uci(m), fen, game, kids: [], ply: parent ? parent.ply + 1 : 0 });
+
+export class AnalysisMode {
+  /** ctx also has: finishedGames() lists games to look at: [{ id, title, note, startFen, moves, color, at }] */
+  constructor(ctx) {
+    this.ctx = ctx;
+    this.engine = null;
+    this.root = this.node = makeNode(null, null, START, true);
+    this.info = { title: 'New board', me: null };
+    this.picker = false;
+    this.talk = null;      // the explanation on show: { title, steps, i, playing, base }
+    this.asking = 0;       // goes up with every question, so a late answer knows it's not wanted
+    this.picking = false;  // waiting for a tap on the piece to ask about
+    this.checking = null;  // how far the check of the whole game is, 0 to 1
+    this.active = false;
+    this.bind();
+  }
+
+  get s() {
+    const s = (this.ctx.state.analysis ||= {});
+    s.lines ??= true;
+    s.voice ??= true;
+    s.pace ??= 'normal';
+    return s;
+  }
+
+  // ----- Mode hooks -----
+
+  enter() {
+    this.active = true;
+    this.engine ||= new Analyst();
+    $('analysis-panel').hidden = false;
+    document.body.classList.add('coach-board');
+    if (!this.loaded) {
+      this.loaded = true;
+      const saved = this.s.open;
+      if (saved) this.restore(saved);
+      else this.picker = true;
+    }
+    this.showPicker(this.picker);
+  }
+
+  leave() {
+    this.active = false;
+    this.stopTalk({ redraw: false });
+    this.checking = null;
+    this.engine.drop('live');
+    this.engine.drop('coach');
+    this.engine.drop('game');
+    $('analysis-panel').hidden = true;
+    $('evalbar').hidden = true;
+    document.body.classList.remove('coach-board');
+  }
+
+  openingsLoaded() { if (!this.picker) this.renderAll(); }
+
+  get chess() { return new Chess((this.talk?.shown || this.node).fen); }
+
+  canMove() { return this.active && !this.picker && !this.talk && !this.picking; }
+
+  destsFor(sq) { return this.canMove() ? this.chess.moves({ square: sq, verbose: true }).map((m) => m.to) : []; }
+
+  legalMoves() { return this.canMove() ? this.chess.moves({ verbose: true }) : []; }
+
+  // ----- Opening something -----
+
+  /** game: { title, startFen, moves (UCI), me: 'w' | 'b' | null, ply } */
+  open({ title, startFen = START, moves = [], me = null, ply = 0 }) {
+    this.stopTalk({ redraw: false });
+    this.checking = null;
+    this.engine?.drop('game');
+    const chess = new Chess(startFen);
+    this.root = makeNode(null, null, chess.fen(), true);
+    let n = this.root;
+    this.node = this.root;
+    for (const u of moves) {
+      const m = applyUci(chess, u);
+      if (!m) break;
+      const next = makeNode(n, m, chess.fen(), true);
+      n.kids.push(next);
+      n = next;
+      if (n.ply === ply) this.node = n;
+    }
+    this.info = { title, me };
+    this.flipped = me === 'b' || (!me && !moves.length && this.root.fen.split(' ')[1] === 'b');
+    this.loaded = true;
+    if (this.active) this.showPicker(false);
+    else this.picker = false;
+    this.save();
+  }
+
+  save() {
+    const strip = (n) => [n.uci, n.game ? 1 : 0, ...n.kids.map(strip)];
+    this.s.open = { ...this.info, flipped: this.flipped, startFen: this.root.fen, tree: this.root.kids.map(strip), at: this.path().map((n) => n.uci) };
+    this.ctx.save();
+  }
+
+  restore({ title, me, flipped, startFen, tree, at }) {
+    try {
+      this.root = makeNode(null, null, startFen, true);
+      const grow = (parent, [u, game, ...kids]) => {
+        const chess = new Chess(parent.fen);
+        const m = applyUci(chess, u);
+        if (!m) return;
+        const n = makeNode(parent, m, chess.fen(), Boolean(game));
+        parent.kids.push(n);
+        for (const k of kids) grow(n, k);
+      };
+      for (const k of tree) grow(this.root, k);
+      this.node = this.root;
+      for (const u of at) this.node = this.node.kids.find((k) => k.uci === u) || this.node;
+      Object.assign(this, { info: { title, me }, flipped });
+    } catch (err) {
+      console.warn(err);
+      this.root = this.node = makeNode(null, null, START, true);
+      this.picker = true;
+    }
+  }
+
+  /** Reads pasted text: a position (FEN) or a game (PGN, or just its moves). Throws if it's neither. */
+  openText(text) {
+    text = text.trim();
+    if (/^([pnbrqk1-8]+\/){7}[pnbrqk1-8]+(\s|$)/i.test(text)) {
+      const f = text.split(/\s+/);
+      const fen = [f[0], f[1] || 'w', f[2] || '-', f[3] || '-', f[4] || '0', f[5] || '1'].join(' ');
+      const chess = new Chess(fen);
+      const waiting = new Chess(fen.replace(/ [wb] /, chess.turn() === 'w' ? ' b ' : ' w ').replace(/^(\S+ \S+ \S+) \S+/, '$1 -'));
+      if (waiting.inCheck()) throw new Error('In that position the side that just moved is in check, so it can’t be real.');
+      return this.open({ title: 'Your position', startFen: fen });
+    }
+    const chess = new Chess();
+    chess.loadPgn(text);
+    const h = chess.getHeaders();
+    const moves = chess.history({ verbose: true });
+    if (!moves.length) throw new Error('There are no moves in that.');
+    const named = (n) => n && n !== '?';
+    this.open({ title: named(h.White) && named(h.Black) ? `${h.White} against ${h.Black}` : 'Your game', startFen: h.FEN || START, moves: moves.map(uci) });
+  }
+
+  showPicker(on) {
+    this.stopTalk({ redraw: false });
+    this.picker = on;
+    // Upright, the list takes the place of the board.
+    document.body.classList.toggle('no-game', on);
+    $('an-picker').hidden = !on;
+    $('an-main').hidden = on;
+    if (!on) return this.renderAll();
+    this.engine.drop('live');
+    this.ctx.setStatus('Analysis board', 'Pick a game, or start with a new board.', '');
+    this.ctx.setOpening('');
+    this.ctx.board.setInteractive(false);
+    $('evalbar').hidden = true;
+    $('mat-me').innerHTML = $('mat-coach').innerHTML = '';
+    const games = (this.games = this.ctx.finishedGames());
+    const row = (g, kind, i) => `<button class="fr-row" data-open="${kind}" data-i="${i}"><b>${esc(g.title)}</b><small>${esc(g.note)}</small></button>`;
+    $('an-games').innerHTML = games.length ? games.map((g, i) => row(g, 'mine', i)).join('') : '<p class="note">Finish a game with the coach or a friend and it shows up here.</p>';
+    $('an-famous').innerHTML = FAMOUS.map((g, i) => row({ title: g.name, note: `${g.white} against ${g.black}, ${g.year}. ${g.note}` }, 'famous', i)).join('');
+    $('an-close').hidden = !this.s.open;
+    $('an-error').textContent = '';
+    scrollTo(0, 0);
+    document.querySelector('.panel').scrollTop = 0;
+  }
+
+  // ----- Moving about -----
+
+  /** Moves from the start to a node. */
+  path(node = this.node) {
+    const out = [];
+    for (let n = node; n.parent; n = n.parent) out.unshift(n);
+    return out;
+  }
+
+  go(node, { sound = false } = {}) {
+    if (!node) return;
+    this.stopTalk({ redraw: false });
+    const forward = node.parent === this.node;
+    this.node = node;
+    if (sound && forward) this.ctx.playSound(node.m);
+    this.renderAll();
+    this.save();
+    showBoard();
+  }
+
+  forward() { this.go(this.node.kids[0], { sound: true }); }
+  back() { this.go(this.node.parent); }
+  toStart() { this.go(this.root); }
+  toEnd() { let n = this.node; while (n.kids[0]) n = n.kids[0]; this.go(n); }
+
+  /** Adds a move after `node`, or finds it if it's there already. */
+  add(node, u) {
+    const known = node.kids.find((k) => k.uci === u);
+    if (known) return known;
+    const chess = new Chess(node.fen);
+    const m = applyUci(chess, u);
+    if (!m) return null;
+    const n = makeNode(node, m, chess.fen(), false);
+    node.kids.push(n);
+    return n;
+  }
+
+  async onMove(from, to) {
+    if (!this.canMove()) return;
+    const node = this.node;
+    const piece = this.chess.get(from);
+    let promotion;
+    if (piece?.type === 'p' && (to[1] === '8' || to[1] === '1')) {
+      promotion = await this.ctx.board.askPromotion(piece.color);
+      if (this.node !== node || !this.canMove()) return;
+    }
+    const m = (piece?.type !== 'p' || !'18'.includes(to[1]) || promotion) && tryMove(new Chess(node.fen), { from, to, promotion });
+    if (m) this.go(this.add(node, uci(m)), { sound: true });
+    else this.draw();
+  }
+
+  clearTries() {
+    const prune = (n) => { n.kids = n.kids.filter((k) => k.game); n.kids.forEach(prune); };
+    let n = this.node;
+    while (!n.game) n = n.parent;
+    prune(this.root);
+    this.go(n);
+  }
+
+  // ----- The engine -----
+
+  /** Thinks about the position on the board, showing what it finds as it goes. */
+  async think() {
+    const node = this.node;
+    this.engine.drop('live');
+    const took = (r) => {
+      if (!r) return;
+      this.setSeen(node, r);
+      if (this.active && !this.picker && this.node === node) this.renderSeen();
+    };
+    const opts = { ...LOOK, group: 'live' };
+    took(await this.engine.look(node.fen, { ...opts, onUpdate: took }));
+    // The move before is needed to say how good this one was.
+    if (this.node === node && node.parent && !node.parent.seen) {
+      const r = await this.engine.look(node.parent.fen, opts);
+      if (r) this.setSeen(node.parent, r);
+      if (this.active && !this.picker && this.node === node) this.renderSeen();
+    }
+  }
+
+  setSeen(node, r) {
+    node.seen = r;
+    const turn = node.fen.split(' ')[1];
+    if (r.lines.length) node.white = insight.whiteScore(r.lines[0].score, turn);
+    else node.white = new Chess(node.fen).isCheckmate() ? (turn === 'w' ? -MATE : MATE) : 0;
+  }
+
+  /** How good the move leading to a node was, once both positions have been looked at. */
+  verdict(node) {
+    const before = node.parent?.seen?.lines[0];
+    if (!before || node.white === undefined) return null;
+    return judge(before, node.uci, insight.whiteScore(node.white, node.m.color), this.bookOf(node));
+  }
+
+  /** { name } if the move leading to a node is a known opening move. */
+  bookOf(node) {
+    if (!node.parent) return null;
+    const p = readOpening(this.path(node).map((n) => n.uci), this.root.fen)?.[node.ply - 1];
+    return p?.book ? { name: p.name } : null;
+  }
+
+  mainLine() {
+    const out = [this.root];
+    for (let n = this.root; n.kids[0]?.game; n = n.kids[0]) out.push(n.kids[0]);
+    return out;
+  }
+
+  /** Goes through every move of the game, to mark the good and bad ones. */
+  async checkGame() {
+    if (this.checking !== null) return;
+    const root = this.root;
+    const line = this.mainLine();
+    const token = (this.checkToken = {});
+    this.checking = 0;
+    this.renderCheck();
+    const look = async (n, opts) => {
+      const r = await this.engine.look(n.fen, opts);
+      if (token !== this.checkToken || this.checking === null || this.root !== root) return false;
+      if (r) this.setSeen(n, r);
+      return true;
+    };
+    for (const [i, n] of line.entries()) {
+      if (!n.seen && !await look(n, QUICK)) return;
+      this.checking = ((i + 1) / line.length) * 0.75;
+      if (i % 4 === 0) this.renderCheck();
+    }
+    // A closer look before calling anything a mistake.
+    const doubts = line.filter((n) => ['mistake', 'blunder'].includes(this.verdict(n)?.id));
+    for (const [i, n] of doubts.entries()) {
+      if (!await look(n.parent, SURE) || !await look(n, SURE)) return;
+      this.checking = 0.75 + ((i + 1) / doubts.length) * 0.25;
+      this.renderCheck();
+    }
+    this.checking = null;
+    this.renderMoves();
+    this.renderCheck();
+  }
+
+  // ----- The coach -----
+
+  words() { return new Talk(this.info.me); }
+
+  async ask(kind) {
+    this.primeVoice();
+    const node = this.node;
+    this.stopTalk({ redraw: false });
+    this.draw();
+    const token = ++this.asking;
+    this.setAskBusy(kind);
+    let answer = null;
+    try {
+      answer = await QUESTIONS[kind]({
+        fen: node.fen,
+        last: node.parent && { fen: node.parent.fen, move: node.uci },
+        trail: this.path(node).map((n) => n.m),
+        book: this.bookOf(node),
+        look: (fen) => this.engine.look(fen, LOOK),
+        talk: this.words(),
+      });
+    } catch (err) {
+      console.error(err);
+    }
+    if (token !== this.asking || this.node !== node || !this.active || this.picker) return;
+    this.setAskBusy(null);
+    this.startTalk(answer || { title: 'I couldn’t work that out', steps: [{ text: 'Try again in a moment.', arrows: [], rings: [] }] });
+  }
+
+  setAskBusy(kind) {
+    for (const b of $('an-ask').children) {
+      b.classList.toggle('busy', b.dataset.ask === kind);
+      b.setAttribute('aria-busy', String(b.dataset.ask === kind));
+    }
+  }
+
+  /** Waits for a tap on the piece to talk about. */
+  pickPiece(on = true) {
+    this.stopTalk();
+    this.picking = on;
+    this.ctx.board.setTapMode(on);
+    if (!on) this.ctx.board.setInteractive(this.canMove());
+    this.renderStatus();
+    this.renderAsk();
+    if (on) showBoard();
+  }
+
+  onTap(sq) {
+    if (!this.picking) return;
+    const answer = aboutPiece(this.node.fen, sq, this.words());
+    if (!answer) return;  // an empty square: keep waiting
+    this.primeVoice();
+    this.pickPiece(false);
+    this.startTalk(answer);
+  }
+
+  primeVoice() { if (this.s.voice) speech.prime(); }
+
+  /** Works out what the board looks like at each step, then plays them. */
+  startTalk({ title, steps }) {
+    let at = this.node;
+    let from = this.node;       // the tree position the moves on show follow from
+    let moves = [];
+    const boards = steps.map((s) => {
+      if (s.back) {
+        at = from = s.back === 'before' ? this.node.parent : this.node;
+        moves = [];
+      }
+      if (s.pass) {
+        // The other side moves twice, which can't be kept as a try.
+        const f = at.fen.split(' ');
+        f[1] = f[1] === 'w' ? 'b' : 'w';
+        f[3] = '-';
+        at = { ...at, fen: f.join(' ') };
+        from = null;
+      }
+      if (s.move) {
+        const chess = new Chess(at.fen);
+        const m = applyUci(chess, s.move);
+        if (m) {
+          at = { fen: chess.fen(), m };
+          moves = [...moves, s.move];
+        }
+      }
+      return { fen: at.fen, m: at.m, from, moves };
+    });
+    this.talk = { title, steps, boards, i: -1, playing: true, shown: null };
+    this.engine.drop('live');
+    this.ctx.board.setInteractive(false);
+    this.ctx.board.clearUserShapes();
+    $('an-talk').hidden = false;
+    $('an-ask-card').hidden = true;
+    $('an-nav').hidden = true;
+    $('status').hidden = true;
+    this.renderTalk();
+    showBoard();
+    this.playTalk();
+  }
+
+  async playTalk() {
+    const talk = this.talk;
+    const run = (talk.run = {});
+    talk.playing = true;
+    const current = () => this.talk === talk && talk.run === run && talk.playing;
+    while (current() && talk.i < talk.steps.length - 1) {
+      this.showStep(talk.i + 1);
+      const { text } = talk.steps[talk.i];
+      const pace = PACE[this.s.pace];
+      const reading = (900 + text.split(' ').length * 300) * pace;
+      await Promise.all([wait(reading), this.s.voice ? speech.say(text, { rate: { slow: 0.8, normal: 0.95, fast: 1.15 }[this.s.pace] }).then(() => wait(350 * pace)) : null]);
+    }
+    if (current()) {
+      talk.playing = false;
+      this.renderTalk();
+    }
+  }
+
+  showStep(i) {
+    const { talk } = this;
+    const before = talk.shown;
+    const step = talk.steps[i];
+    talk.shown = talk.boards[i];
+    const played = Boolean(step.move) && i === talk.i + 1;
+    talk.i = i;
+    if (played) this.ctx.playSound(talk.shown.m);
+    if (!before || before.fen !== talk.shown.fen) this.drawBoard(talk.shown.fen, talk.shown.m);
+    // Arrows wait for the piece to land.
+    const after = played ? 450 : 0;
+    this.ctx.board.setAutoShapes([
+      ...step.rings.map((r) => ({ from: r.square, to: r.square, color: COLORS[r.by], star: true, after })),
+      ...step.arrows.map((a, n) => ({ from: a.from, to: a.to, color: a.kind === 'guard' ? '#c9d8f5' : COLORS[a.by], star: true, dashed: a.kind === 'guard', after: after + n * 350 })),
+    ]);
+    this.renderTalk();
+  }
+
+  /** The person stepped: carry on by hand. */
+  stepTalk(d) {
+    const { talk } = this;
+    if (!talk) return;
+    speech.stop();
+    talk.run = null;
+    talk.playing = false;
+    const i = Math.max(0, Math.min(talk.steps.length - 1, talk.i + d));
+    if (i !== talk.i) this.showStep(i);
+    else this.renderTalk();
+  }
+
+  toggleTalk() {
+    const { talk } = this;
+    if (!talk) return;
+    if (talk.playing) return this.stepTalk(0);
+    this.primeVoice();
+    if (talk.i >= talk.steps.length - 1) talk.i = -1;  // again from the start
+    this.playTalk();
+  }
+
+  stopTalk({ redraw = true } = {}) {
+    speech.stop();
+    this.asking++;
+    this.setAskBusy(null);
+    if (this.picking) { this.picking = false; this.ctx.board.setTapMode(false); }
+    if (!this.talk) return;
+    this.talk = null;
+    $('an-talk').hidden = true;
+    $('an-ask-card').hidden = false;
+    $('an-nav').hidden = false;
+    $('status').hidden = false;
+    this.ctx.board.setAutoShapes([]);
+    if (redraw) this.renderAll();
+  }
+
+  /** Goes on from the position the coach is showing, keeping its moves as a try. */
+  exploreFromTalk() {
+    const { from, moves } = this.talk.boards[this.talk.i];
+    let n = from;
+    for (const u of moves) n = this.add(n, u) || n;
+    this.go(n);
+  }
+
+  // ----- Drawing -----
+
+  renderAll() {
+    this.draw();
+    this.renderAsk();
+    this.renderMoves();
+    this.renderCheck();
+    this.renderSeen();
+    const { me } = this.info;
+    $('an-title').textContent = this.info.title;
+    for (const b of $('an-side').children) b.classList.toggle('active', b.dataset.v === (me || ''));
+    $('an-lines-on').checked = this.s.lines;
+    $('an-voice').setAttribute('aria-pressed', String(this.s.voice));
+    $('an-voice').hidden = !speech.supported;
+    $('an-voice').textContent = this.s.voice ? '🔊 Voice on' : '🔇 Voice off';
+    for (const b of $('an-pace').children) b.classList.toggle('active', b.dataset.v === this.s.pace);
+    $('an-start').disabled = $('an-prev').disabled = !this.node.parent;
+    $('an-next').disabled = $('an-end').disabled = !this.node.kids.length;
+    this.ctx.board.setInteractive(this.canMove());
+    if (!this.node.seen || this.node.seen.lines.length < Math.min(3, this.chess.moves().length)) this.think();
+    else if (this.node.parent && !this.node.parent.seen) this.think();
+    else this.engine.drop('live');
+  }
+
+  draw() {
+    this.drawBoard(this.node.fen, this.node.m);
+    this.drawBest();
+  }
+
+  drawBoard(fen, m) {
+    const { board, iconUrl } = this.ctx;
+    const chess = new Chess(fen);
+    const near = this.flipped ? 'b' : 'w';
+    board.setOrientation(near);
+    drawGame(board, chess, m, { wrong: [], right: [] });
+    const { me } = this.info;
+    const name = (c) => (!me ? (c === 'w' ? 'White' : 'Black') : c === me ? 'You' : 'Them');
+    $('mat-me').innerHTML = insight.materialHtml(chess, near, name(near), iconUrl);
+    $('mat-coach').innerHTML = insight.materialHtml(chess, near === 'w' ? 'b' : 'w', name(near === 'w' ? 'b' : 'w'), iconUrl);
+  }
+
+  /** The engine's favorite move as an arrow. */
+  drawBest() {
+    if (this.talk) return;
+    const best = this.s.lines && this.node.seen?.lines[0]?.move;
+    const key = best && this.node.fen + best;
+    if (key && key === this.bestShown && this.ctx.board.autoShapes.length) return;
+    this.bestShown = key;
+    this.ctx.board.setAutoShapes(best ? [{ from: best.slice(0, 2), to: best.slice(2, 4), color: COLORS[this.node.fen.split(' ')[1]], star: true }] : []);
+  }
+
+  /** Everything that depends on what the engine has found so far. */
+  renderSeen() {
+    const { node } = this;
+    if (!this.talk) this.drawBest();
+    const bar = $('evalbar');
+    bar.hidden = false;
+    bar.classList.toggle('flipped', Boolean(this.flipped));
+    bar.classList.toggle('pending', node.white === undefined);
+    if (node.white !== undefined) {
+      const over = node.seen.over && !insight.isMate(node.white);
+      bar.style.setProperty('--share', `${insight.whiteShare(node.white)}%`);
+      $('eval-label').textContent = over ? '½' : insight.evalText(node.white);
+      $('eval-label').className = node.white >= 0 ? 'top-white' : 'top-black';
+      bar.title = `Evaluation ${insight.evalText(node.white)} (White's view)`;
+    }
+    this.renderStatus();
+    this.renderLines();
+    // A verdict may have come in for the move on show.
+    const label = this.verdict(node)?.id;
+    if (label && node.label !== label) { node.label = label; this.renderMoves(); }
+  }
+
+  renderStatus() {
+    if (this.talk || this.picker) return;
+    const { node } = this;
+    const talk = this.words();
+    if (this.picking) return this.ctx.setStatus('Tap a piece', 'I’ll show what it attacks, protects and is attacked by.', 'turn');
+    const v = this.verdict(node);
+    const chess = this.chess;
+    const turn = chess.isCheckmate() ? 'Checkmate.' : chess.isGameOver() ? 'It’s a draw.' : `${cap(talk.whose(chess.turn()))} move.`;
+    const title = node.m ? `${cap(moveWords(node.m))}${v ? `: ${v.label.toLowerCase()}` : ''}` : this.info.title;
+    const who = node.white === undefined ? 'Thinking…' : chess.isGameOver() ? '' : `${whoIsWinning(node.white, talk)}.`;
+    const tone = !v ? '' : ['best', 'good', 'book'].includes(v.id) ? 'good' : v.id === 'inaccuracy' ? 'turn' : 'bad';
+    this.ctx.setStatus(title, `${who} ${turn}${node.m || node.kids.length ? '' : ' Move any piece.'}`.trim(), tone);
+    const { me } = this.info;
+    const names = me ? { [me]: 'You', [me === 'w' ? 'b' : 'w']: 'Them' } : { w: 'White', b: 'Black' };
+    this.ctx.setOpening(openingHtml(this.path().map((n) => n.uci), this.root.fen, node.ply, names));
+  }
+
+  renderAsk() {
+    const over = this.chess.isGameOver();
+    for (const b of $('an-ask').children) {
+      if (b.dataset.ask === 'why') b.disabled = !this.node.parent;
+      else if (b.dataset.ask !== 'piece') b.disabled = over;
+      if (b.dataset.ask === 'piece') {
+        b.textContent = this.picking ? 'Cancel' : 'Ask about a piece';
+        b.classList.toggle('primary', this.picking);
+      }
+    }
+  }
+
+  renderLines() {
+    const box = $('an-lines');
+    box.hidden = !this.s.lines;
+    if (!this.s.lines) return;
+    const { seen, fen } = this.node;
+    if (!seen) { box.innerHTML = '<p class="note">Looking for the best moves…</p>'; return; }
+    const turn = fen.split(' ')[1];
+    box.innerHTML = seen.lines.map((l) => {
+      const { moves } = insight.playLine(fen, l.line.slice(0, 5));
+      if (!moves.length) return '';
+      const white = insight.whiteScore(l.score, turn);
+      return `<button class="an-line" data-move="${l.move}"><b class="ev ${white >= 0 ? 'w' : 'b'}">${insight.evalText(white)}</b>
+        <span><b>${cap(moveWords(moves[0]))}</b><small>${insight.lineSan(fen, moves).join(' ')}</small></span></button>`;
+    }).join('') || '<p class="note">The game is over here.</p>';
+    const last = seen.lines.length && `<p class="note">${seen.weak ? 'The coach’s own engine' : 'Stockfish'}, ${seen.depth} moves deep. Tap a move to play it.</p>`;
+    if (last) box.insertAdjacentHTML('beforeend', last.replace(/(\d+) moves deep/, '$1 half-moves deep'));
+  }
+
+  renderMoves() {
+    const nodes = (this.shownNodes = []);
+    const button = (n) => {
+      const label = this.verdict(n)?.id;
+      const mark = this.bookOf(n) && !['mistake', 'blunder'].includes(label) ? bookMark
+        : label ? `<span class="mark ${label}" role="img" aria-label="${label}">${SIGNS[label]}</span>` : '';
+      nodes.push(n);
+      return `<button class="mv ${n === this.node ? 'current' : ''} ${n.game ? '' : 'try'}" data-n="${nodes.length - 1}">${n.m.san}${mark}</button>`;
+    };
+    const number = (n) => Number(n.parent.fen.split(' ')[5]);
+    /** A try, in one run of text, with tries inside it in brackets. */
+    const run = (n, first = true) => {
+      let out = '';
+      for (let k = n; k; k = k.kids[0]) {
+        if (k.m.color === 'w') out += `<span class="num">${number(k)}.</span>`;
+        else if (first) out += `<span class="num">${number(k)}…</span>`;
+        first = false;
+        out += button(k);
+        if (k !== n) for (const other of k.parent.kids.slice(1)) { out += `<span class="num">(</span>${run(other)}<span class="num">)</span>`; first = true; }
+      }
+      return out;
+    };
+    let html = '';
+    let open = false;  // is a row waiting for Black's move?
+    for (let n = this.root; n.kids.length; n = n.kids[0]) {
+      const k = n.kids[0];
+      if (k.m.color === 'w') html += `<span class="num">${number(k)}.</span>${button(k)}`;
+      else html += `${open ? '' : `<span class="num">${number(k)}.</span><span class="mv gap">…</span>`}${button(k)}`;
+      open = k.m.color === 'w';
+      const tries = n.kids.slice(1);
+      if (tries.length) {
+        if (open) html += '<span></span>';
+        html += tries.map((t) => `<div class="variation">${run(t)}</div>`).join('');
+        open = false;
+      }
+    }
+    if (open) html += '<span></span>';
+    const el = $('an-moves');
+    el.innerHTML = html;
+    const cur = el.querySelector('.current');
+    if (cur) {
+      // Scroll only the list: scrollIntoView would also move the page on phones.
+      const top = cur.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
+      if (top < el.scrollTop) el.scrollTop = top;
+      else if (top + cur.offsetHeight > el.scrollTop + el.clientHeight) el.scrollTop = top + cur.offsetHeight - el.clientHeight;
+    }
+    const hasGame = Boolean(this.root.kids.find((k) => k.game));
+    const some = (n) => n.kids.some((k) => !k.game || some(k));
+    $('an-clear').hidden = !some(this.root);
+    $('an-clear').textContent = hasGame ? 'Remove my tries' : 'Start over';
+  }
+
+  renderCheck() {
+    const line = this.mainLine();
+    $('an-check').hidden = line.length < 3;
+    const busy = this.checking !== null;
+    $('an-check').disabled = busy;
+    $('an-check').textContent = busy ? `Checking… ${Math.round(this.checking * 100)}%` : 'Find the mistakes';
+    const done = line.length > 2 && line.every((n) => n.white !== undefined);
+    $('an-check').hidden ||= done && !busy;
+    const box = $('an-report');
+    box.hidden = !done || busy;
+    if (box.hidden) return;
+    const pts = line.map((n, i) => `${(i / (line.length - 1)) * 100},${100 - insight.whiteShare(n.white)}`).join(' ');
+    const slips = line.filter((n) => ['mistake', 'blunder'].includes(this.verdict(n)?.id));
+    this.slips = slips;
+    const { me } = this.info;
+    const whose = (n) => (!me ? '' : n.m.color === me ? 'You: ' : 'Them: ');
+    box.innerHTML = `<svg class="graph" id="an-graph" viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="Who was winning, move by move">
+        <rect width="100" height="100" class="graph-bg"/><polygon points="0,100 ${pts} 100,100" class="graph-white"/><line x1="0" y1="50" x2="100" y2="50" class="graph-mid"/></svg>
+      ${slips.length ? `<div class="moments-title">Mistakes (tap one and the coach explains it)</div><div class="moments">${slips.map((n, i) => {
+        const id = this.verdict(n).id;
+        return `<button class="moment ${id}" data-i="${i}">${whose(n)}${Number(n.parent.fen.split(' ')[5])}${n.m.color === 'w' ? '.' : '…'} ${n.m.san}${SIGNS[id]}</button>`;
+      }).join('')}</div>` : '<p class="note">No big mistakes in this game.</p>'}`;
+  }
+
+  renderTalk() {
+    const { talk } = this;
+    if (!talk) return;
+    $('an-talk-title').textContent = talk.title;
+    // Only what has been said so far, so nothing is given away.
+    talk.seen = Math.max(talk.seen ?? 0, talk.i);
+    $('an-says').innerHTML = talk.steps.slice(0, talk.seen + 1).map((s, i) => `<button class="say ${i === talk.i ? 'now' : ''}" data-i="${i}">${esc(s.text)}</button>`).join('');
+    const box = $('an-says');
+    const now = box.querySelector('.now');
+    if (now) box.scrollTop = now.offsetTop - box.offsetTop - Math.max(0, box.clientHeight - now.offsetHeight) / 2;
+    $('an-talk-prev').disabled = talk.i <= 0;
+    $('an-talk-next').disabled = talk.i >= talk.steps.length - 1;
+    const atEnd = talk.i >= talk.steps.length - 1;
+    $('an-talk-play').textContent = talk.playing ? 'Pause' : atEnd ? 'Again' : 'Play';
+    const at = talk.boards[Math.max(0, talk.i)];
+    $('an-talk-explore').hidden = !at.from || !at.moves.length || talk.playing;
+  }
+
+  onKey(e) {
+    if (this.picker) return;
+    const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (d && !e.shiftKey) {
+      e.preventDefault();
+      if (this.talk) this.stepTalk(d);
+      else if (d < 0) this.back();
+      else this.forward();
+    } else if (e.key === 'Escape') {
+      if (this.picking) this.pickPiece(false);
+      else this.stopTalk();
+    }
+  }
+
+  // ----- Taps -----
+
+  bind() {
+    const on = (id, fn) => $(id).addEventListener('click', fn);
+    $('an-ask').innerHTML = ASK.map(([id, label]) => `<button class="btn" data-ask="${id}">${label}</button>`).join('') + '<button class="btn" data-ask="piece">Ask about a piece</button>';
+    on('an-ask', (e) => {
+      const kind = e.target.closest('button')?.dataset.ask;
+      if (kind === 'piece') this.pickPiece(!this.picking);
+      else if (kind) this.ask(kind);
+    });
+    on('an-start', () => this.toStart());
+    on('an-prev', () => this.back());
+    on('an-next', () => this.forward());
+    on('an-end', () => this.toEnd());
+    on('an-flip', () => { this.flipped = !this.flipped; this.renderAll(); this.save(); });
+    on('an-lines', (e) => {
+      const move = e.target.closest('[data-move]')?.dataset.move;
+      if (!move) return;
+      this.go(this.add(this.node, move), { sound: true });
+    });
+    on('an-moves', (e) => {
+      const btn = e.target.closest('[data-n]');
+      if (btn) this.go(this.shownNodes[btn.dataset.n]);
+    });
+    on('an-clear', () => this.clearTries());
+    on('an-check', () => this.checkGame());
+    on('an-report', (e) => {
+      const m = e.target.closest('.moment');
+      if (m) {
+        this.go(this.slips[m.dataset.i]);
+        return void this.ask('why');
+      }
+      const graph = e.target.closest('#an-graph');
+      if (!graph) return;
+      const r = graph.getBoundingClientRect();
+      const line = this.mainLine();
+      this.go(line[Math.round(((e.clientX - r.left) / r.width) * (line.length - 1))]);
+    });
+    on('an-talk-prev', () => this.stepTalk(-1));
+    on('an-talk-next', () => this.stepTalk(1));
+    on('an-talk-play', () => this.toggleTalk());
+    on('an-talk-done', () => this.stopTalk());
+    on('an-talk-explore', () => this.exploreFromTalk());
+    on('an-says', (e) => {
+      const btn = e.target.closest('.say');
+      if (btn && this.talk) this.stepTalk(Number(btn.dataset.i) - this.talk.i);
+    });
+    on('an-voice', () => {
+      this.s.voice = !this.s.voice;
+      if (!this.s.voice) speech.stop();
+      this.ctx.save();
+      this.renderAll();
+    });
+    on('an-pace', (e) => {
+      const v = e.target.closest('button')?.dataset.v;
+      if (!v) return;
+      this.s.pace = v;
+      this.ctx.save();
+      this.renderAll();
+    });
+    $('an-lines-on').addEventListener('change', (e) => {
+      this.s.lines = e.target.checked;
+      this.ctx.save();
+      this.renderAll();
+    });
+    on('an-side', (e) => {
+      const btn = e.target.closest('button');
+      if (!btn) return;
+      this.info.me = btn.dataset.v || null;
+      if (this.info.me) this.flipped = this.info.me === 'b';
+      this.renderAll();
+      this.save();
+    });
+    on('an-other', () => this.showPicker(true));
+    on('an-close', () => this.showPicker(false));
+    on('an-empty', () => this.open({ title: 'New board' }));
+    on('an-picker', (e) => {
+      const btn = e.target.closest('[data-open]');
+      if (!btn) return;
+      if (btn.dataset.open === 'mine') {
+        const g = this.games[btn.dataset.i];
+        g.onOpen?.();
+        return this.open({ ...g, me: g.color });
+      }
+      const g = FAMOUS[btn.dataset.i];
+      const chess = new Chess();
+      this.open({ title: `${g.white} against ${g.black}, ${g.year}`, moves: g.moves.split(' ').map((s) => uci(chess.move(s))) });
+    });
+    $('an-paste').addEventListener('submit', (e) => {
+      e.preventDefault();
+      try {
+        this.openText($('an-text').value);
+        $('an-text').value = '';
+        $('an-text').blur();
+      } catch (err) {
+        console.warn(err);
+        $('an-error').textContent = /real\.|no moves/.test(err.message) ? err.message : 'I couldn’t read that as a game or a position. Paste a whole PGN or FEN.';
+      }
+    });
+    document.addEventListener('visibilitychange', () => { if (document.hidden && this.talk?.playing) this.stepTalk(0); });
+    loadOpenings();
+  }
+}

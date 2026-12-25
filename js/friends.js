@@ -161,6 +161,18 @@ export class FriendsMode {
     if (this.view === 'game' && this.game?.status === 'finished') this.update();
   }
 
+  /** Finished games, for the analysis board. */
+  finished() {
+    if (!this.me) return [];
+    return this.data.matches.filter((m) => m.status === 'finished' && m.moves.length).map((m) => this.forAnalysis(m));
+  }
+
+  forAnalysis(m) {
+    const mine = this.myColor(m);
+    return { id: m.id, title: `You against ${this.opponent(m)}`, moves: m.moves.slice(), color: mine, vs: this.opponent(m),
+      result: m.result === 'draw' ? 'draw' : m.result === mine ? 'win' : 'loss', at: new Date(m.updated_at).getTime() };
+  }
+
   /** Games waiting for a move, for the Today page. */
   waiting() {
     if (!this.me) return [];
@@ -709,6 +721,7 @@ export class FriendsMode {
         <span>Move ${Math.ceil(this.viewPly / 2)} of ${Math.ceil(sans.length / 2)}</span>
         <button class="btn" data-do="next" aria-label="Next move">▶</button><button class="btn primary" data-do="now">Back to game</button></div>`}
       <div class="moves">${list}</div>
+      ${g.status === 'finished' && g.moves.length ? '<button class="btn wide" data-do="analyze">🔭 Analyze</button>' : ''}
       <button class="btn wide" data-do="home">All games</button>
     </div>`;
   }
@@ -776,6 +789,7 @@ export class FriendsMode {
     prev: () => this.showPly(this.shownPly() - 1),
     next: () => this.showPly(this.shownPly() + 1),
     now: () => this.showPly(Infinity),
+    analyze: () => this.ctx.analyze({ ...this.forAnalysis(this.game), me: this.myColor(this.game), ply: this.shownPly() }),
     logout: async () => { await online.logOut(); await this.loggedOut(); },
     delete: async () => { await online.rpc('delete_account'); this.ctx.accountDeleted(); await online.logOut(); await this.loggedOut(); },
   };

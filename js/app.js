@@ -19,6 +19,7 @@ import { CoachMode } from './coach.js';
 import { loadOpenings } from './openings.js';
 import { SquaresMode } from './squares.js';
 import { FriendsMode } from './friends.js';
+import { AnalysisMode } from './analysis.js';
 import * as online from './online.js';
 import { materialHtml } from './insight.js';
 import { drawPosition as drawPositionOn, positionMap, kingInCheckSquare, tryMove as tryMoveOn, uci, pieceName } from './chess-util.js';
@@ -39,7 +40,7 @@ let run = 0;           // goes up on every start or reset, so older timers know 
 let busy = false;      // opponent or solution moves are playing
 let autoNextTimer = null;
 let playerColor = 'w';
-let mode = 'today';    // 'today' | 'practice' | 'puzzles' | 'drill' | 'squares' | 'coach' | 'friends' | 'sky'
+let mode = 'today';    // 'today' | 'practice' | 'puzzles' | 'drill' | 'squares' | 'coach' | 'friends' | 'analysis' | 'sky'
 
 let session = null;    // the practice going on (js/session.js), or null when playing freely
 let freePlay = {};      // where the sun is while playing puzzles freely (see stepSun)
@@ -51,7 +52,7 @@ let skyShown = null;   // the star whose card is open
 const onPuzzle = () => mode === 'puzzles' || mode === 'today';
 
 /** The mode that plays whole games, if one is showing. */
-const gameMode = () => ({ coach, friends })[mode];
+const gameMode = () => ({ coach, friends, analysis })[mode];
 
 const realBoard = new SunBoard($('board'), {
   pieceUrl: (code) => themes.pieceUrl(state.settings.pieces, code),
@@ -73,6 +74,7 @@ const realBoard = new SunBoard($('board'), {
   onTap: (sq) => {
     if (mode === 'squares') squares.onTap(sq);
     else if (mode === 'drill') drills.onTap(sq);
+    else if (mode === 'analysis') analysis.onTap(sq);
   },
 });
 
@@ -158,14 +160,35 @@ const ctx = {
     stepDone(ok);
   },
   // Finished games
-  gameOver: (game) => games.add(game),
-  gameReopened: (id) => games.remove(id),
+  gameOver: (game) => { keepGame(game); games.add(game); },
+  gameReopened: (id) => { state.library = (state.library || []).filter((g) => g.id !== id); games.remove(id); },
+  finishedGames,
+  analyze: (game) => { analysis.open(game); setMode('analysis'); },
   lesson: (id) => ({ found: games.summary(id), progress: games.waiting(id) ? games.progress.get(id) || 0 : null }),
   tryAgain: (id, home) => tryAgain(id, home),
 };
+
+/** Finished games are kept on the device, newest first, for the analysis board. */
+function keepGame({ id, startFen, moves, color, vs, result }) {
+  state.library = [{ id, startFen, moves, color, vs, result, at: Date.now() }, ...(state.library || []).filter((g) => g.id !== id)].slice(0, 60);
+  store.save(state);
+}
+
+/** Games that can be opened on the analysis board. Games with friends only show up once they're over. */
+function finishedGames() {
+  const all = new Map();
+  for (const g of [coach.forAnalysis(), ...friends.finished(), ...(state.library || [])]) if (g && !all.has(g.id)) all.set(g.id, g);
+  const words = { win: 'You won', loss: 'You lost', draw: 'Draw' };
+  return [...all.values()].sort((a, b) => b.at - a.at).slice(0, 60).map((g) => ({
+    ...g, title: `You against ${g.vs}`,
+    note: [words[g.result] || 'Still going', `${Math.ceil(g.moves.length / 2)} moves`, g.result && new Date(g.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })].filter(Boolean).join(' · '),
+  }));
+}
+
 const coach = new CoachMode(ctx);
 const squares = new SquaresMode(ctx);
 const friends = new FriendsMode(ctx);
+const analysis = new AnalysisMode(ctx);
 const explorer = new Explorer({ board: realBoard, playSound: moveSound });
 const drills = new DrillMode({ ...ctx, explorer });
 const games = new GameAnalyzer({
@@ -1061,6 +1084,7 @@ const PAGES = {
   }, leave: () => squares.leave() },
   coach: { tab: 'play', enter: () => coach.enter(), leave: () => coach.leave() },
   friends: { tab: 'play', enter: () => friends.enter(), leave: () => friends.leave() },
+  analysis: { tab: 'play', enter: () => analysis.enter(), leave: () => analysis.leave() },
   sky: { tab: 'sky', enter: () => { $('sky-panel').hidden = false; renderSky(); showStatus('My sky', '', ''); }, leave: () => { $('sky-panel').hidden = true; } },
 };
 /** Pages that need the room more than a phone needs an idle board. */
@@ -1097,7 +1121,8 @@ function setMode(next) {
   if (gameMode()) state.settings.play = next;
   store.save(state);
   for (const btn of document.querySelectorAll('#mode-tabs button')) btn.setAttribute('aria-selected', String(btn.dataset.tab === tab));
-  $('play-switch').hidden = !gameMode() || !online.available;
+  $('play-switch').hidden = !gameMode();
+  document.querySelector('#play-switch [data-mode="friends"]').hidden = !online.available;
   for (const btn of document.querySelectorAll('#play-switch button')) btn.classList.toggle('active', btn.dataset.mode === next);
   $('puzzle-stats').hidden = Boolean(gameMode());
   if (next !== 'practice' && next !== 'sky') practice.note = null;
@@ -1207,6 +1232,7 @@ function bindVoice() {
     e.preventDefault();
     if (e.repeat || !voice.supported) return;
     if (mode === 'squares') squares.listen({ hold: true });
+    else if (mode === 'analysis') analysis.toggleTalk();
     else if (state.settings.voice) onMic(e, { hold: true });
   });
   addEventListener('keydown', (e) => {
