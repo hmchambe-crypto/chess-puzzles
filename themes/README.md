@@ -24,6 +24,8 @@ Everything the app can look like lives in this folder. There are three kinds:
 
    Pictures don't have to be SVG: add `"ext": "webp"` (or `"png"`) for another format.
 
+   Black pieces get a pale outline on boards that glow. If yours already stand out on dark squares, add `"lit": true` to leave it off.
+
    For pieces drawn standing up, like `night3d`, also add
    `"standing": { "size": 1.52, "baseY": 0.8 }`. `size` is the width of the picture in
    board squares, and `baseY` is how far down the picture the middle of the foot is (0 to 1).

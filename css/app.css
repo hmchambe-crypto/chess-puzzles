@@ -368,7 +368,7 @@ body:is(.coach-board, [data-mode="puzzles"], [data-mode="today"]) .material {
 .glow .tilt .plane::after { background: linear-gradient(var(--far, 180deg), rgba(4, 8, 18, .42), rgba(4, 8, 18, 0) 55%); }
 .glow .square .coord { color: #b9cbe6; }
 /* The flat black pieces need an outline on a dark board. */
-.glow .board:not(.standing) .piece img { filter: drop-shadow(0 0 1px #d5e4ff) drop-shadow(0 0 1px #d5e4ff); }
+.glow .board:not(.standing, .lit) .piece img { filter: drop-shadow(0 0 1px #d5e4ff) drop-shadow(0 0 1px #d5e4ff); }
 
 /* Marks on right and wrong moves, so they don't depend on telling colors apart. */
 .square.right, .square.wrong { z-index: 3; }
@@ -524,6 +524,7 @@ body:is(.coach-board, [data-mode="puzzles"], [data-mode="today"]) .material {
   font-weight: 600; color: var(--muted); cursor: pointer;
 }
 .segmented button.active { background: var(--accent); color: var(--on-accent); }
+#view-choice button { min-width: 64px; }
 
 .times { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .times button {
