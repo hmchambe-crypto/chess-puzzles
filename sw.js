@@ -3,7 +3,7 @@
 // so a new version shows up the next time the app is opened
 // (or right away, if nothing has been touched yet: see js/app.js).
 // Bump VERSION when you want every device to drop its old cache.
-const VERSION = 'v25';
+const VERSION = 'v26';
 const CACHE = `chess-puzzles-${VERSION}`;
 
 // Not js/vendor/supabase.js: it's large and only needed online, so it's saved the first time it's used.
@@ -56,6 +56,8 @@ const SHELL = [
   'puzzles/puzzles.json',
   'puzzles/videos.json',
   'themes/themes.json',
+  'icons/logo.png',
+  'icons/favicon.png',
   'icons/icon-192.png',
   'icons/icon-512.png',
   'icons/apple-touch-icon.png',
