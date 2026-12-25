@@ -70,7 +70,9 @@ Everything the app can look like lives in this folder. There are three kinds:
    ```
    Make `good` and `bad` easy to tell apart for colorblind players: blue and orange work, green and red don't.
    Colors have to be written like `#5fbf7f`. Text on them turns white or near black by itself.
-   Add `"stars": true` for a drifting starry background.
+   Add `"stars": true` for a drifting starry background. For a live one, also add
+   `"sky": "orion"` (or `"milkyway"`, `"starflight"`, `"planet"`): they're drawn by `js/sky.js`.
+   An optional `"picture": "orion.webp"`, in the `styles/` folder, is shown in Settings.
 2. Add a line to the `styles` list in `themes.json`.
 
 ## Licenses

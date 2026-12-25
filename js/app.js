@@ -473,9 +473,9 @@ async function renderSettings() {
       const v = styles[i];
       if (!v) return '';
       return `<button class="choice ${st.id === s.style ? 'active' : ''}" data-kind="styles" data-id="${st.id}">
-        <div class="swatch" style="background:${v.background}">
-          <div class="bar" style="background:${v.surface}"></div>
-          <div class="chip" style="background:${v.accent}"></div>
+        <div class="swatch" style="background:${v.background}${v.pictureUrl ? ` url('${v.pictureUrl}') center / cover` : ''}">
+          ${v.pictureUrl ? '' : `<div class="bar" style="background:${v.surface}"></div>
+          <div class="chip" style="background:${v.accent}"></div>`}
         </div><span class="name">${st.name}</span></button>`;
     })
     .join('');

@@ -30,6 +30,7 @@ const SHELL = [
   'js/orbit.js',
   'js/projection.js',
   'js/puzzles.js',
+  'js/sky.js',
   'js/sound.js',
   'js/store.js',
   'js/themes.js',
@@ -65,7 +66,12 @@ async function themeFiles() {
       const { image } = await fetch(url, { cache: 'no-cache' }).then((r) => r.json()).catch(() => ({}));
       if (image) files.push(`themes/boards/${image}`);
     }
-    for (const s of reg.styles || []) files.push(`themes/styles/${s.id}.json`);
+    for (const s of reg.styles || []) {
+      const url = `themes/styles/${s.id}.json`;
+      files.push(url);
+      const { picture } = await fetch(url, { cache: 'no-cache' }).then((r) => r.json()).catch(() => ({}));
+      if (picture) files.push(`themes/styles/${picture}`);
+    }
     return files;
   } catch {
     return [];
