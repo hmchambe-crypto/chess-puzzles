@@ -2,6 +2,7 @@ import { Chess } from './vendor/chess.js';
 import { Board } from './board.js';
 import { Orbit } from './orbit.js';
 import * as themes from './themes.js';
+import { moonPhase } from './moon.js';
 import * as store from './store.js';
 import { Progress, MIN_RATING, clampRating } from './progress.js';
 import { loadPuzzles, pickPuzzle, pickForSkill, ratingChange } from './puzzles.js';
@@ -779,6 +780,9 @@ async function renderSettings() {
     .join('');
 
   const styles = await Promise.all(r.styles.map((st) => themes.getStyle(st.id).catch(() => null)));
+  const phase = moonPhase();
+  $('moon-note').hidden = s.style !== 'moon';
+  $('moon-note').textContent = `The Moon right now: ${phase.name}, ${Math.round(phase.lit * 100)}% lit. Pictures: NASA's Scientific Visualization Studio.`;
   $('style-choices').innerHTML = r.styles
     .map((st, i) => {
       const v = styles[i];
