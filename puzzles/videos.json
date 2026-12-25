@@ -3,8 +3,6 @@
     "gotham": {"name": "GothamChess", "url": "https://www.youtube.com/@GothamChess"}
   },
   "videos": [
-    {"id": "QhjJL41Wz9Y", "channel": "gotham", "title": "THE FORK", "seconds": 32},
-    {"id": "smNbsgnMCrY", "channel": "gotham", "title": "The Pin!", "seconds": 35},
     {"id": "iBZLU1FXhcI", "channel": "gotham", "title": "6 Checkmate Patterns YOU MUST KNOW", "seconds": 1306},
     {"id": "LWzltpXk2mg", "channel": "gotham", "title": "How To Solve Chess Puzzles | Improve Your Tactics & Visualization", "seconds": 2088},
     {"id": "OCSbzArwB10", "channel": "gotham", "title": "How To Play Chess: The Ultimate Beginner Guide", "seconds": 1887},
@@ -42,11 +40,10 @@
       {"video": "OCSbzArwB10", "start": 445, "why": "What attacking and defending a piece means"}
     ],
     "fork": [
-      {"video": "QhjJL41Wz9Y", "why": "A half-minute look at the fork"},
-      {"video": "LWzltpXk2mg", "start": 1398, "why": "The part on double attacks"}
+      {"video": "LWzltpXk2mg", "start": 1398, "why": "The part on double attacks"},
+      {"video": "OCSbzArwB10", "start": 1307, "why": "The basics of tactics"}
     ],
     "pin": [
-      {"video": "smNbsgnMCrY", "why": "A half-minute look at the pin"},
       {"video": "OCSbzArwB10", "start": 1307, "why": "The basics of tactics"}
     ],
     "skewer": [],

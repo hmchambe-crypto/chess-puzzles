@@ -64,7 +64,7 @@ add one line to `themes/themes.json`, and commit. The new design appears in Sett
 ## Change the suggested videos
 
 `puzzles/videos.json` lists the YouTube channels, their videos, and up to two picks for each skill. `start` is where in
-the video to begin, in seconds. To add a channel, add it under `channels`, its videos under `videos`, then use them under `skills`.
+the video to begin, in seconds. Only use videos over 2 minutes long. To add a channel, add it under `channels`, its videos under `videos`, then use them under `skills`.
 
 ## Refresh the puzzles
 
