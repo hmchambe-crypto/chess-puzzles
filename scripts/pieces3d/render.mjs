@@ -12,9 +12,11 @@ import { createRequire } from 'node:module';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { TURNS } from '../../js/themes.js';
 
 const VIEW = { px: 1024, size: 1.6, baseY: 0.8, elevation: 42 };
 const OUT_PX = 384;
+const TURN_PX = 320;  // each view in the pictures from every side
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const modules = path.resolve(process.argv[2] || 'node_modules');
@@ -33,18 +35,26 @@ const page = `<!doctype html><script type="importmap">{"imports":{
   import { makeRenderer, FINISHES } from '/pieces.js';
   const draw = makeRenderer(${JSON.stringify(VIEW)});
   window.finishes = Object.keys(FINISHES);
-  window.shoot = ([finish, code]) => {
-    let src = draw(finish, code), w = src.width;
+  const view = (finish, code, turn, px) => {
+    let src = draw(finish, code, turn), w = src.width;
     // Halve in steps, which keeps edges smoother than one big jump.
-    while (w > ${OUT_PX}) {
-      const n = Math.max(${OUT_PX}, w / 2);
+    while (w > px) {
+      const n = Math.max(px, w / 2);
       const c = Object.assign(document.createElement('canvas'), { width: n, height: n });
       const g = c.getContext('2d');
       g.imageSmoothingQuality = 'high';
       g.drawImage(src, 0, 0, n, n);
       src = c; w = n;
     }
-    return src.toDataURL('image/webp', 0.92);
+    return src;
+  };
+  window.shoot = ([finish, code]) => view(finish, code, 0, ${OUT_PX}).toDataURL('image/webp', 0.92);
+  window.shootTurns = ([finish, code, { frames, step, cols }]) => {
+    const px = ${TURN_PX};
+    const c = Object.assign(document.createElement('canvas'), { width: px * cols, height: px * Math.ceil(frames / cols) });
+    const g = c.getContext('2d');
+    for (let i = 0; i < frames; i++) g.drawImage(view(finish, code, i * step, px), (i % cols) * px, Math.floor(i / cols) * px);
+    return c.toDataURL('image/webp', 0.86);
   };
 </script>`;
 
@@ -67,10 +77,13 @@ tab.on('console', (m) => m.type() === 'error' && console.error(m.text()));
 await tab.goto(`http://127.0.0.1:${server.address().port}/`);
 await tab.waitForFunction(() => window.shoot);
 for (const finish of await tab.evaluate(() => window.finishes)) {
-  await mkdir(path.join(out, finish), { recursive: true });
+  await mkdir(path.join(out, finish, 'turns'), { recursive: true });
   for (const color of 'wb') for (const type of 'KQRBNP') {
     const data = await tab.evaluate((c) => window.shoot(c), [finish, color + type]);
     await writeFile(path.join(out, finish, `${color}${type}.webp`), Buffer.from(data.split(',')[1], 'base64'));
+    if (!TURNS[type]) continue;
+    const turns = await tab.evaluate((c) => window.shootTurns(c), [finish, color + type, TURNS[type]]);
+    await writeFile(path.join(out, finish, 'turns', `${color}${type}.webp`), Buffer.from(turns.split(',')[1], 'base64'));
   }
 }
 await browser.close();

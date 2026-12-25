@@ -36,6 +36,42 @@ export function iconUrl(setId, code) {
   return pieceUrl(flat ? flat.id : setId, code);
 }
 
+/**
+ * Piece sets with "turns" also have a picture of each piece from every side, in
+ * pieces/<id>/turns/: `frames` views, `step` degrees apart, in rows of `cols`.
+ * The views stop where the piece looks the same again. A pawn needs none.
+ */
+export const TURNS = {
+  K: { frames: 24, step: 7.5, cols: 8 },
+  Q: { frames: 5, step: 8, cols: 5 },
+  R: { frames: 8, step: 7.5, cols: 8 },
+  B: { frames: 48, step: 7.5, cols: 8 },
+  N: { frames: 48, step: 7.5, cols: 8 },
+};
+const turnsLoading = new Map();  // set id -> promise of its pictures
+const turnsReady = new Set();
+
+const turnsUrl = (setId, code) => new URL(`pieces/${setId}/turns/${code}.webp`, ROOT).href;
+
+/** Fetches a set's pictures from every side, if it has them, so that turning the board doesn't flicker. */
+export function loadTurns(setId) {
+  if (!registry.pieces.find((p) => p.id === setId)?.turns) return Promise.resolve();
+  if (!turnsLoading.has(setId)) {
+    const all = ['w', 'b'].flatMap((c) => Object.keys(TURNS).map((t) => {
+      const img = new Image();
+      img.src = turnsUrl(setId, c + t);
+      return img.decode().then(() => img);
+    }));
+    turnsLoading.set(setId, Promise.all(all).then(() => { turnsReady.add(setId); }, () => { turnsLoading.delete(setId); }));
+  }
+  return turnsLoading.get(setId);
+}
+
+/** Where to find a piece seen from every side, once loaded, or null. */
+export function pieceTurns(setId, code) {
+  return turnsReady.has(setId) && TURNS[code[1]] ? { ...TURNS[code[1]], url: turnsUrl(setId, code) } : null;
+}
+
 /** { size, baseY } for piece sets drawn standing up, or null for flat ones. */
 export function standingArt(setId) {
   return registry.pieces.find((p) => p.id === setId)?.standing || null;
