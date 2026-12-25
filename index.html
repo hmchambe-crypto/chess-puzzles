@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Chess</title>
-  <meta name="description" content="Chess puzzles, games against a coach, and a square-naming trainer. Works offline.">
+  <meta name="description" content="Chess puzzles that teach, games against a coach or friends, and lessons from your own games. Works offline.">
   <meta name="theme-color" content="#1f1d1b">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -19,14 +19,18 @@
   <header class="topbar">
     <div class="brand">♞</div>
     <nav class="tabs" id="mode-tabs" role="tablist">
-      <button role="tab" data-mode="puzzles">Puzzles</button>
-      <button role="tab" data-mode="coach">Play coach</button>
-      <button role="tab" data-mode="friends" id="friends-tab">Friends<span class="tab-badge" id="friends-badge" hidden></span></button>
-      <button role="tab" data-mode="squares">Squares</button>
+      <button role="tab" data-tab="today">Today</button>
+      <button role="tab" data-tab="practice">Practice</button>
+      <button role="tab" data-tab="play">Play<span class="tab-badge" id="play-badge" hidden></span></button>
+      <button role="tab" data-tab="sky">My sky</button>
     </nav>
+    <div class="segmented" id="play-switch" role="group" aria-label="Who to play" hidden>
+      <button data-mode="coach">Coach</button>
+      <button data-mode="friends">Friends<span class="tab-badge" id="friends-badge" hidden></span></button>
+    </div>
     <div class="stats" id="puzzle-stats">
       <button class="stat" id="rating-btn" aria-label="Your puzzle rating. Tap to change it"><span class="stat-label">Rating</span><span class="stat-value" id="rating">1200</span></button>
-      <div class="stat"><span class="stat-label">Streak</span><span class="stat-value" id="streak">0</span></div>
+      <div class="stat"><span class="stat-label">Days</span><span class="stat-value" id="day-streak">0</span></div>
     </div>
     <button class="icon-btn straighten" id="straighten-btn" aria-label="Straighten the board" hidden>
       <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M4 5v5h5M4.6 10A8 8 0 1 1 4 13"/></svg>
@@ -60,6 +64,10 @@
     </section>
 
     <aside class="panel">
+      <div class="session-bar" id="session-bar" hidden>
+        <div><b id="session-title"></b><span id="session-count"></span><button class="btn" id="session-stop">Stop</button></div>
+        <progress id="session-progress" max="1" value="0" aria-label="How far you are"></progress>
+      </div>
       <div class="status" id="status">
         <div class="status-title" id="status-title">Loading puzzles…</div>
         <div class="status-sub" id="status-sub"></div>
@@ -74,7 +82,7 @@
         <div class="voice-choices" id="voice-choices"></div>
       </div>
 
-      <div id="puzzle-panel">
+      <div id="puzzle-panel" hidden>
         <div class="actions three">
           <button class="btn" id="hint-btn">Hint</button>
           <button class="btn" id="solution-btn">Solution</button>
@@ -90,21 +98,38 @@
           </div>
         </div>
 
-        <div class="info" id="info" hidden>
-          <div class="info-row"><span>Puzzle rating</span><strong id="puzzle-rating">?</strong></div>
-          <div class="info-row" id="themes-row"><span>Themes</span><span id="puzzle-themes" class="themes"></span></div>
-          <a class="link" id="lichess-link" target="_blank" rel="noopener">View on Lichess</a>
+        <div class="why" id="info" hidden>
+          <b id="why-name"></b>
+          <p id="why-text"></p>
+          <p class="why-tip"><b>Spot it next time:</b> <span id="why-tip"></span></p>
+          <p class="note" id="why-back"></p>
+          <p class="note" id="why-source">Puzzle rating <strong id="puzzle-rating">?</strong> · <a class="link" id="lichess-link" target="_blank" rel="noopener">View on Lichess</a></p>
         </div>
 
         <div class="summary">
           <div><span class="stat-label">Solved</span><strong id="solved-count">0</strong></div>
           <div><span class="stat-label">Missed</span><strong id="failed-count">0</strong></div>
-          <div><span class="stat-label">Best streak</span><strong id="best-streak">0</strong></div>
+          <div><span class="stat-label">In a row</span><strong id="streak">0</strong></div>
+          <div><span class="stat-label">Best</span><strong id="best-streak">0</strong></div>
         </div>
         <div class="history" id="history" aria-label="Recent puzzles"></div>
       </div>
 
+      <div id="today-panel" hidden></div>
+      <div id="practice-panel" hidden></div>
+      <div id="sky-panel" hidden></div>
+
+      <div id="drill-panel" hidden>
+        <div class="actions" id="drill-answers"></div>
+        <div class="why" id="drill-why" hidden>
+          <p id="drill-why-text"></p>
+          <p class="why-tip"><b>In your games:</b> <span id="drill-tip"></span></p>
+        </div>
+        <button class="btn wide" id="drill-next">Skip</button>
+      </div>
+
       <div id="coach-panel" hidden>
+        <div class="card lesson" id="coach-lesson" hidden></div>
         <div class="card" id="coach-game" hidden>
           <div class="actions three">
             <button class="btn" id="coach-hint">Hint</button>
@@ -171,7 +196,7 @@
           <div class="sq-head">
             <div><span class="stat-label">Score</span><strong id="sq-score">0</strong></div>
             <div class="sq-prompt" id="sq-prompt"></div>
-            <div><span class="stat-label">Time</span><strong id="sq-time">30</strong></div>
+            <div><span class="stat-label" id="sq-time-label">Time</span><strong id="sq-time">30</strong></div>
           </div>
           <div class="timebar"><div id="sq-bar"></div></div>
           <div class="sq-options" id="sq-options"></div>
@@ -180,9 +205,12 @@
             Say it
           </button>
           <div class="sq-result" id="sq-result" hidden></div>
+          <button class="btn primary wide" id="sq-next" hidden>Next</button>
           <button class="btn wide" id="sq-stop">Stop</button>
         </div>
         <div class="card" id="sq-setup">
+          <h3>Squares</h3>
+          <select class="field" id="sq-group" aria-label="Which squares"></select>
           <h3>Game</h3>
           <div class="segmented" id="sq-game">
             <button data-v="find">Find it</button>
@@ -195,7 +223,8 @@
             <button data-v="both">Both</button>
           </div>
           <label class="row"><span>Show letters and numbers (easier)</span><input type="checkbox" id="sq-coords"></label>
-          <button class="btn primary wide" id="sq-start">Start 30-second round</button>
+          <label class="row"><span>30-second timer</span><input type="checkbox" id="sq-timer"></label>
+          <button class="btn primary wide" id="sq-start">Start</button>
           <div class="tip">
             <p><b>How squares are named:</b> the letter is the column (a to h, left to right from White's side) and the number is the row (1 to 8, counting up from White). So <b>e4</b> is column e, row 4.</p>
             <p>White's pieces start on rows 1 and 2, Black's on 7 and 8. The bottom-right corner from White's side, <b>h1</b>, is always a light square.</p>
@@ -230,10 +259,6 @@
       <div class="choices" id="style-choices"></div>
 
       <h3>Puzzles</h3>
-      <label class="row">
-        <span>Focus on</span>
-        <select id="focus-select"></select>
-      </label>
       <label class="row"><span>Show coordinates</span><input type="checkbox" id="coords-toggle"></label>
       <label class="row"><span>Go to next puzzle automatically</span><input type="checkbox" id="autonext-toggle"></label>
 
@@ -307,6 +332,8 @@
       </div>
     </div>
   </div>
+
+  <div class="toast" id="toast" role="status" hidden></div>
 
   <script type="module" src="js/app.js"></script>
 </body>
