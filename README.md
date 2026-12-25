@@ -61,6 +61,11 @@ each keep their own, and clearing website data resets it. Log in from the Friend
 See [themes/README.md](themes/README.md). In short: add a folder or file under `themes/`,
 add one line to `themes/themes.json`, and commit. The new design appears in Settings.
 
+## Change the suggested videos
+
+`puzzles/videos.json` lists the YouTube channels, their videos, and up to two picks for each skill. `start` is where in
+the video to begin, in seconds. To add a channel, add it under `channels`, its videos under `videos`, then use them under `skills`.
+
 ## Refresh the puzzles
 
 The puzzle set is built by a GitHub Action. Go to the **Actions** tab, pick **Build puzzles**,
