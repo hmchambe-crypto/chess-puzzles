@@ -7,6 +7,7 @@
 
 import { Projection } from './projection.js';
 import { Effects } from './effects.js';
+import { starArrow, starRing } from './star-arrows.js';
 
 const FILES = 'abcdefgh';
 
@@ -214,9 +215,10 @@ export class Board {
 
   // ---------- Arrows and circles ----------
 
-  /** Arrows the app shows, e.g. for "the idea": [{ from, to, color }]. */
+  /** Arrows the app shows, e.g. for "the idea": [{ from, to, color, star? }]. star draws them as constellations. */
   setAutoShapes(shapes) {
     this.autoShapes = shapes || [];
+    this.shapesAt = performance.now();
     this.renderShapes();
   }
 
@@ -246,6 +248,11 @@ export class Board {
       const col = COLORS[s.color] || s.color;
       const op = s.preview ? 0.5 : 0.8;
       const [x1, y1] = this.cell(s.from).map((v) => v + 0.5);
+      if (s.star) {
+        const age = this.animated ? performance.now() - this.shapesAt - (s.after || 0) : Infinity;
+        parts.push(s.from === s.to ? starRing(x1, y1, col, age) : starArrow([x1, y1], this.cell(s.to).map((v) => v + 0.5), col, age, s.dashed));
+        continue;
+      }
       if (s.from === s.to) {
         parts.push(`<circle cx="${x1}" cy="${y1}" r="0.44" fill="none" stroke="${col}" stroke-width="0.07" opacity="${op}"/>`);
         continue;

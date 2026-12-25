@@ -48,12 +48,17 @@ and can be added to the iPad Home Screen like a normal app.
     Quiet moves fly by, captures hit hard, and the biggest moments freeze to show other good moves before the real one lands.
     The coach's rating and the sound can be switched off. Needs iOS 16.4 or later, and iOS 26 for sound
   - Tap a move in the list (or use the arrow keys) to look back at earlier positions
+- **Play, Analyze:** open a finished game, a famous one, or a game or position pasted from anywhere, and move the pieces for both sides.
+  Stockfish shows its three best moves, how good each move was, and the mistakes in a whole game
+  - **Ask the coach** with a tap: the best move, why a move was good or bad, the threat, what's in danger, who's winning, what's next, or about any piece.
+    It plays the answer out slowly on the board, with arrows drawn as constellations, and can read it aloud
+  - It all runs on your device. The answers come from the engine and the rules of chess: there is no AI service or account behind them
 - **Play, Friends:** play people you know, over days. Log in with a code sent to your email (no password), add friends by
   username or send an invite link, and pick 1, 3 or 7 days for each move. If someone runs out of time, the other player can pause the game or end it.
   Ending it is a win, or a draw if they could never checkmate; without an answer it ends after 3 days.
   Games are saved online, there's a leaderboard for you and your friends, and you can turn on "your turn" notifications
 - **A rating for each type of game:** you enter your current ratings once, when you make an account. Games with friends move your
-  daily rating; timed coach games move your bullet, blitz, rapid or classical one, unless you use a hint, a take-back or The idea
+  daily rating; timed coach games move your bullet, blitz, rapid or classical one, unless you use a hint, a take-back, The idea or the analysis board
 - **Draw on the board:** arrows and circles with Apple Pencil, or by two-finger clicking and dragging on a trackpad
 - **Voice moves:** tap the mic (or hold the space bar on a keyboard) and say where a piece should go ("e4", "knight f3", "castle").
   If two pieces can reach that square, you pick which one. Uses the browser's speech recognition
@@ -98,6 +103,8 @@ Plain HTML, CSS and JavaScript with no build step, so GitHub Pages serves the fi
 | `js/vendor/chess.js` | Chess rules ([chess.js](https://github.com/jhlywa/chess.js)) |
 | `js/engine.js`, `js/engine-worker.js`, `js/engine-client.js` | The coach's chess engine, run in a background worker |
 | `js/coach.js`, `js/clock.js`, `js/insight.js` | Play coach, its clocks, and turning engine output into tips, ideas and reviews |
+| `js/analysis.js`, `js/explain.js`, `js/analyst.js` | The analysis board, what the coach says there, and the strong engine it uses |
+| `js/star-arrows.js`, `js/speech.js`, `js/famous.js` | Constellation arrows, reading aloud, and the famous games |
 | `js/board.js`, `js/projection.js`, `js/orbit.js`, `js/effects.js` | The board: input and pieces, the 3D view, turning it, and move effects |
 | `js/sunboard.js` | The sun that goes around the 3D board, and the light and shadows it makes |
 | `js/video/` | Highlight videos: `director.js` picks the moments, `scene.js` draws them, `soundtrack.js` makes the music, `export.js` writes the file |

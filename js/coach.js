@@ -850,6 +850,23 @@ export class CoachMode {
       ${moments ? `<div class="moments-title">Key moments (tap to see the idea)</div><div class="moments">${moments}</div>` : ''}`;
   }
 
+  // ----- Analysis board -----
+
+  /** The game as the analysis board wants it, or null. Opening one that's still going counts as help. */
+  forAnalysis() {
+    const g = this.g;
+    if (!g || !g.moves.length) return null;
+    return { id: (g.id ||= crypto.randomUUID()), title: 'You against the coach', startFen: g.startFen, moves: g.moves.slice(), color: g.color, vs: 'the coach', result: g.result, at: Date.now(),
+      onOpen: () => { if (this.playing() && this.g === g) { g.helped = true; this.ctx.save(); } } };
+  }
+
+  analyze() {
+    const game = this.forAnalysis();
+    if (!game) return;
+    game.onOpen();
+    this.ctx.analyze({ ...game, me: game.color, ply: this.shownPly() });
+  }
+
   // ----- Video -----
 
   async makeVideo() {
@@ -959,6 +976,7 @@ export class CoachMode {
     $('coach-resign').disabled = !this.playing();
     $('coach-idea').disabled = !g || this.shownPly() === 0 || this.thinking;
     $('coach-review').disabled = !g || g.moves.length < 2 || this.reviewing || (this.playing() && this.thinking);
+    $('coach-analyze').disabled = !g || !g.moves.length || (this.playing() && this.thinking);
     $('coach-video').disabled = !g || g.moves.length < 2 || (this.playing() && this.thinking);
     this.renderReview();
     this.renderClocks();
@@ -1040,7 +1058,7 @@ export class CoachMode {
     const kind = this.ratingKind(tc);
     const mine = this.ctx.ratings.get(kind);
     $('coach-time-note').textContent = describeControl(tc) + (mine === null ? ''
-      : ` Counts toward your ${kind} rating (${mine}), unless you use a hint, a take-back or “The idea”.`);
+      : ` Counts toward your ${kind} rating (${mine}), unless you use a hint, a take-back, “The idea” or the analysis board.`);
     $('coach-tips').checked = s.tips;
   }
 
@@ -1106,6 +1124,7 @@ export class CoachMode {
     $('coach-take').addEventListener('click', () => this.takeBack());
     $('coach-idea').addEventListener('click', () => this.explainShown());
     $('coach-review').addEventListener('click', () => this.review());
+    $('coach-analyze').addEventListener('click', () => this.analyze());
     $('coach-video').addEventListener('click', () => this.makeVideo());
     $('coach-new').addEventListener('click', () => {
       $('coach-setup').hidden = false;

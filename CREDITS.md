@@ -3,6 +3,7 @@
 - **Puzzles:** [Lichess puzzle database](https://database.lichess.org/#puzzles), released under CC0 (public domain).
 - **Opening book** (`openings/openings.json`): the names come from [Lichess's table of chess openings](https://github.com/lichess-org/chess-openings), released under CC0 (public domain), via the `chess-openings-graph` package (MIT). Built by `scripts/build_openings.mjs`.
 - **Move rules:** [chess.js](https://github.com/jhlywa/chess.js) by Jeff Hlywa, BSD-2-Clause license (see `js/vendor/chess.js-LICENSE.txt`).
+- **Analysis engine** (`js/vendor/stockfish-19-lite-single.*`): [Stockfish](https://github.com/official-stockfish/Stockfish) by the Stockfish developers, in the unmodified [Stockfish.js](https://github.com/nmrugg/stockfish.js) 19.0.2 build by Nathan Rugg and Chess.com, GPLv3 (see `js/vendor/stockfish-LICENSE.txt`). Source: https://github.com/nmrugg/stockfish.js/tree/v19.0.2
 - **Accounts and online games:** [supabase-js](https://github.com/supabase/supabase-js), MIT license (see `js/vendor/supabase.js-LICENSE.txt`).
 - **Cburnett pieces** (`themes/pieces/cburnett/`): by [Colin M.L. Burnett](https://en.wikipedia.org/wiki/User:Cburnett), GPLv2 or later, taken from [Lichess](https://github.com/lichess-org/lila) (via the `@lichess-org/chessground` package). A `viewBox` was added to each file so it scales.
 - **3D pieces** (`themes/pieces/staunton3d/`, `themes/pieces/night3d/`) **and sounds:** made for this project. The pieces are drawn by `scripts/pieces3d/` with [three.js](https://threejs.org) (MIT).

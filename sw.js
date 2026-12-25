@@ -3,22 +3,27 @@
 // so a new version shows up the next time the app is opened
 // (or right away, if nothing has been touched yet: see js/app.js).
 // Bump VERSION when you want every device to drop its old cache.
-const VERSION = 'v27';
+const VERSION = 'v28';
 const CACHE = `chess-puzzles-${VERSION}`;
 
 // Not js/vendor/supabase.js: it's large and only needed online, so it's saved the first time it's used.
+// The big engine (js/vendor/stockfish*) is saved below, where a failed download doesn't stop the update.
 const SHELL = [
   './',
   'index.html',
   'manifest.webmanifest',
   'css/app.css',
+  'js/analysis.js',
+  'js/analyst.js',
   'js/app.js',
   'js/board.js',
   'js/chess-util.js',
   'js/clock.js',
   'js/coach.js',
   'js/drills.js',
+  'js/explain.js',
   'js/explorer.js',
+  'js/famous.js',
   'js/effects.js',
   'js/engine.js',
   'js/engine-client.js',
@@ -34,7 +39,9 @@ const SHELL = [
   'js/pages.js',
   'js/session.js',
   'js/skills.js',
+  'js/speech.js',
   'js/squares.js',
+  'js/star-arrows.js',
   'js/voice.js',
   'js/progress.js',
   'js/orbit.js',
@@ -100,7 +107,7 @@ self.addEventListener('install', (event) => {
     const cache = await caches.open(CACHE);
     await cache.addAll(SHELL.map((u) => new Request(u, { cache: 'no-cache' })));
     // Theme files are cached one by one so a single missing file doesn't break install.
-    const extra = await themeFiles();
+    const extra = [...await themeFiles(), 'js/vendor/stockfish-19-lite-single.js', 'js/vendor/stockfish-19-lite-single.wasm'];
     await Promise.all(extra.map((u) => cache.add(new Request(u, { cache: 'no-cache' })).catch(() => {})));
     await self.skipWaiting();
   })());

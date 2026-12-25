@@ -79,12 +79,12 @@ function along(chess, from, [df, dr]) {
   return seen;
 }
 
-const pieces = (chess, color) => Object.entries(positionMap(chess))
+export const pieces = (chess, color) => Object.entries(positionMap(chess))
   .filter(([, code]) => code[0] === color)
   .map(([square, code]) => ({ square, color, type: code[1].toLowerCase() }));
 
 /** Things of theirs that the piece on `from` attacks and that are worth attacking. */
-function targets(chess, from) {
+export function targets(chess, from) {
   const me = chess.get(from);
   return pieces(chess, other(me.color)).filter((p) => {
     if (p.type === 'p' || !chess.attackers(p.square, me.color).includes(from)) return false;
@@ -93,7 +93,7 @@ function targets(chess, from) {
 }
 
 /** A line on which `color` pins or skewers something: { by, front, behind }, or null. Looks at the piece on `first` before the others. */
-function lineUp(chess, color, wanted, first) {
+export function lineUp(chess, color, wanted, first) {
   for (const p of pieces(chess, color).sort((a, b) => (b.square === first) - (a.square === first))) {
     for (const dir of LINES[p.type] || []) {
       const [front, behind] = along(chess, p.square, dir);
@@ -108,9 +108,9 @@ function lineUp(chess, color, wanted, first) {
 }
 
 /** A line piece behind the move that now attacks something it didn't before. */
-function uncovered(before, after, move) {
+export function uncovered(before, after, move) {
   for (const p of pieces(after, move.color)) {
-    if (p.square === move.to || !LINES[p.type]) continue;
+    if (p.square === move.to || !LINES[p.type] || !before.get(p.square)) continue;  // not the rook that just castled
     const old = new Set(targets(before, p.square).map((t) => t.square));
     const hit = targets(after, p.square).find((t) => !old.has(t.square));
     if (hit) return { by: p, hit };

@@ -531,7 +531,7 @@ body:is(.coach-board, [data-mode="puzzles"], [data-mode="today"]) .material {
 .sound-list .btn::before { content: "▶"; font-size: 11px; margin-right: 8px; color: var(--accent); }
 
 /* ---------- Mode panels ---------- */
-#puzzle-panel, #coach-panel, #squares-panel, #friends-panel, #fr-body, #today-panel, #practice-panel, #drill-panel { display: flex; flex-direction: column; gap: 12px; }
+#puzzle-panel, #coach-panel, #squares-panel, #friends-panel, #fr-body, #today-panel, #practice-panel, #drill-panel, #an-main, #an-picker { display: flex; flex-direction: column; gap: 12px; }
 .card { background: var(--surface); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
 .card h3 { margin: 4px 0 0; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
 .card .row { background: var(--bg); margin: 0; }
@@ -884,6 +884,48 @@ body[data-mode="sky"] .panel { width: 100%; max-height: none; }
 .watch-title { font-weight: 600; font-size: 15px; line-height: 1.25; overflow-wrap: anywhere; }
 .watch-facts, .watch-why { font-size: 13px; color: var(--muted); }
 
+/* ---------- Analysis board (js/analysis.js) ---------- */
+.an-row { display: flex; gap: 8px; }
+.an-row .btn { flex: 1; min-width: 0; min-height: 44px; padding: 8px 4px; font-size: 16px; }
+.an-head { display: flex; align-items: center; justify-content: space-between; }
+.an-head h3 { margin: 0; }
+.an-head .btn { min-height: 44px; padding: 6px 12px; font-size: 15px; }
+.an-ask { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.an-ask .btn { min-height: 44px; padding: 8px 6px; font-size: 15px; }
+.an-ask .btn:last-child { grid-column: 1 / -1; }
+.an-ask .busy { outline: 3px solid var(--accent); outline-offset: -3px; animation: pulse 1.2s ease-in-out infinite; }
+.an-talk { border-left: 6px solid var(--accent); }
+.an-says { display: grid; gap: 4px; max-height: 260px; overflow-y: auto; position: relative; }
+.say {
+  border: 0; background: none; text-align: left; font: inherit; line-height: 1.4; color: var(--muted); cursor: pointer;
+  padding: 8px 10px; border-radius: 10px; min-height: 44px;
+}
+.say.now { background: var(--bg); color: var(--text); font-size: 17px; }
+.an-lines { display: grid; gap: 6px; }
+.an-line {
+  display: flex; align-items: center; gap: 10px; text-align: left; border: 0; border-radius: 10px; background: var(--bg); color: var(--text);
+  padding: 6px 10px; min-height: 48px; cursor: pointer; font: inherit;
+}
+.an-line > span { display: grid; min-width: 0; }
+.an-line > span b { font-size: 15px; }
+.an-line small { color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ev { flex: none; min-width: 50px; text-align: center; border-radius: 7px; padding: 4px 6px; font-size: 14px; font-variant-numeric: tabular-nums; }
+.ev.w { background: #f2f0ea; color: #222; }
+.ev.b { background: #403d39; color: #f2f0ea; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .25); }
+.an-list { display: grid; gap: 6px; }
+#an-moves { max-height: 260px; position: relative; }
+.moves .gap { color: var(--muted); cursor: default; display: flex; align-items: center; }
+.variation { grid-column: 1 / -1; border-left: 3px solid var(--accent); margin: 2px 0 4px 6px; padding-left: 8px; display: flex; flex-wrap: wrap; align-items: center; }
+#an-text { font-size: 16px; resize: vertical; }
+#an-error:empty { display: none; }
+/* Constellation arrows (js/star-arrows.js) */
+.cst.draw .ln path { stroke-dasharray: 1; animation: star-line .55s ease-out both; animation-delay: inherit; }
+.cst.draw .fade { animation: star-in .5s ease-out both; }
+.cst.draw .st { transform-box: fill-box; transform-origin: center; animation: star-pop .4s cubic-bezier(.2, 1.6, .4, 1) both; }
+@keyframes star-line { from { stroke-dashoffset: 1; opacity: 0; } 10% { opacity: 1; } to { stroke-dashoffset: 0; } }
+@keyframes star-in { from { opacity: 0; } }
+@keyframes star-pop { from { transform: scale(0); opacity: 0; } }
+
 /* ---------- Phones ---------- */
 /* Captured pieces: a line for each side, sorted into groups. */
 @media (orientation: portrait) and (max-width: 560px), (orientation: landscape) and (max-height: 480px) {
@@ -968,7 +1010,7 @@ body[data-mode="sky"] .panel { width: 100%; max-height: none; }
   .op-move.in .op-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }  /* the book icon says it */
   .op-name { font-size: 14px; }
   .op-moves { font-size: 13px; margin-top: 0; }
-  #puzzle-panel, #coach-panel, #squares-panel, #friends-panel, #fr-body, #today-panel, #practice-panel, #drill-panel { gap: 8px; }
+  #puzzle-panel, #coach-panel, #squares-panel, #friends-panel, #fr-body, #today-panel, #practice-panel, #drill-panel, #an-main, #an-picker { gap: 8px; }
   .btn { min-height: 46px; padding: 10px 12px; font-size: 16px; }
   .actions, .actions.three { gap: 8px; }
   .actions.three .btn { padding: 10px 4px; font-size: 15px; }
@@ -981,6 +1023,13 @@ body[data-mode="sky"] .panel { width: 100%; max-height: none; }
   .session-bar { gap: 2px; }
   body:has(.session-bar:not([hidden])) .board-area { --below: 236px; }
   #play-switch { margin: 0 auto; }
+  #play-switch button { padding: 0 9px; font-size: 15px; }
+  /* Only the sentence being said, so the board, the words and the buttons share one screen. */
+  body[data-mode="analysis"] .board-area { --below: 215px; }
+  .an-says { max-height: 132px; }
+  .say { padding: 5px 8px; }
+  .say:not(.now) { display: none; }
+  .say.now { font-size: 16px; }
   #play-switch:not([hidden]) ~ .straighten span { display: none; }
   /* The list and the start button come before the board's own details. */
   .why { padding: 12px 14px; }
@@ -1015,10 +1064,10 @@ body[data-mode="sky"] .panel { width: 100%; max-height: none; }
   .topbar:has(#play-switch:not([hidden])) .tabs button { padding: 4px 2px; }
   body.no-game .panel { flex: 1; }
   #play-switch { position: absolute; top: 48px; left: 0; right: 0; }
-  .layout:has(#coach-panel:not([hidden]), #friends-panel:not([hidden])) .panel { margin-top: 96px; }
+  .layout:has(#coach-panel:not([hidden]), #friends-panel:not([hidden]), #analysis-panel:not([hidden])) .panel { margin-top: 96px; }
   body[data-mode="coach"] .panel:has(#coach-game[hidden]) .voice-bar { display: none; }
   .btn { min-height: 44px; padding: 8px 12px; font-size: 15px; }
-  #puzzle-panel, #coach-panel, #squares-panel, #friends-panel, #fr-body, #today-panel, #practice-panel, #drill-panel { gap: 8px; }
+  #puzzle-panel, #coach-panel, #squares-panel, #friends-panel, #fr-body, #today-panel, #practice-panel, #drill-panel, #an-main, #an-picker { gap: 8px; }
 }
 
 /* For people who asked their device for less movement. */
