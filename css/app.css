@@ -68,7 +68,7 @@ button, select, input, label, summary, a { touch-action: manipulation; }  /* tap
   padding: 0 var(--gap);
   flex: none;
 }
-.brand { font-weight: 700; font-size: 24px; white-space: nowrap; }
+.brand { width: 52px; height: 52px; flex: none; border-radius: 22.5%; box-shadow: 0 0 0 1px rgb(159 210 255 / .35); }
 .tabs {
   flex: 1; display: flex; gap: 4px; background: var(--surface); padding: 4px; border-radius: 12px;
   max-width: 420px; min-width: 0;
@@ -906,6 +906,7 @@ body[data-mode="sky"] .panel { width: 100%; max-height: none; }
   html { scroll-padding-bottom: calc(var(--safe-b) + var(--tabs-h) + 8px); }
   /* Grows with the page, so the last button can scroll clear of the tabs. */
   body { height: auto; padding-bottom: calc(var(--safe-b) + var(--tabs-h)); }
+  .brand { width: 42px; height: 42px; }
   .topbar .stats { margin-left: 0; flex: 1; justify-content: center; }
   .topbar .icon-btn { margin-left: auto; }
   .tabs {
