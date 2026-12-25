@@ -539,7 +539,9 @@ export class CoachMode {
     const kind = this.ratingKind(g.tc);
     const was = this.ctx.ratings.get(kind);
     if (!kind || was === null || g.helped || g.takebacks || g.moves.length < 2) return;
-    const done = await this.ctx.ratings.coachGame({ kind, coachRating: this.level(g.level).rating, result: g.result });
+    const done = await this.ctx.ratings.coachGame({ kind, coachRating: this.level(g.level).rating, color: g.color, moves: g.moves.slice(),
+      end: /resigned/.test(g.reason) ? 'resign' : /ran out of time/.test(g.reason) ? 'time' : 'board' });
+    if (done?.rejected) return;
     g.rated = done
       ? `${g.tc.name} rating ${done.rating} (${done.change > 0 ? '+' : done.change < 0 ? '−' : ''}${Math.abs(done.change)}).`
       : `Your ${kind} rating will update when you’re back online.`;

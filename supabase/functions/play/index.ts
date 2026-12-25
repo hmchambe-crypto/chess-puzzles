@@ -17,9 +17,9 @@ const CORS = {
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: CORS });
 
 // Actions passed straight to the database function of the same name, as the player.
-const ACTIONS = ['add_friend', 'answer_friend', 'challenge', 'join_invite', 'answer_challenge', 'resign', 'offer_draw'];
+const ACTIONS = ['add_friend', 'answer_friend', 'challenge', 'join_invite', 'answer_challenge', 'resign', 'offer_draw', 'answer_timeout', 'resume_clock'];
 
-type Done = { match?: string; notify?: string; event?: string; error?: string };
+type Done = { match?: string; notify?: string; event?: string; error?: string; status?: number; game?: unknown };
 
 const TEXT: Record<string, (who: string) => string> = {
   move: (who) => `${who} moved. It's your turn.`,
@@ -31,6 +31,9 @@ const TEXT: Record<string, (who: string) => string> = {
   resigned: (who) => `${who} resigned. You won!`,
   draw: (who) => `${who} accepted the draw.`,
   draw_offer: (who) => `${who} offered a draw.`,
+  paused: (who) => `Your time ran out, but ${who} paused the game. Move whenever you're ready.`,
+  resumed: (who) => `${who} started the clock again. It's your turn.`,
+  time_up: (who) => `Your time ran out, and ${who} ended the game.`,
   friend_request: (who) => `${who} wants to be friends.`,
   friends: (who) => `You and ${who} are now friends.`,
 };
@@ -97,6 +100,35 @@ async function move(player: string, args: { match: string; ply: number; move: st
   return error ? { error: error.message } : data;
 }
 
+const KINDS = ['bullet', 'blitz', 'rapid', 'classical'];
+const COACHES = [300, 500, 700, 900, 1200, 1500, 1900];  // LEVELS in js/engine.js
+
+/**
+ * Replays a finished timed game against the coach, and counts what really
+ * happened on the board. Resigning and running out of time aren't on the board,
+ * so for those it goes by what the app says.
+ */
+async function coachGame(player: string, args: { id: string; kind: string; coach_rating: number; color: string; moves: string[]; end: string }): Promise<Done> {
+  const bad = { error: "That game can't be counted.", status: 422 };  // the app won't send it again
+  const { id, kind, coach_rating, color, moves, end } = args;
+  if (!/^[0-9a-f-]{36}$/.test(String(id)) || !KINDS.includes(kind) || !COACHES.includes(coach_rating) || !['w', 'b'].includes(color)
+    || !Array.isArray(moves) || moves.length < 2 || moves.length > 1000) return bad;
+  const chess = new Chess();
+  try {
+    for (const u of moves) chess.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] });
+  } catch {
+    return bad;
+  }
+  let winner;
+  if (chess.isCheckmate()) winner = chess.turn() === 'w' ? 'b' : 'w';
+  else if (chess.isGameOver()) winner = 'draw';
+  else if (end === 'resign') winner = color === 'w' ? 'b' : 'w';
+  else if (end === 'time') winner = 'time';
+  else return bad;
+  const { data, error } = await admin.rpc('commit_coach_game', { game: id, player, kind, coach_rating, color, moves, winner });
+  return error ? { error: error.message } : { game: data };
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: CORS });
   try {
@@ -110,6 +142,8 @@ Deno.serve(async (req) => {
     let done: Done;
     if (action === 'move') {
       done = await move(user.id, args);
+    } else if (action === 'coach_game') {
+      done = await coachGame(user.id, args);
     } else if (ACTIONS.includes(action)) {
       const asPlayer = createClient(URL_, Deno.env.get('SUPABASE_ANON_KEY')!, {
         auth: { persistSession: false }, global: { headers: { Authorization: `Bearer ${token}` } },
@@ -119,10 +153,10 @@ Deno.serve(async (req) => {
     } else {
       return json({ error: 'Unknown action.' }, 400);
     }
-    if (done.error) return json({ error: done.error }, 400);
+    if (done.error) return json({ error: done.error }, done.status ?? 400);
     // Send the notification after answering, so moves feel quick.
     EdgeRuntime.waitUntil(notify(done, user.id).catch((err) => console.error(err)));
-    return json({ match: done.match ?? null });
+    return json({ match: done.match ?? null, game: done.game ?? null });
   } catch (err) {
     console.error(err);
     return json({ error: 'Something went wrong. Try again.' }, 500);
