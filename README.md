@@ -27,6 +27,7 @@ and can be added to the iPad Home Screen like a normal app.
 - A 3D look: a tilted board with standing pieces that hop, knock each other off and topple the king at checkmate.
 - Turn the 3D board for a better view: hold one finger and drag another, twist two fingers, or drag an empty square. **Straighten** puts it back.
   Settings can switch to a flat board, flat pieces, or no effects
+- Live space backgrounds: Orion, the Milky Way, a flight through the stars or a ringed planet (Settings, App style)
 - A night look where White's moves glow blue and Black's glow orange, with light trails; wood and classic looks are in Settings
 - Its own sound for moves, captures, castling, check, promotion, checkmate and more, with buttons in Settings to hear each one
 - Swappable piece sets, boards and app colors in Settings, remembered on your device

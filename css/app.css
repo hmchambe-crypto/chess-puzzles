@@ -393,6 +393,10 @@ body:is(.coach-board, [data-mode="puzzles"], [data-mode="today"]) .material {
   background-size: 260px 260px;
   animation: drift 40s linear infinite;
 }
+/* A live background (js/sky.js) takes the place of the plain stars. */
+#live-sky { position: fixed; top: 0; left: 0; z-index: -1; width: 100%; height: 100vh; height: 100lvh; pointer-events: none; visibility: hidden; }
+.live-sky #live-sky { visibility: visible; }
+.live-sky body::before, .live-sky body::after { display: none; }
 @keyframes drift { to { transform: translateY(260px); } }
 
 /* ---------- Panel ---------- */

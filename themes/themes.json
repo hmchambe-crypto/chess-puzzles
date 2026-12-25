@@ -15,6 +15,10 @@
   ],
   "styles": [
     { "id": "night", "name": "Night Sky" },
+    { "id": "orion", "name": "Orion" },
+    { "id": "milkyway", "name": "Milky Way" },
+    { "id": "starflight", "name": "Starflight" },
+    { "id": "planet", "name": "Ringed Planet" },
     { "id": "dark", "name": "Dark" },
     { "id": "light", "name": "Light" },
     { "id": "midnight", "name": "Midnight" }

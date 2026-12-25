@@ -92,7 +92,10 @@ export async function getBoard(id) {
 }
 
 export async function getStyle(id) {
-  return getJson(new URL(`styles/${id}.json`, ROOT).href);
+  const url = new URL(`styles/${id}.json`, ROOT).href;
+  const style = await getJson(url);
+  // An optional "picture", shown in Settings, is relative to the styles folder.
+  return { ...style, pictureUrl: style.picture ? new URL(style.picture, url).href : null };
 }
 
 /** Falls back to the first registered entry if a saved id no longer exists. */
@@ -135,6 +138,15 @@ function luminance(hex) {
 /** Text that's easy to read on a color: white if it stands out enough, or else near black. */
 const textOn = (hex) => (1.05 / (luminance(hex) + 0.05) >= 4.5 ? '#ffffff' : '#0b0d12');
 
+let wantedSky = null;
+
+/** Live backgrounds are only loaded by the styles that have one. Until then, or if it fails, the plain stars show. */
+function applySky(sky) {
+  if (!sky && !wantedSky) return;
+  wantedSky = sky;
+  import('./sky.js').then((m) => m.showSky(wantedSky), (err) => console.warn('No live background', err));
+}
+
 export async function applyStyle(id) {
   const st = await getStyle(id);
   const s = document.documentElement.style;
@@ -143,6 +155,7 @@ export async function applyStyle(id) {
   for (const key of ['accent', 'good', 'bad']) if (st[key]) s.setProperty(`--on-${key}`, textOn(st[key]));
   s.setProperty('--focus', luminance(st.background) < 0.2 ? '#f5c52b' : '#262421');
   document.documentElement.classList.toggle('stars', Boolean(st.stars));
+  applySky(st.sky || null);
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', st.background);
   return st;
 }
