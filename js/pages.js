@@ -149,7 +149,7 @@ export function lessonHtml({ found, progress }) {
 /** Where each star sits in its group's patch of sky, in percent. Neighbors zigzag so their names have room. */
 const PLACES = {
   mates: [[11, 50], [30, 14], [50, 48], [70, 16], [89, 50]],
-  win: [[9, 46], [25, 14], [42, 50], [58, 14], [75, 48], [91, 16]],
+  win: [[11, 46], [27, 14], [42, 50], [58, 14], [73, 48], [88, 16]],
   safety: [[18, 18], [50, 50], [82, 18]],
   board: [[13, 16], [38, 50], [63, 18], [88, 50]],
 };
