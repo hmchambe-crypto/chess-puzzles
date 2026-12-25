@@ -12,5 +12,6 @@
 - **Music in videos:** made for this project, in code.
 - **Constellation pieces** (`themes/pieces/constellation/`): made for this project, drawn by `scripts/constellation/draw.mjs`.
 - **The Moon** (`themes/skies/`, `themes/styles/moon.webp`): NASA's Scientific Visualization Studio, [CGI Moon Kit](https://svs.gsfc.nasa.gov/4720), from Lunar Reconnaissance Orbiter data. Turned into pictures of the near side by `scripts/moon/bake.py`.
+- **The flying saucer** (`themes/effects/ufo.webp`): made for this project, drawn by `scripts/ufo/bake.py`.
 - **App icon:** made for this project, drawn by `scripts/icon/render.mjs`.
 - **Board colors and app styles:** made for this project.

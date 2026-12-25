@@ -66,7 +66,7 @@ export class Explorer {
     await wait(pause);
     while (run === this.run && this.ply < this.line.length) {
       this.go(this.ply + 1);
-      await wait(900);
+      await wait(900 + board.showLeft());
     }
     if (run === this.run) board.setInteractive(true);
   }

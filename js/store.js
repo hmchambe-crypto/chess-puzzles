@@ -17,6 +17,7 @@ const DEFAULTS = {
     shadows: 'medium',  // 'short', 'medium' or 'long'
     sunLine: false,   // show the line the sun follows
     effects: true,  // hops, chips and rings when pieces move
+    captures: 'ufo',  // 'ufo': on the 3D board a UFO takes captured pieces away. 'normal': they are knocked off
     board: 'night',
     style: 'night',
     coords: true,

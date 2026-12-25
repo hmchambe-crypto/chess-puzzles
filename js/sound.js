@@ -145,6 +145,54 @@ function bell(t, freq, duration, gain) {
   tone(t, freq * 3.9, duration * 0.25, gain * 0.15);
 }
 
+/** Something heavy hitting the board: a crack, a boom small speakers can still play, then falling bits. `p` is about 1. */
+function boom(t, p) {
+  hiss(t, 2600, 0.07, 0.6, 0.5);
+  hiss(t, 420 / p, 0.4 * p, 1, 0.5);
+  hiss(t + 0.02, 160, 0.6 * p, 0.9, 0.7);
+  tone(t, 210 / p, 0.45 * p, 0.7, { to: 48, attack: 0.002 });
+  tone(t, 330 / p, 0.2, 0.3, { type: 'triangle', to: 90, attack: 0.002 });
+  for (let i = 0; i < 5 + p * 5; i++) hiss(t + 0.16 + Math.random() * 0.6 * p, 1500 + Math.random() * 3000, 0.03, 0.14, 2);
+}
+
+/** Something falling fast, louder as it comes. */
+function whoosh(t, length) {
+  const src = ctx.createBufferSource();
+  src.buffer = noise;
+  const f = ctx.createBiquadFilter();
+  f.type = 'bandpass';
+  f.Q.value = 1.4;
+  f.frequency.setValueAtTime(1900, t);
+  f.frequency.exponentialRampToValueAtTime(420, t + length);
+  src.connect(f).connect(envelope(t, length * 0.94, length + 0.03, 0.42));
+  src.start(t, 0, length + 0.05);
+}
+
+/**
+ * A flying saucer: a wavering hum that climbs while its beam is on and zips away,
+ * then the whoosh of what falls after it. `k` below 1 is a quicker visit.
+ */
+function saucer(t, k) {
+  const end = 1.2 * k;
+  for (const [f, gain, type] of [[330, 0.2, 'sine'], [496, 0.09, 'triangle']]) {
+    const osc = ctx.createOscillator(), wobble = ctx.createOscillator(), depth = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(f, t);
+    osc.frequency.setValueAtTime(f, t + 0.45 * k);
+    osc.frequency.exponentialRampToValueAtTime(f * 2.4, t + end);
+    osc.frequency.exponentialRampToValueAtTime(f * 6, t + end + 0.3 * k);
+    wobble.frequency.value = 11;
+    depth.gain.value = f * 0.06;
+    wobble.connect(depth).connect(osc.frequency);
+    osc.connect(envelope(t, 0.3 * k, end + 0.32 * k, gain));
+    for (const o of [osc, wobble]) {
+      o.start(t);
+      o.stop(t + end + 0.4 * k);
+    }
+  }
+  whoosh(t + end, 0.52 * k);
+}
+
 const SOUNDS = {
   move: (t) => knock(t, 0.96 + Math.random() * 0.1),
   capture: (t) => {
@@ -184,19 +232,28 @@ const SOUNDS = {
   loss: (t) => [[392, 0], [330, 0.2], [262, 0.4]].forEach(([f, d]) => tone(t + d, f, 0.55, 0.24, { type: 'triangle', attack: 0.01 })),
   lowtime: (t) => [0, 0.16, 0.32].forEach((d) => tone(t + d, 1320, 0.09, 0.22, { type: 'triangle' })),
   draw: (t) => [[440, 0], [440, 0.2]].forEach(([f, d]) => bell(t + d, f, 0.4, 0.2)),
+  // Captures on the 3D board, when a UFO comes for them (js/ufo.js).
+  saucer: (t) => saucer(t, 1),
+  saucerQuick: (t) => saucer(t, 0.61),
+  boom: (t) => boom(t, 0.95),
+  boomBig: (t) => boom(t, 1.35),
 };
 
 /** Names and labels for the "hear them" buttons in Settings. */
 export const SOUND_LIST = [
   ['move', 'Move'], ['capture', 'Capture'], ['castle', 'Castle'], ['check', 'Check'], ['promote', 'Promotion'],
   ['mate', 'Checkmate'], ['solved', 'Puzzle solved'], ['wrong', 'Wrong move'], ['win', 'Win'], ['loss', 'Loss'], ['draw', 'Draw'], ['lowtime', 'Low on time'],
+  ['saucer', 'UFO'], ['boom', 'Crash landing'],
 ];
 
 // How much to turn each sound up, so they are all about equally loud.
 const LEVELS = {
   move: 7, capture: 4, castle: 2.8, check: 1.7, promote: 2.4, mate: 1.7,
   solved: 2, wrong: 2.6, win: 1.8, loss: 2.4, draw: 2.5, lowtime: 5,
+  saucer: 1.1, saucerQuick: 1.1, boom: 2.2, boomBig: 3,
 };
+
+const playing = new Map();  // name -> the volume of the last time it played, so that it can be cut short
 
 /** Plays a sound from the list, `delay` ms from now. Resolves with whether it could play. */
 export async function play(name, delay = 0) {
@@ -213,6 +270,7 @@ export async function play(name, delay = 0) {
     out.gain.value = LEVELS[name];
     out.connect(master);
     const volume = out;
+    playing.set(name, volume);
     setTimeout(() => volume.disconnect(), wait * 1000 + 3000);  // longer than any sound
     try {
       SOUNDS[name](ctx.currentTime + 0.005 + wait);
@@ -222,6 +280,15 @@ export async function play(name, delay = 0) {
     return true;
   } catch {
     return false;  // audio not available
+  }
+}
+
+/** Cuts a sound short, if it is still playing. */
+export function stop(name) {
+  try {
+    playing.get(name)?.gain.setTargetAtTime(0, ctx.currentTime, 0.03);
+  } catch {
+    // The audio it played in is gone.
   }
 }
 
@@ -255,4 +322,24 @@ export function soundsFor(move) {
 export function playMove(enabled, move, delay = 0) {
   if (!enabled || !move) return;
   for (const name of soundsFor(move)) play(name, delay);
+}
+
+/**
+ * The sounds of a capture that a UFO comes for, played as each part happens (see js/ufo.js).
+ * A 'cut' is a show that ended early, or didn't start after all: then the move sounds as usual.
+ */
+export function playUfo(enabled, event, { move, quick, big }) {
+  if (event === 'cut') {
+    stop('saucer');
+    stop('saucerQuick');
+    playMove(enabled, move);
+  } else if (!enabled) {
+    return;
+  } else if (event === 'start') {
+    play(quick ? 'saucerQuick' : 'saucer');
+  } else if (event === 'smash') {
+    play('capture');
+  } else {
+    for (const name of soundsFor(move)) play(name === 'capture' ? (big ? 'boomBig' : 'boom') : name);
+  }
 }
