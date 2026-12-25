@@ -17,7 +17,6 @@ const DEFAULTS = {
     autoNext: false,
     focus: 'all',
     voice: true,
-    mode: 'puzzles',
   },
   // coach and squares are added by their modes (see coach.js and squares.js),
   // and sync by progress.js.

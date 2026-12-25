@@ -1,13 +1,17 @@
 // "Learn the squares": a quick game for learning square names.
 // Find it: a square name is shown, tap that square.
 // Name it: a square lights up, pick (or say) its name.
+// Squares come in groups, starting with the four in the center. The ones you
+// get wrong come up more often, and the timer is off unless you turn it on.
 
 import * as voice from './voice.js';
+import { SQUARE_GROUPS } from './learn.js';
+import { skill } from './skills.js';
 
 const FILES = 'abcdefgh';
 const ROUND_MS = 30000;
-const ALL = [];
-for (const f of FILES) for (let r = 1; r <= 8; r++) ALL.push(f + r);
+const ROUND = 10;  // squares in a round without the timer
+const ALL = SQUARE_GROUPS.all64;
 
 const $ = (id) => document.getElementById(id);
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
@@ -25,7 +29,24 @@ export class SquaresMode {
   get s() {
     const st = this.ctx.state;
     st.squares ||= { game: 'find', side: 'w', coords: false, best: {} };
+    st.squares.group ||= 'auto';
+    st.squares.timer ??= false;
     return st.squares;
+  }
+
+  /** The group being learned: the chosen one, or the first that isn't finished. */
+  group() {
+    if (this.forced) return this.forced;
+    return this.s.group === 'auto' ? this.ctx.learn.squareGroup() : this.s.group;
+  }
+
+  /** The next square: any in the group, but weak ones much more often. */
+  pickSquare() {
+    const { learn } = this.ctx;
+    const pool = SQUARE_GROUPS[this.group()].filter((sq) => sq !== this.target);
+    const weight = (sq) => 1 / (1 + learn.squareBox(sq)) ** 2;
+    let roll = Math.random() * pool.reduce((sum, sq) => sum + weight(sq), 0);
+    return pool.find((sq) => (roll -= weight(sq)) < 0) || pool.at(-1);
   }
 
   bestKey() {
@@ -60,17 +81,32 @@ export class SquaresMode {
     $('sq-setup').hidden = false;
     $('sq-play').hidden = true;
     const best = this.s.best[this.bestKey()] || 0;
-    this.ctx.setStatus('Learn the squares', best ? `Your best for this game: ${best}` : 'Get as many as you can in 30 seconds.', '');
+    const g = skill(this.group());
+    this.ctx.setStatus(`Squares: ${g.name}`, this.s.timer
+      ? (best ? `Your best for this game: ${best}` : 'Get as many as you can in 30 seconds.')
+      : `${ROUND} squares from ${g.what}. No timer.`, '');
   }
 
   // ----- Round -----
 
-  start() {
+  /** A round without the timer, as one step of a longer practice. */
+  startStep(group) {
+    this.forced = group || null;
+    this.start({ timer: false });
+  }
+
+  start({ timer = this.s.timer } = {}) {
     this.running = true;
+    this.timed = timer;
+    this.asked = 0;
     this.score = 0;
     this.misses = 0;
     this.streak = 0;
     this.missed = [];
+    $('sq-next').hidden = true;
+    $('sq-stop').hidden = false;
+    $('sq-play').classList.toggle('untimed', !timer);
+    $('sq-time-label').textContent = timer ? 'Time' : 'Square';
     this.endsAt = performance.now() + ROUND_MS;
     $('sq-setup').hidden = true;
     $('sq-play').hidden = false;
@@ -83,7 +119,7 @@ export class SquaresMode {
 
   tick() {
     clearTimeout(this.timer);
-    if (!this.running) return;
+    if (!this.running || !this.timed) return;
     const left = Math.max(0, this.endsAt - performance.now());
     $('sq-time').textContent = Math.ceil(left / 1000);
     $('sq-bar').style.width = `${(left / ROUND_MS) * 100}%`;
@@ -97,10 +133,13 @@ export class SquaresMode {
     if (!this.running) return;
     this.running = false;
     this.ctx.board.setMarks({ hint: [], wrong: [], right: [] });
+    $('sq-stop').hidden = true;
+    const group = this.group();
+    this.forced = null;
     if (!showResult) return;
     const key = this.bestKey();
     const prev = this.s.best[key] || 0;
-    const record = this.score > prev;
+    const record = this.timed && this.score > prev;
     if (record) this.s.best[key] = this.score;
     this.ctx.save();
     $('sq-prompt').textContent = '';
@@ -109,17 +148,22 @@ export class SquaresMode {
     const missed = [...new Set(this.missed)];
     $('sq-result').hidden = false;
     $('sq-result').innerHTML = `
-      <div class="big">${this.score}</div>
-      <div>${record ? 'New best score!' : `Best: ${Math.max(prev, this.score)}`}</div>
+      <div class="big">${this.score}${this.timed ? '' : ` of ${this.score + this.misses}`}</div>
+      <div>${this.timed ? (record ? 'New best score!' : `Best: ${Math.max(prev, this.score)}`) : `${skill(group).name}: ${this.ctx.learn.level(group)} of 5`}</div>
       ${missed.length ? `<div class="missed">Practise these: ${missed.map((m) => `<b>${m}</b>`).join(' ')}</div>` : ''}`;
-    $('sq-setup').hidden = false;
-    this.ctx.setStatus("Time's up!", `You got ${this.score} right${this.misses ? ` and ${this.misses} wrong` : ''}.`, record ? 'good' : '');
+    const inSession = this.ctx.stepDone('squares', this.misses === 0);
+    $('sq-next').hidden = !inSession;
+    $('sq-setup').hidden = inSession;
+    this.renderSetup();
+    this.ctx.setStatus(this.timed ? "Time's up!" : 'Round done', `You got ${this.score} right${this.misses ? ` and ${this.misses} wrong` : ''}.`, record ? 'good' : '');
   }
 
   next() {
-    let sq;
-    do sq = pick(ALL); while (sq === this.target);
+    if (!this.timed && this.asked >= ROUND) return this.stopRound(true);
+    this.asked++;
+    const sq = this.pickSquare();
     this.target = sq;
+    if (!this.timed) $('sq-time').textContent = `${this.asked}/${ROUND}`;
     this.locked = false;
     const side = this.s.side === 'both' ? pick(['w', 'b']) : this.s.side;
     this.ctx.board.setOrientation(side);
@@ -150,6 +194,7 @@ export class SquaresMode {
     this.locked = true;
     const b = this.ctx.board;
     const ok = sq === this.target;
+    for (const up of this.ctx.learn.answerSquare(this.target, ok)) this.ctx.levelUp(up.id, up.level);
     if (ok) {
       this.score++;
       this.streak++;
@@ -211,6 +256,11 @@ export class SquaresMode {
     for (const btn of document.querySelectorAll('#sq-game button')) btn.classList.toggle('active', btn.dataset.v === s.game);
     for (const btn of document.querySelectorAll('#sq-side button')) btn.classList.toggle('active', btn.dataset.v === s.side);
     $('sq-coords').checked = s.coords;
+    $('sq-timer').checked = s.timer;
+    $('sq-start').textContent = s.timer ? 'Start 30-second round' : `Start (${ROUND} squares)`;
+    const auto = this.ctx.learn.squareGroup();
+    $('sq-group').innerHTML = [['auto', `Next up (${skill(auto).name})`], ...Object.keys(SQUARE_GROUPS).map((id) => [id, skill(id).name])]
+      .map(([id, label]) => `<option value="${id}" ${id === s.group ? 'selected' : ''}>${label}${id === 'auto' ? '' : `, ${this.ctx.learn.level(id)} of 5`}</option>`).join('');
   }
 
   bind() {
@@ -231,8 +281,24 @@ export class SquaresMode {
       this.ctx.save();
       this.applyCoords();
     });
+    $('sq-timer').addEventListener('change', (e) => {
+      this.s.timer = e.target.checked;
+      this.ctx.save();
+      this.renderSetup();
+      this.idle();
+    });
+    $('sq-group').addEventListener('change', (e) => {
+      this.s.group = e.target.value;
+      this.ctx.save();
+      this.idle();
+    });
+    $('sq-next').addEventListener('click', () => this.ctx.next());
     $('sq-start').addEventListener('click', () => this.start());
-    $('sq-stop').addEventListener('click', () => this.stopRound(true));
+    $('sq-stop').addEventListener('click', () => {
+      const any = this.score + this.misses > 0;
+      this.stopRound(any);
+      if (!any) this.idle();
+    });
     $('sq-options').addEventListener('click', (e) => {
       const btn = e.target.closest('.sq-opt');
       if (btn) this.answer(btn.dataset.sq, btn);

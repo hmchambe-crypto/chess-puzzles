@@ -3,65 +3,13 @@
 
 import { Chess } from './vendor/chess.js';
 import { LEVELS, MATE } from './engine.js';
+import { EngineClient } from './engine-client.js';
 import { drawPosition, tryMove, applyUci, uci, lastMove, colorName, wait, showBoard } from './chess-util.js';
 import * as insight from './insight.js';
+import { lessonHtml } from './pages.js';
 import { TIME_CONTROLS, timeControl, describeControl, formatClock, lowTime, coachThinkTime, canWinOnTime } from './clock.js';
 
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
-
-// ---------- Engine in a worker (falls back to the main thread) ----------
-
-class EngineClient {
-  constructor() {
-    this.pending = new Map();
-    this.nextId = 1;
-    this.queue = Promise.resolve();
-    try {
-      this.worker = new Worker(new URL('./engine-worker.js', import.meta.url), { type: 'module' });
-      this.worker.onmessage = (e) => {
-        const p = this.pending.get(e.data.id);
-        if (!p) return;
-        this.pending.delete(e.data.id);
-        e.data.error ? p.reject(new Error(e.data.error)) : p.resolve(e.data.result);
-      };
-      this.worker.onerror = () => this.useInline();
-    } catch {
-      this.useInline();
-    }
-  }
-
-  useInline() {
-    if (this.inline) return;
-    this.worker?.terminate();
-    this.worker = null;
-    this.inline = import('./engine.js');
-    // Anything that was waiting on the worker is re-run here.
-    for (const [, p] of this.pending) this.runInline(p);
-    this.pending.clear();
-  }
-
-  runInline(p) {
-    this.inline.then((eng) => {
-      setTimeout(() => {
-        try {
-          p.resolve({ play: eng.chooseMove, analyze: eng.analyze, ideas: eng.ideas }[p.type](p.args));
-        } catch (err) {
-          p.reject(err);
-        }
-      }, 0);
-    });
-  }
-
-  request(type, args) {
-    return new Promise((resolve, reject) => {
-      const p = { type, args, resolve, reject };
-      if (!this.worker) return this.runInline(p);
-      const id = this.nextId++;
-      this.pending.set(id, p);
-      this.worker.postMessage({ id, type, args });
-    });
-  }
-}
 
 // ---------- Coach mode ----------
 
@@ -167,6 +115,11 @@ export class CoachMode {
 
   playing() {
     return Boolean(this.g && !this.g.result);
+  }
+
+  /** Is a game with a clock going on? Then nothing else should use the processor. */
+  timed() {
+    return this.clockRunning();
   }
 
   myTurn() {
@@ -327,7 +280,7 @@ export class CoachMode {
   newGame() {
     const s = this.s;
     const color = s.color === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : s.color;
-    s.game = { startFen: START, moves: [], color, level: s.level, result: null };
+    s.game = { id: crypto.randomUUID(), startFen: START, moves: [], color, level: s.level, result: null };
     const tc = timeControl(s.time);
     if (tc.base) {
       s.game.tc = tc;
@@ -520,6 +473,8 @@ export class CoachMode {
     rec[result] += 1;
     this.ctx.save();
     this.rateGame(g);
+    g.id ||= crypto.randomUUID();
+    this.ctx.gameOver({ id: g.id, startFen: g.startFen, moves: g.moves.slice(), color: g.color, vs: 'the coach', result });
     this.thinking = false;
     this.gen++;
     this.ctx.board.setInteractive(false);
@@ -567,6 +522,7 @@ export class CoachMode {
       g.result = null;
       g.reason = '';
       delete g.rated;
+      this.ctx.gameReopened(g.id);
     }
     // Go back to the player's previous turn: their move, plus the coach's reply if it came.
     const n = Math.min(plies, this.chess.turn() === g.color ? 2 : 1);
@@ -1025,7 +981,17 @@ export class CoachMode {
     }
   }
 
+  renderLesson() {
+    const g = this.g;
+    const html = g?.result && g.id ? lessonHtml(this.ctx.lesson(g.id)) : '';
+    $('coach-lesson').hidden = !html;
+    if (this.lessonShown === html) return;
+    this.lessonShown = html;
+    $('coach-lesson').innerHTML = html;
+  }
+
   showGame() {
+    this.renderLesson();
     const g = this.g;
     const inGame = Boolean(g && !g.result);
     $('coach-setup').hidden = inGame;
@@ -1110,6 +1076,10 @@ export class CoachMode {
       this.ctx.save();
       this.renderExtras();
       if (this.s.evalBar && this.g) this.analyzeAt(this.shownPly());
+    });
+    $('coach-lesson').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-lesson]');
+      if (btn) this.ctx.tryAgain(btn.dataset.lesson, 'coach');
     });
     $('coach-start').addEventListener('click', () => this.newGame());
     $('coach-hint').addEventListener('click', () => this.showHint());

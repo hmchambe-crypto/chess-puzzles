@@ -6,11 +6,13 @@ import { drawPosition, tryMove, applyUci, uci, lastMove, colorName } from './che
 import { materialHtml } from './insight.js';
 import { canWinOnTime } from './clock.js';
 import * as online from './online.js';
+import { lessonHtml } from './pages.js';
 
 const $ = (id) => document.getElementById(id);
 const DAY = 86400000;
 const PENDING_JOIN = 'chess-join-code';
 const PENDING_GAMES = 'chess-coach-games';
+const LESSON_AGE = 14 * DAY;  // finished games older than this don't get a lesson
 
 /** Each type of game has its own rating. Daily is against friends; the rest are timed games against the coach. */
 const KINDS = [['daily', 'Daily'], ['bullet', 'Bullet'], ['blitz', 'Blitz'], ['rapid', 'Rapid'], ['classical', 'Classical']];
@@ -87,6 +89,7 @@ export class FriendsMode {
       this.clockSkew = new Date(data.now) - Date.now();
       this.data = data;
       this.badge();
+      this.sendLessons();
       this.ctx.ratingsLoaded();
       this.startWatching();
       if (!data.me) return this.show('username');
@@ -136,6 +139,32 @@ export class FriendsMode {
     const el = $('friends-badge');
     el.textContent = n;
     el.hidden = !n;
+    $('play-badge').textContent = n;
+    $('play-badge').hidden = !n;
+  }
+
+  /** Finished games go to the engine once, to find what there is to learn from them. */
+  sendLessons() {
+    if (!this.me) return;
+    for (const m of this.data.matches) {
+      if (m.status !== 'finished' || Date.now() - new Date(m.updated_at) > LESSON_AGE) continue;
+      if (this.ctx.lesson(m.id).found) continue;
+      const mine = this.myColor(m);
+      this.ctx.gameOver({ id: m.id, moves: m.moves.slice(), color: mine, vs: this.opponent(m), result: m.result === 'draw' ? 'draw' : m.result === mine ? 'win' : 'loss' });
+    }
+  }
+
+  lessonChanged() {
+    if (this.view === 'game' && this.game?.status === 'finished') this.update();
+  }
+
+  /** Games waiting for a move, for the Today page. */
+  waiting() {
+    if (!this.me) return [];
+    return this.data.matches.filter((m) => this.isMyTurn(m) || this.choosing(m)).map((m) => ({
+      id: m.id, title: `Your move against ${this.opponent(m)}`,
+      note: m.paused ? 'Clock paused' : this.choosing(m) ? 'Their time ran out' : `${timeLeft(this.left(m))} left`,
+    }));
   }
 
   /** Runs something the player tapped, showing a problem if there is one. */
@@ -666,7 +695,8 @@ export class FriendsMode {
         list += j < sans.length ? `<button class="mv ${j + 1 === this.shownPly() ? 'current' : ''}" data-ply="${j + 1}">${esc(sans[j])}</button>` : '<span></span>';
       }
     }
-    return `<div class="card">
+    const lesson = g.status === 'finished' ? lessonHtml(this.ctx.lesson(g.id)) : '';
+    return `${lesson ? `<div class="card lesson">${lesson}</div>` : ''}<div class="card">
       ${actions}
       ${this.viewPly === null ? '' : `<div class="viewbar"><button class="btn" data-do="prev" aria-label="Previous move">◀</button>
         <span>Move ${Math.ceil(this.viewPly / 2)} of ${Math.ceil(sans.length / 2)}</span>
@@ -801,6 +831,7 @@ export class FriendsMode {
     body.addEventListener('click', (e) => {
       const btn = e.target.closest('button');
       if (!btn) return;
+      if (btn.dataset.lesson) return this.ctx.tryAgain(btn.dataset.lesson, 'friends');
       if (btn.dataset.game) return this.openGame(btn.dataset.game);
       if (btn.dataset.ply) return this.showPly(Number(btn.dataset.ply));
       if (btn.dataset.start) {
