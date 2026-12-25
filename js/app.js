@@ -16,6 +16,7 @@ import { GameAnalyzer } from './games.js';
 import { play, playMove, setEnabled as setSoundEnabled, SOUND_LIST } from './sound.js';
 import * as voice from './voice.js';
 import { CoachMode } from './coach.js';
+import { loadOpenings } from './openings.js';
 import { SquaresMode } from './squares.js';
 import { FriendsMode } from './friends.js';
 import * as online from './online.js';
@@ -123,6 +124,13 @@ function levelUp(id, level) {
   if (level === 5) eventSound('win', 300);
 }
 
+/** The opening being played, at the bottom of the status card. '' hides it. */
+function showOpening(html) {
+  const el = $('opening');
+  el.hidden = !html;
+  if (el.innerHTML !== html) el.innerHTML = html;
+}
+
 const ctx = {
   learn,
   levelUp,
@@ -130,6 +138,7 @@ const ctx = {
   get state() { return state; },
   save: () => store.save(state),
   setStatus: showStatus,
+  setOpening: showOpening,
   playSound: moveSound,
   playEvent: eventSound,
   refreshVoice: () => updateVoiceBar(),
@@ -170,6 +179,7 @@ const games = new GameAnalyzer({
     else if (mode === 'practice') renderPractice();
   },
 });
+loadOpenings().then((ok) => ok && gameMode()?.openingsLoaded());
 const progress = new Progress({
   getState: () => state,
   save: () => store.save(state),
@@ -1074,6 +1084,7 @@ function setMode(next) {
   clearVoiceChoices();
   if (document.body.dataset.mode) PAGES[prev].leave();
   explorer.close();
+  showOpening('');
   realBoard.setInteractive(false);
   realBoard.setAutoShapes([]);
   realBoard.clearUserShapes();

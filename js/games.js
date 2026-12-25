@@ -7,6 +7,7 @@ import { EngineClient } from './engine-client.js';
 import { Chess } from './vendor/chess.js';
 import { applyUci, wait } from './chess-util.js';
 import { playLine } from './insight.js';
+import { BOOK_COST, loadOpenings, readOpening } from './openings.js';
 import { net, skillOfLine, tradeValue } from './skills.js';
 
 const QUICK = { depth: 4, timeMs: 250, pvLength: 5 };
@@ -92,11 +93,14 @@ export class GameAnalyzer {
       if (ply % 4 === 0) step((ply / moves.length) * 0.7);
     }
     const mine = (ply) => fens[ply].split(' ')[1] === color;
+    await loadOpenings();
+    const opening = readOpening(moves, startFen);
     const slips = [];
     for (let ply = 1; ply < moves.length; ply++) {
       if (!mine(ply) || !quick[ply]?.best || quick[ply].best === moves[ply]) continue;
       const after = quick[ply + 1]?.best ? -quick[ply + 1].score : endScore(fens[ply + 1]);
       const cost = clamp(quick[ply].score) - clamp(after);
+      if (cost <= BOOK_COST && opening?.[ply]?.book) continue;  // a known opening, even if it gives up a pawn
       if (cost >= COST) slips.push({ ply, cost });
     }
     slips.sort((a, b) => b.cost - a.cost);

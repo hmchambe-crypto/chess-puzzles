@@ -7,6 +7,7 @@ import { EngineClient } from './engine-client.js';
 import { drawGame, tryMove, applyUci, uci, lastMove, colorName, wait, showBoard } from './chess-util.js';
 import * as insight from './insight.js';
 import { lessonHtml } from './pages.js';
+import { BOOK_COST, bookMark, openingHtml, readOpening } from './openings.js';
 import { TIME_CONTROLS, timeControl, describeControl, formatClock, lowTime, coachThinkTime, canWinOnTime } from './clock.js';
 
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
@@ -417,6 +418,16 @@ export class CoachMode {
     return mv ? mv.san : u;
   }
 
+  /** Is move number `i` (0-based) of the game a known opening move? */
+  isBook(i) {
+    return Boolean(readOpening(this.g.moves, this.g.startFen)?.[i]?.book);
+  }
+
+  openingsLoaded() {
+    this.renderMoves();
+    this.update();
+  }
+
   /** Turns "how good was that move" into a short coach comment. */
   tipFor(move, ply, before, after) {
     if (!before || !after || !before.best) return null;
@@ -430,7 +441,7 @@ export class CoachMode {
       return { tone: 'bad', title: 'You missed a checkmate', text: `${better} would have won faster. Look for checks first!` };
     }
     // Small differences are mostly noise, especially in the opening.
-    const okMargin = ply < 12 ? 70 : 40;
+    const okMargin = this.isBook(ply) ? BOOK_COST : ply < 12 ? 70 : 40;
     if (played === before.best || drop <= okMargin) {
       if (move.san.includes('#')) return null;
       return { tone: 'good', title: played === before.best ? 'Best move!' : 'Good move.', text: '' };
@@ -615,7 +626,7 @@ export class CoachMode {
       if (!a) throw new Error('no analysis');
       const moverAfter = b ? -b.score : a.score;
       const drop = a.best === played ? 0 : a.score - moverAfter;
-      const verdict = insight.classify(drop, a.best === played);
+      const verdict = this.verdict(i, drop, a.best === played);
       const tabs = [];
       const describe = (fen, line) => insight.describeLine(fen, line, names).text;
 
@@ -664,7 +675,7 @@ export class CoachMode {
       this.openIdea({
         ply: i,
         title: `${you ? 'Your' : 'The coach’s'} move ${playedSan}: ${verdict.label.toLowerCase()}`,
-        tone: ['best', 'good'].includes(verdict.id) ? 'good' : verdict.id === 'inaccuracy' ? 'turn' : 'bad',
+        tone: ['best', 'good', 'book'].includes(verdict.id) ? 'good' : verdict.id === 'inaccuracy' ? 'turn' : 'bad',
         tabs,
         tab: 0,
       });
@@ -756,6 +767,12 @@ export class CoachMode {
 
   // ----- Game review -----
 
+  /** How good move number `i` was. Known opening moves are "book" unless they lose a lot. */
+  verdict(i, drop, wasBest) {
+    if (drop <= BOOK_COST && this.isBook(i)) return { id: 'book', label: 'Book move' };
+    return insight.classify(drop, wasBest);
+  }
+
   async review() {
     const g = this.g;
     if (!g || this.reviewing || g.moves.length === 0) return;
@@ -776,7 +793,7 @@ export class CoachMode {
         if (!a) { labels.push(null); continue; }
         const after = b ? -b.score : a.score;
         const best = a.best === g.moves[i];
-        labels.push(insight.classify(best ? 0 : a.score - after, best).id);
+        labels.push(this.verdict(i, best ? 0 : a.score - after, best).id);
       }
       g.review = { labels, evals: results.map((r, ply) => (r ? insight.whiteScore(r.score, this.turnAt(ply)) : null)) };
       this.evals = g.review.evals.slice();
@@ -810,7 +827,7 @@ export class CoachMode {
       const bits = [['blunder', 'blunder'], ['mistake', 'mistake'], ['inaccuracy', 'inaccuracy']]
         .filter(([id]) => k[id]).map(([id, w]) => `<span class="tag ${id}">${k[id]} ${k[id] > 1 ? (w === 'inaccuracy' ? 'inaccuracies' : w + 's') : w}</span>`);
       const good = (k.best || 0) + (k.good || 0);
-      return `<div class="rv-row"><b>${names[c]}</b> <span class="tag good">${good} good</span> ${bits.join(' ') || '<span class="muted">no mistakes</span>'}</div>`;
+      return `<div class="rv-row"><b>${names[c]}</b> ${k.book ? `<span class="tag book">${k.book} book</span> ` : ''}${good || !k.book ? `<span class="tag good">${good} good</span>` : ''} ${bits.join(' ') || '<span class="muted">no mistakes</span>'}</div>`;
     };
     // Eval graph: White's share of the bar after each move.
     const pts = evals.map((e, i) => `${(i / Math.max(1, evals.length - 1)) * 100},${100 - insight.whiteShare(e ?? 0)}`).join(' ');
@@ -915,7 +932,8 @@ export class CoachMode {
       for (const j of [i, i + 1]) {
         if (j >= sans.length) { html += '<span></span>'; continue; }
         const label = labels[j];
-        const mark = label ? `<span class="mark ${label}" role="img" aria-label="${label}" title="${label}">${SIGNS[label]}</span>` : '';
+        const book = this.isBook(j) && !['mistake', 'blunder'].includes(label);
+        const mark = book ? bookMark : label ? `<span class="mark ${label}" role="img" aria-label="${label}" title="${label}">${SIGNS[label]}</span>` : '';
         html += `<button class="mv ${j + 1 === shown ? 'current' : ''}" data-ply="${j + 1}">${sans[j]}${mark}</button>`;
       }
     }
@@ -944,6 +962,8 @@ export class CoachMode {
     $('coach-video').disabled = !g || g.moves.length < 2 || (this.playing() && this.thinking);
     this.renderReview();
     this.renderClocks();
+    const me = g?.color || 'w';
+    this.ctx.setOpening(g ? openingHtml(g.moves, g.startFen, this.shownPly(), { [me]: 'You', [me === 'w' ? 'b' : 'w']: 'Coach' }) : '');
     $('coach-takebacks').textContent = g?.takebacks
       ? `Take-backs this game: ${g.takebacks}` : '';
     if (!g) {

@@ -38,9 +38,11 @@ and can be added to the iPad Home Screen like a normal app.
   - **Timed games:** bullet, blitz, rapid and classical clocks, from 1 to 30 minutes each, some with seconds added per move.
     The clocks start after both first moves. Pause any time; leaving the app pauses too, and so does reading "The idea"
   - Captured pieces and the points difference under the board, and a bar showing who's winning (can be switched off)
+  - **Openings:** under the status you see the opening or defense being played, and whether each side's last move was a book move.
+    Book moves have a small book in the move list. It works in games with friends too
   - **The idea:** for any move, yours or the coach's, plays out on the board why it was bad,
     the threat it stopped, what it threatens, or the likely next moves
-  - **Review game:** marks every move (★ best, ✓ good, ?! inaccuracy, ? mistake, ?? blunder), draws a graph of the game
+  - **Review game:** marks every move (book, ★ best, ✓ good, ?! inaccuracy, ? mistake, ?? blunder), draws a graph of the game
     and lists the key moments
   - **Make video:** turns the game into a vertical highlight video, up to about 45 seconds long, right on your device.
     Quiet moves fly by, captures hit hard, and the biggest moments freeze to show other good moves before the real one lands.
@@ -110,11 +112,13 @@ Plain HTML, CSS and JavaScript with no build step, so GitHub Pages serves the fi
 | `js/explorer.js` | Working through a position after its question: reset, step, try moves, best move |
 | `js/store.js`, `js/progress.js` | What's saved on the device, and puzzle progress saved to the account |
 | `puzzles/puzzles.json` | Bundled puzzles |
+| `js/openings.js`, `openings/openings.json` | The opening book: about 3,800 named lines, looked up by position |
 | `themes/` | Piece sets, boards and app styles |
 | `sw.js`, `manifest.webmanifest`, `icons/` | Offline support and Home Screen install |
 | `scripts/pieces3d/` | 3D models of the pieces, and the scripts that draw them (`render.mjs`) and their light and shadows (`sun.mjs`) |
 | `scripts/constellation/` | Draws the flat constellation pieces |
 | `scripts/icon/` | Draws the app icon |
+| `scripts/build_openings.mjs` | Builds the opening book from Lichess's table of openings |
 | `scripts/build_puzzles.py` | Picks puzzles from the Lichess database |
 
 The server is a [Supabase](https://supabase.com) project. To run your own copy, apply `supabase/migrations` and deploy
