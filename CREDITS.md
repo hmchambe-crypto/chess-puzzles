@@ -8,5 +8,6 @@
 - **Video files:** packed with [mp4-muxer](https://github.com/Vanilagy/mp4-muxer) by Vanilagy, MIT license (see `js/vendor/mp4-muxer-LICENSE.txt`).
 - **Caption font in videos** (`fonts/archivo-wide.woff2`): [Archivo](https://github.com/Omnibus-Type/Archivo) by Omnibus-Type, SIL Open Font License 1.1 (see `fonts/archivo-LICENSE.txt`), cut down to its widest, heaviest style.
 - **Music in videos:** made for this project, in code.
+- **Constellation pieces** (`themes/pieces/constellation/`): made for this project, drawn by `scripts/constellation/draw.mjs`.
 - **App icon:** made for this project, drawn by `scripts/icon/render.mjs`.
 - **Board colors and app styles:** made for this project.

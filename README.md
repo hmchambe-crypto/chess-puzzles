@@ -26,7 +26,9 @@ and can be added to the iPad Home Screen like a normal app.
 - Practice a focus such as mate in 2, forks or endgames
 - A 3D look: a tilted board with standing pieces that hop, knock each other off and topple the king at checkmate.
 - Turn the 3D board for a better view: hold one finger and drag another, twist two fingers, or drag an empty square. **Straighten** puts it back.
-  Settings can switch to a flat board, flat pieces, or no effects
+  Settings can switch off the effects
+- A 2D view with constellation pieces, stars joined by lines on a star map board. Switch between 3D and 2D at the top of Settings;
+  each view remembers its own pieces and board
 - Live space backgrounds: Orion, the Milky Way, a flight through the stars or a ringed planet (Settings, App style)
 - A night look where White's moves glow blue and Black's glow orange, with light trails; wood and classic looks are in Settings
 - Its own sound for moves, captures, castling, check, promotion, checkmate and more, with buttons in Settings to hear each one
@@ -110,6 +112,7 @@ Plain HTML, CSS and JavaScript with no build step, so GitHub Pages serves the fi
 | `themes/` | Piece sets, boards and app styles |
 | `sw.js`, `manifest.webmanifest`, `icons/` | Offline support and Home Screen install |
 | `scripts/pieces3d/` | 3D models of the pieces, and the script that draws them |
+| `scripts/constellation/` | Draws the flat constellation pieces |
 | `scripts/icon/` | Draws the app icon |
 | `scripts/build_puzzles.py` | Picks puzzles from the Lichess database |
 

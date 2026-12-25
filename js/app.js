@@ -738,6 +738,7 @@ function applyView() {
     effects: state.settings.effects,
     standing: themes.standingArt(state.settings.pieces),
   });
+  $('board').classList.toggle('lit', themes.litArt(state.settings.pieces));
   orbit.setOn(state.settings.tilt);
   orbit.oneFinger = state.settings.oneFinger;
   $('turn-settings').hidden = !state.settings.tilt;
@@ -763,7 +764,9 @@ async function renderSettings() {
   const s = state.settings;
   const currentBoard = await themes.getBoard(s.board);
 
-  $('piece-choices').innerHTML = r.pieces
+  // The sets made for the current view come first.
+  const fits = (p) => Boolean(p.standing) === s.tilt;
+  $('piece-choices').innerHTML = [...r.pieces.filter(fits), ...r.pieces.filter((p) => !fits(p))]
     .map((p) => `<button class="choice ${p.id === s.pieces ? 'active' : ''}" data-kind="pieces" data-id="${p.id}">
         ${miniBoardHtml(currentBoard, p.id, ['bK', 'bN', 'wP', 'wQ'])}<span class="name">${p.name}</span></button>`)
     .join('');
@@ -788,7 +791,11 @@ async function renderSettings() {
     })
     .join('');
 
-  $('tilt-toggle').checked = s.tilt;
+  for (const btn of $('view-choice').children) {
+    const on = (btn.dataset.view === '3d') === s.tilt;
+    btn.classList.toggle('active', on);
+    btn.setAttribute('aria-pressed', String(on));
+  }
   $('turn-toggle').checked = s.oneFinger;
   $('effects-toggle').checked = s.effects;
   $('coords-toggle').checked = s.coords;
@@ -826,7 +833,17 @@ function bindSettings() {
       store.save(state);
       after?.();
     });
-  toggle('tilt-toggle', 'tilt', applyView);
+  $('view-choice').addEventListener('click', async (e) => {
+    const view = e.target.closest('button')?.dataset.view;
+    const s = state.settings;
+    if (!view || (view === '3d') === s.tilt) return;
+    const look = s.otherLook;
+    s.otherLook = { pieces: s.pieces, board: s.board };
+    Object.assign(s, { tilt: view === '3d', pieces: look.pieces, board: look.board });
+    store.save(state);
+    await applyAllThemes();
+    await renderSettings();
+  });
   toggle('turn-toggle', 'oneFinger', applyView);
   $('straighten-btn').addEventListener('click', () => orbit.reset());
   toggle('effects-toggle', 'effects', applyView);

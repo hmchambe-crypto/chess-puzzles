@@ -77,6 +77,11 @@ export function standingArt(setId) {
   return registry.pieces.find((p) => p.id === setId)?.standing || null;
 }
 
+/** Whether a piece set brings its own light outline, so it needs none added on dark boards. */
+export function litArt(setId) {
+  return Boolean(registry.pieces.find((p) => p.id === setId)?.lit);
+}
+
 /** Mixes a hex color toward another, for the wooden rim around the board. */
 function mix(hex, other, amount) {
   const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));

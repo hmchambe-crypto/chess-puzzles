@@ -8,7 +8,8 @@ const DEFAULTS = {
   ...FRESH,
   settings: {
     pieces: 'night3d',
-    tilt: true,     // board tilted back in 3D
+    tilt: true,     // 3D view, with the board tilted back; false is the 2D view
+    otherLook: { pieces: 'constellation', board: 'starmap' },  // what the view not in use shows, for switching back
     oneFinger: true,  // one finger turns the 3D board, on squares with nothing to move
     effects: true,  // hops, chips and rings when pieces move
     board: 'night',
@@ -30,6 +31,8 @@ export function load() {
     if (raw.settings && raw.settings.tilt === undefined) {
       for (const key of ['pieces', 'board', 'style']) delete raw.settings[key];
     }
+    // Saved with the flat board before each view had its own look: 3D starts with the usual one.
+    if (raw.settings?.tilt === false) raw.settings.otherLook ??= { pieces: DEFAULTS.settings.pieces, board: DEFAULTS.settings.board };
     // Saved before you could choose a starting rating: carry on at the same pace.
     raw.sinceStart ??= raw.games ?? 0;
     return { ...structuredClone(DEFAULTS), ...raw, settings: { ...DEFAULTS.settings, ...(raw.settings || {}) } };

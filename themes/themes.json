@@ -2,10 +2,12 @@
   "pieces": [
     { "id": "night3d", "name": "3D Night", "credit": "Chess Puzzles", "ext": "webp", "standing": { "size": 1.52, "baseY": 0.8 }, "turns": true },
     { "id": "staunton3d", "name": "3D Wood", "credit": "Chess Puzzles", "ext": "webp", "standing": { "size": 1.52, "baseY": 0.8 }, "turns": true },
-    { "id": "cburnett", "name": "Flat", "credit": "Colin M.L. Burnett, GPLv2+ (via Lichess)" }
+    { "id": "cburnett", "name": "Flat", "credit": "Colin M.L. Burnett, GPLv2+ (via Lichess)" },
+    { "id": "constellation", "name": "Constellation", "credit": "Chess Puzzles", "lit": true }
   ],
   "boards": [
     { "id": "night", "name": "Night Glow" },
+    { "id": "starmap", "name": "Star Map" },
     { "id": "green", "name": "Tournament Green" },
     { "id": "brown", "name": "Classic Brown" },
     { "id": "blue", "name": "Ice Blue" },

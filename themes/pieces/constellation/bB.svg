@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="-6 -6 112 112">
+<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d2233"/><stop offset="1" stop-color="#080a12"/></linearGradient></defs>
+<g stroke-linejoin="round" stroke-linecap="round">
+<path d="M50 14L63 30L69 46L60 61L62 73L76 87L24 87L38 73L40 61L31 46L37 30Z" fill="none" stroke="#ff9a1f" stroke-width="13" opacity=".28"/>
+<g fill="#05070d" stroke="#05070d" stroke-width="3"><polygon points="50,2.7 51.7,12.3 61.3,14 51.7,15.7 50,25.3 48.3,15.7 38.7,14 48.3,12.3"/><circle cx="50" cy="14" r="5.4"/><circle cx="63" cy="30" r="3.4"/><circle cx="69" cy="46" r="3.8"/><circle cx="60" cy="61" r="3.4"/><polygon points="76,76.5 77.6,85.4 86.5,87 77.6,88.6 76,97.5 74.4,88.6 65.5,87 74.4,85.4"/><circle cx="76" cy="87" r="5"/><polygon points="24,76.5 25.6,85.4 34.5,87 25.6,88.6 24,97.5 22.4,88.6 13.5,87 22.4,85.4"/><circle cx="24" cy="87" r="5"/><circle cx="40" cy="61" r="3.4"/><circle cx="31" cy="46" r="3.8"/><circle cx="37" cy="30" r="3.4"/></g>
+<path d="M50 14L63 30L69 46L60 61L62 73L76 87L24 87L38 73L40 61L31 46L37 30Z" fill="none" stroke="#05070d" stroke-width="8"/>
+<path d="M50 14L63 30L69 46L60 61L62 73L76 87L24 87L38 73L40 61L31 46L37 30Z" fill="url(#g)"/>
+<path d="M40 61L60 61M50 28L50 48M41 38L59 38" fill="none" stroke="#c9771a" stroke-width="2.8"/>
+<path d="M50 14L63 30L69 46L60 61L62 73L76 87L24 87L38 73L40 61L31 46L37 30Z" fill="none" stroke="#ffa62b" stroke-width="3.6"/>
+<g fill="#ffe9b8"><polygon points="50,2.7 51.7,12.3 61.3,14 51.7,15.7 50,25.3 48.3,15.7 38.7,14 48.3,12.3"/><circle cx="50" cy="14" r="5.4"/><circle cx="63" cy="30" r="3.4"/><circle cx="69" cy="46" r="3.8"/><circle cx="60" cy="61" r="3.4"/><polygon points="76,76.5 77.6,85.4 86.5,87 77.6,88.6 76,97.5 74.4,88.6 65.5,87 74.4,85.4"/><circle cx="76" cy="87" r="5"/><polygon points="24,76.5 25.6,85.4 34.5,87 25.6,88.6 24,97.5 22.4,88.6 13.5,87 22.4,85.4"/><circle cx="24" cy="87" r="5"/><circle cx="40" cy="61" r="3.4"/><circle cx="31" cy="46" r="3.8"/><circle cx="37" cy="30" r="3.4"/></g>
+
+</g></svg>

@@ -252,13 +252,19 @@
         <button class="btn" id="settings-close">Done</button>
       </div>
 
+      <div class="row"><span>Board view</span>
+        <div class="segmented" id="view-choice" role="group" aria-label="Board view">
+          <button data-view="3d">3D</button><button data-view="2d">2D</button>
+        </div>
+      </div>
+      <p class="note">Each view remembers its own pieces and board.</p>
+
       <h3>Pieces</h3>
       <div class="choices" id="piece-choices"></div>
 
       <h3>Board</h3>
       <div class="choices" id="board-choices"></div>
 
-      <label class="row"><span>Tilt the board in 3D</span><input type="checkbox" id="tilt-toggle"></label>
       <div id="turn-settings">
         <label class="row"><span>Turn it with one finger on empty squares</span><input type="checkbox" id="turn-toggle"></label>
         <p class="note">To turn the 3D board, hold one finger on it and drag another, or twist two fingers. With a mouse, drag an empty square, or hold Shift and drag from anywhere. Shift and the arrow keys work too.</p>
