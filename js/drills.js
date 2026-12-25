@@ -6,8 +6,7 @@
 // always one that went wrong for somebody.
 
 import { Chess } from './vendor/chess.js';
-import { EngineClient } from './engine-client.js';
-import { applyUci, drawPosition, pieceName, uci, wait } from './chess-util.js';
+import { applyUci, drawPosition, pieceName, uci } from './chess-util.js';
 import { describeLine, playLine, POINTS } from './insight.js';
 import { allPuzzles } from './puzzles.js';
 import { skill, skillOf, tradeValue } from './skills.js';
@@ -29,7 +28,7 @@ const ANSWERS = {
 };
 
 export class DrillMode {
-  /** ctx also has: answered(kind, ok), called with each first answer, and next(). */
+  /** ctx also has: answered(kind, ok), called with each first answer, next(), and the explorer. */
   constructor(ctx) {
     this.ctx = ctx;
     this.gen = 0;       // goes up with every question, so older timers know to stop
@@ -49,6 +48,7 @@ export class DrillMode {
   leave() {
     this.gen++;
     this.q = null;
+    this.ctx.explorer.close();
     $('drill-panel').hidden = true;
     this.ctx.board.setTapMode(false);
     this.ctx.board.setAutoShapes([]);
@@ -69,6 +69,7 @@ export class DrillMode {
     const { board } = this.ctx;
     this.kind = kind;
     this.q = null;
+    this.ctx.explorer.close();
     $('drill-answers').innerHTML = '';
     $('drill-why').hidden = true;
     $('drill-next').textContent = 'Skip';
@@ -104,8 +105,7 @@ export class DrillMode {
   }
 
   engineIdeas(fen) {
-    this.engine ||= new EngineClient();
-    return this.engine.request('ideas', { startFen: fen, moves: [], ...LOOK });
+    return this.ctx.explorer.engine.request('ideas', { startFen: fen, moves: [], ...LOOK });
   }
 
   // ----- Questions -----
@@ -192,8 +192,8 @@ export class DrillMode {
     if (p?.color === this.q.color) this.answer(sq);
   }
 
-  async answer(v) {
-    const { q, gen } = this;
+  answer(v) {
+    const { q } = this;
     if (!q || q.given) return;
     q.given = v;
     const ok = v === q.right;
@@ -215,18 +215,10 @@ export class DrillMode {
     $('drill-next').textContent = 'Next';
     $('drill-next').classList.add('primary');
     this.ctx.answered(this.kind, ok);
-    // Show what happens on the board.
-    await wait(this.kind === 'threat' ? 1100 : 700);
-    board.setMarks({ right: [], wrong: [] });
-    for (const u of q.line) {
-      if (gen !== this.gen) return;
-      const m = applyUci(this.chess, u);
-      if (!m) return;
-      board.setAutoShapes([]);
-      this.ctx.playSound(m);
-      drawPosition(board, this.chess, m, { right: [], wrong: [] });
-      await wait(900);
-    }
+    // Show what happens on the board. After that the position is theirs to work through.
+    const { explorer } = this.ctx;
+    explorer.open({ fen: q.fen, line: q.last ? [q.last, ...q.line] : q.line, base: q.last ? 1 : 0, color: q.color, arrow: q.arrow });
+    explorer.playLine(this.kind === 'threat' ? 1100 : 700);
   }
 }
 

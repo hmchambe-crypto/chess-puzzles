@@ -104,6 +104,7 @@ Plain HTML, CSS and JavaScript with no build step, so GitHub Pages serves the fi
 | `js/learn.js` | What the app remembers about your learning: skill levels, comebacks, weak spots, squares and days |
 | `js/games.js` | Goes through finished games to find lessons and make puzzles |
 | `js/session.js`, `js/pages.js`, `js/drills.js` | Practice sessions; the Today, Practice and My sky pages; the "stay safe" drills |
+| `js/explorer.js` | Working through a position after its question: reset, step, try moves, best move |
 | `js/store.js`, `js/progress.js` | What's saved on the device, and puzzle progress saved to the account |
 | `puzzles/puzzles.json` | Bundled puzzles |
 | `themes/` | Piece sets, boards and app styles |
