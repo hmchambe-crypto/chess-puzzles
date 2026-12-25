@@ -19,6 +19,7 @@ import { CoachMode } from './coach.js';
 import { loadOpenings } from './openings.js';
 import { SquaresMode } from './squares.js';
 import { FriendsMode } from './friends.js';
+import { Heads } from './heads.js';
 import { AnalysisMode } from './analysis.js';
 import * as online from './online.js';
 import { materialHtml } from './insight.js';
@@ -138,8 +139,16 @@ function showOpening(html) {
   if (el.innerHTML !== html) el.innerHTML = html;
 }
 
+const heads = new Heads({
+  getSettings: () => state.settings,
+  save: () => store.save(state),
+  board: realBoard,
+  onPick: () => friends.sendStatue(),
+});
+
 const ctx = {
   learn,
+  heads,
   levelUp,
   board: realBoard,
   get state() { return state; },
@@ -888,6 +897,7 @@ async function renderSettings() {
   $('coords-toggle').checked = s.coords;
   $('sound-toggle').checked = s.sound;
   $('autonext-toggle').checked = s.autoNext;
+  $('heads-toggle').checked = s.heads;
   $('voice-toggle').checked = s.voice && voice.supported;
   $('voice-toggle').disabled = !voice.supported;
   if (!voice.supported) $('voice-note').textContent = "Voice moves aren't available in this browser. They work in Safari on iPad and in Chrome.";
@@ -989,6 +999,8 @@ function bindSettings() {
   });
   toggle('coords-toggle', 'coords', applyCoords);
   toggle('voice-toggle', 'voice', updateVoiceBar);
+  toggle('heads-toggle', 'heads', () => { if (mode === 'coach' || mode === 'friends') gameMode().showHeads(); });
+  $('statues-btn').addEventListener('click', () => { $('settings').hidden = true; heads.open('me'); });
   toggle('sound-toggle', 'sound', () => setSoundEnabled(state.settings.sound));
   setSoundEnabled(state.settings.sound);
   toggle('autonext-toggle', 'autoNext');

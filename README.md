@@ -59,6 +59,9 @@ and can be added to the iPad Home Screen like a normal app.
   username or send an invite link, and pick 1, 3 or 7 days for each move. If someone runs out of time, the other player can pause the game or end it.
   Ending it is a win, or a draw if they could never checkmate; without an answer it ends after 3 days.
   Games are saved online, there's a leaderboard for you and your friends, and you can turn on "your turn" notifications
+- **Statue heads:** you and the other player each have a Greek statue beside the board, in games with friends and the coach. Pick one of
+  twelve by tapping your own. They think, gloat, worry and get angry at what's on the board (captures, checks, checkmate),
+  but never show whether a move was good or bad. They can be switched off in Settings
 - **A rating for each type of game:** you enter your current ratings once, when you make an account. Games with friends move your
   daily rating; timed coach games move your bullet, blitz, rapid or classical one, unless you use a hint, a take-back, The idea or the analysis board
 - **Draw on the board:** arrows and circles with Apple Pencil, or by two-finger clicking and dragging on a trackpad
@@ -115,6 +118,7 @@ Plain HTML, CSS and JavaScript with no build step, so GitHub Pages serves the fi
 | `js/squares.js`, `js/voice.js` | The square trainer and voice moves |
 | `js/friends.js`, `js/online.js`, `js/online-config.js` | Games with friends: the screens, the connection, and which server to use |
 | `supabase/` | The server side of those games: database rules, and the function that checks moves and sends notifications |
+| `js/heads.js`, `js/statues/` | The statue heads: when they react and choosing one; `gods.js` holds the characters, `statue.js` the expressions, `carve.js` draws hair and leaves |
 | `js/skills.js` | The skills: which puzzles belong to each, and the explanations after a puzzle |
 | `js/learn.js` | What the app remembers about your learning: skill levels, comebacks, weak spots, squares and days |
 | `js/games.js` | Goes through finished games to find lessons and make puzzles |

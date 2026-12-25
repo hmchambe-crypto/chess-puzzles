@@ -25,6 +25,8 @@ const DEFAULTS = {
     autoNext: false,
     focus: 'all',
     voice: true,
+    heads: true,      // statue heads beside games (js/heads.js)
+    statues: { me: null, coach: 'athena' },  // which ones; null until you choose
   },
   // coach and squares are added by their modes (see coach.js and squares.js),
   // and sync by progress.js.
