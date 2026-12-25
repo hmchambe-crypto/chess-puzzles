@@ -1,7 +1,9 @@
 {
   "pieces": [
-    { "id": "night3d", "name": "3D Night", "credit": "Chess Puzzles", "ext": "webp", "standing": { "size": 1.52, "baseY": 0.8 }, "turns": true },
-    { "id": "staunton3d", "name": "3D Wood", "credit": "Chess Puzzles", "ext": "webp", "standing": { "size": 1.52, "baseY": 0.8 }, "turns": true },
+    { "id": "night3d", "name": "3D Night", "credit": "Chess Puzzles", "ext": "webp", "standing": { "size": 1.52, "baseY": 0.8 }, "turns": true,
+      "sun": { "white": [0.82, 0.84, 0.86], "black": [0.2, 0.27, 0.42] } },
+    { "id": "staunton3d", "name": "3D Wood", "credit": "Chess Puzzles", "ext": "webp", "standing": { "size": 1.52, "baseY": 0.8 }, "turns": true,
+      "sun": { "white": [0.86, 0.68, 0.44], "black": [0.27, 0.19, 0.15] } },
     { "id": "cburnett", "name": "Flat", "credit": "Colin M.L. Burnett, GPLv2+ (via Lichess)" },
     { "id": "constellation", "name": "Constellation", "credit": "Chess Puzzles", "lit": true }
   ],

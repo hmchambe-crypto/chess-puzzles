@@ -3,7 +3,7 @@
 // so a new version shows up the next time the app is opened
 // (or right away, if nothing has been touched yet: see js/app.js).
 // Bump VERSION when you want every device to drop its old cache.
-const VERSION = 'v23';
+const VERSION = 'v24';
 const CACHE = `chess-puzzles-${VERSION}`;
 
 // Not js/vendor/supabase.js: it's large and only needed online, so it's saved the first time it's used.
@@ -42,6 +42,7 @@ const SHELL = [
   'js/sky.js',
   'js/sound.js',
   'js/store.js',
+  'js/sunboard.js',
   'js/themes.js',
   'js/videos.js',
   'js/video/dialog.js',
@@ -66,9 +67,10 @@ const PIECE_CODES = ['wK', 'wQ', 'wR', 'wB', 'wN', 'wP', 'bK', 'bQ', 'bR', 'bB',
 async function themeFiles() {
   try {
     const reg = await (await fetch('themes/themes.json', { cache: 'no-cache' })).json();
-    const files = [];
+    const files = [...'KQRBNP'].flatMap((t) => [`themes/sun/outline-${t}.webp`, `themes/sun/facing-${t}.webp`]);
     for (const p of reg.pieces || []) for (const c of PIECE_CODES) {
       files.push(`themes/pieces/${p.id}/${c}.${p.ext || 'svg'}`);
+      if (p.sun) files.push(`themes/pieces/${p.id}/sun/${c}.webp`);
       if (p.turns && c[1] !== 'P') files.push(`themes/pieces/${p.id}/turns/${c}.webp`);
     }
     for (const b of reg.boards || []) {

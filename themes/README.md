@@ -31,6 +31,9 @@ Everything the app can look like lives in this folder. There are three kinds:
    board squares, and `baseY` is how far down the picture the middle of the foot is (0 to 1).
    When the 3D board is turned, such pieces keep showing their front, unless the set has
    `"turns": true` and pictures from every side in `turns/`, made by `scripts/pieces3d/render.mjs`.
+   The sun lights a set up if it has pictures without direct light in `sun/`, made by
+   `scripts/pieces3d/sun.mjs`, and `"sun"` with the colors of the two sides (red, green, blue, from 0 to 1).
+   Other sets only cast shadows.
 
 ## Add a board
 

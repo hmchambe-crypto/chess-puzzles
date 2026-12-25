@@ -17,6 +17,12 @@ export function kingInCheckSquare(chess) {
   return null;
 }
 
+/** How many half moves a game is in, from its move number, so a puzzle counts the moves before it too. */
+export function plyOf(chess) {
+  const [, turn, , , , move] = chess.fen().split(' ');
+  return (Number(move) - 1) * 2 + (turn === 'b' ? 1 : 0);
+}
+
 /** chess.js throws on illegal moves; return null instead. */
 export function tryMove(chess, move) {
   try {
@@ -41,6 +47,7 @@ export function lastMove(chess) {
 
 export function drawPosition(board, chess, move, extra = {}) {
   board.setPosition(positionMap(chess), move);
+  board.setPly(plyOf(chess));
   board.setMarks({
     last: move ? [move.from, move.to] : [],
     check: kingInCheckSquare(chess),
