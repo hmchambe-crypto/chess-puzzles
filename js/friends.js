@@ -4,6 +4,7 @@
 import { Chess } from './vendor/chess.js';
 import { drawPosition, tryMove, applyUci, uci, lastMove, colorName } from './chess-util.js';
 import { materialHtml } from './insight.js';
+import { canWinOnTime } from './clock.js';
 import * as online from './online.js';
 
 const $ = (id) => document.getElementById(id);
@@ -23,6 +24,7 @@ const REASONS = {
 
 // Usernames can only hold letters, numbers and _, but nothing from the server goes into the page unescaped.
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
+const CHOICE_TIME = 3 * DAY;  // to answer when the other player runs out of time (internal.expire in supabase/migrations)
 const days = (n) => `${n} day${n === 1 ? '' : 's'}`;
 
 function timeLeft(ms) {
@@ -60,7 +62,12 @@ export class FriendsMode {
   myColor(m) { return m.white === this.me.id ? 'w' : 'b'; }
   opponent(m) { return (this.myColor(m) === 'w' ? m.black_name : m.white_name) || (m.status === 'pending' ? 'Invite link' : 'Deleted player'); }
   turnOf(m) { return m.moves.length % 2 ? 'b' : 'w'; }
-  isMyTurn(m) { return m.status === 'active' && this.turnOf(m) === this.myColor(m); }
+  isMyTurn(m) { return m.status === 'active' && this.turnOf(m) === this.myColor(m) && !this.late(m); }
+  /** Time ran out, and the other player hasn't chosen yet whether to pause the game or end it. */
+  late(m) { return m.status === 'active' && !m.paused && this.left(m) < 0; }
+  /** That choice is yours. */
+  choosing(m) { return this.late(m) && this.turnOf(m) !== this.myColor(m); }
+  needsMe(m) { return this.isMyTurn(m) || this.incoming(m) || this.choosing(m); }
   incoming(m) { return m.status === 'pending' && m.created_by !== this.me.id; }
   left(m) { return new Date(m.deadline) - (Date.now() + this.clockSkew); }
 
@@ -124,7 +131,7 @@ export class FriendsMode {
   /** How many games and requests are waiting for you, on the tab. */
   badge() {
     const n = this.me
-      ? this.data.matches.filter((m) => this.isMyTurn(m) || this.incoming(m)).length + this.data.requests.filter((r) => r.incoming).length
+      ? this.data.matches.filter((m) => this.needsMe(m)).length + this.data.requests.filter((r) => r.incoming).length
       : 0;
     const el = $('friends-badge');
     el.textContent = n;
@@ -163,11 +170,12 @@ export class FriendsMode {
 
   /**
    * Counts a finished timed game against the coach. It's kept on this device until
-   * the server has it. Resolves to { rating, change }, or null if it has to wait.
+   * the server has replayed it. Resolves to { rating, change, result }, { rejected } if
+   * it can't be counted, or null if it has to wait.
    */
-  async coachGame({ kind, coachRating, result }) {
+  async coachGame({ kind, coachRating, color, moves, end }) {
     if (!this.me) return null;
-    const game = { id: crypto.randomUUID(), player: this.me.id, kind, coach_rating: coachRating, result };
+    const game = { id: crypto.randomUUID(), player: this.me.id, kind, coach_rating: coachRating, color, moves, end };
     this.saveCoachGames([...this.waitingGames(), game]);
     return (await this.sendCoachGames())[game.id] || null;
   }
@@ -187,15 +195,17 @@ export class FriendsMode {
       for (const { player, ...game } of this.waitingGames()) {
         if (player !== this.me?.id) continue;  // someone else played it on this device
         try {
-          done[game.id] = await online.rpc('coach_game', game);
+          done[game.id] = (await online.act('coach_game', game)).game;
         } catch (err) {
           console.warn(err);
-          break;
+          if (!err.rejected) break;
+          done[game.id] = { rejected: true };
         }
         this.saveCoachGames(this.waitingGames().filter((g) => g.id !== game.id));
+        if (done[game.id].rejected) continue;
         const r = (this.me.ratings[game.kind] ||= { wins: 0, losses: 0, draws: 0 });
         r.rating = done[game.id].rating;
-        r[{ win: 'wins', loss: 'losses', draw: 'draws' }[game.result]] += 1;
+        r[{ win: 'wins', loss: 'losses', draw: 'draws' }[done[game.id].result]] += 1;
       }
       return done;
     });
@@ -431,7 +441,14 @@ export class FriendsMode {
     this.showMessage();
     const [title, sub, tone] = this.status();
     this.ctx.setStatus(title, sub, tone);
-    if (this.view === 'game') $('fr-body').querySelector('.current')?.scrollIntoView({ block: 'nearest' });
+    const cur = this.view === 'game' && $('fr-body').querySelector('.current');
+    if (cur) {
+      // Scroll only the list: scrollIntoView would also move the page on phones.
+      const list = cur.parentElement;
+      const top = cur.offsetTop - list.offsetTop;
+      if (top + cur.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = top + cur.offsetHeight - list.clientHeight;
+      else if (top < list.scrollTop) list.scrollTop = top;
+    }
     if (this.view === 'home') this.renderNotify();
   }
 
@@ -445,7 +462,7 @@ export class FriendsMode {
     }
     if (this.view === 'code') return ['Check your email', `We sent a code to ${this.email}.`, 'turn'];
     if (this.view === 'username') return ['Pick a username', 'It’s the name your friends see and add you by.', 'turn'];
-    if (this.view === 'ratings') return ['Your ratings', 'Put in what you’re rated now. Each one goes up and down from there.', 'turn'];
+    if (this.view === 'ratings') return ['Your ratings', 'Put in what you’re rated now. You enter each one once, and your games move it up and down from there.', 'turn'];
     if (this.view === 'home') {
       const n = this.data.matches.filter((m) => this.isMyTurn(m)).length;
       return n ? [`Your turn in ${n} game${n > 1 ? 's' : ''}`, `Logged in as ${this.me.username}`, 'turn'] : ['Friends', `Logged in as ${this.me.username}`, ''];
@@ -456,6 +473,12 @@ export class FriendsMode {
     if (g.status === 'pending') return this.incoming(g) ? [`${who} challenged you`, this.terms(g), 'turn'] : [`Waiting for ${g.invite_code ? 'someone to open your link' : `${who} to accept`}`, this.terms(g), ''];
     if (g.status === 'finished') return this.resultText(g);
     if (this.sending) return ['Sending your move…', `Against ${who}`, ''];
+    if (this.choosing(g)) return [`${who} ran out of time`, `Pause the game to give them longer, or end it now. If you do nothing, it ends in ${timeLeft(this.left(g) + CHOICE_TIME)}.`, 'turn'];
+    if (this.late(g)) return ['Your time ran out', `${who} can pause the game or end it. If they do nothing, it ends in ${timeLeft(this.left(g) + CHOICE_TIME)}.`, 'bad'];
+    if (g.paused) {
+      return this.isMyTurn(g) ? ['Your move', `${this.chess.inCheck() ? 'You are in check! ' : ''}${who} paused the clock, so take your time.`, 'turn']
+        : [`${who}’s move`, 'The clock is paused. It starts again once they move.', ''];
+    }
     if (this.isMyTurn(g)) {
       return ['Your move', `${this.chess.inCheck() ? 'You are in check! ' : ''}You play ${colorName(this.myColor(g))} against ${who}. ${timeLeft(this.left(g))} left.`, 'turn'];
     }
@@ -509,18 +532,20 @@ export class FriendsMode {
     </form>`;
   }
 
+  /** Types of game without a rating yet. */
+  unrated() { return KINDS.filter(([k]) => this.rating(k) === null); }
+
   ratingsHtml() {
-    const now = this.me.ratings;
-    const first = !Object.keys(now).length;
+    const first = !Object.keys(this.me.ratings).length;
     return `<form class="card" data-form="ratings">
       <h3>Not sure? Start from</h3>
       <div class="fr-starts">${STARTS.map(([r, label]) => `<button class="btn" type="button" data-start="${r}"><b>${r}</b><small>${label}</small></button>`).join('')}</div>
       <h3>Rating for each type of game</h3>
-      ${KINDS.map(([k, label]) => `<label class="fr-rate"><span><b>${label}</b><small>${KIND_NOTES[k]}</small></span>
-        <input class="field" type="number" inputmode="numeric" name="${k}" min="100" max="3200" step="1" required value="${now[k]?.rating ?? ''}"></label>`).join('')}
+      ${this.unrated().map(([k, label]) => `<label class="fr-rate"><span><b>${label}</b><small>${KIND_NOTES[k]}</small></span>
+        <input class="field" type="number" inputmode="numeric" name="${k}" min="100" max="3200" step="1" required></label>`).join('')}
       <button class="btn primary wide">Save</button>
       ${first ? '' : '<button class="btn wide" type="button" data-do="keep-ratings">Cancel</button>'}
-      <p class="note">${first ? 'You can change these later.' : 'Your wins and losses stay.'} A rating you’ve just set moves faster for the first 15 games.</p>
+      <p class="note">You can’t change these later, so go with your best guess. They move faster for the first 15 games.</p>
     </form>`;
   }
 
@@ -536,14 +561,16 @@ export class FriendsMode {
     let note;
     if (m.status === 'pending') note = this.incoming(m) ? `Challenge: ${days(m.days_per_move)} a move` : m.invite_code ? 'Waiting for someone to join' : 'Waiting for them to accept';
     else if (m.status === 'finished') note = m.result === 'draw' ? 'Draw' : m.result === this.myColor(m) ? 'You won' : 'You lost';
+    else if (this.late(m)) note = this.choosing(m) ? 'Their time ran out. Pause or end the game' : 'Your time ran out';
+    else if (m.paused) note = `${this.isMyTurn(m) ? 'Your turn' : 'Their turn'}, clock paused`;
     else note = `${this.isMyTurn(m) ? 'Your turn' : 'Their turn'}, ${timeLeft(this.left(m))} left`;
-    return `<button class="fr-row ${this.isMyTurn(m) || this.incoming(m) ? 'mine' : ''}" data-game="${esc(m.id)}">
+    return `<button class="fr-row ${this.needsMe(m) ? 'mine' : ''}" data-game="${esc(m.id)}">
       <b>${esc(this.opponent(m))}</b><small>${note}</small></button>`;
   }
 
   homeHtml() {
     const { matches, friends, requests } = this.data;
-    const urgent = matches.filter((m) => this.isMyTurn(m) || this.incoming(m)).sort((a, b) => new Date(a.deadline || 0) - new Date(b.deadline || 0));
+    const urgent = matches.filter((m) => this.needsMe(m)).sort((a, b) => new Date(a.deadline || 0) - new Date(b.deadline || 0));
     const waiting = matches.filter((m) => m.status !== 'finished' && !urgent.includes(m));
     const done = matches.filter((m) => m.status === 'finished');
     const pick = this.pick;
@@ -553,7 +580,7 @@ export class FriendsMode {
       ${urgent.length || waiting.length ? `<div class="card"><h3>Games</h3>${[...urgent, ...waiting].map((m) => this.gameRow(m)).join('')}</div>` : ''}
       <div class="card"><h3>Your ratings</h3>
         <div class="fr-ratings">${KINDS.map(([k, label]) => `<div><small>${label}</small><b>${this.rating(k) ?? '–'}</b></div>`).join('')}</div>
-        <button class="btn wide" data-do="ratings">Change my ratings</button>
+        ${this.unrated().length ? '<button class="btn wide" data-do="ratings">Add my other ratings</button>' : ''}
       </div>
       ${requests.length ? `<div class="card"><h3>Friend requests</h3>${requests.map((r) => `
         <div class="fr-req"><b>${esc(r.username)}</b>${r.incoming
@@ -612,10 +639,17 @@ export class FriendsMode {
         ? '<div class="actions"><button class="btn primary" data-do="accept">Accept</button><button class="btn" data-do="decline">Decline</button></div>'
         : `${g.invite_code ? `<button class="btn primary wide" data-do="share">Share the invite link</button><p class="note">Or tell them the code: <b class="fr-code">${esc(g.invite_code)}</b></p>` : ''}
            <button class="btn wide" data-do="decline">Cancel this game</button>`;
+    } else if (this.late(g)) {
+      if (this.choosing(g)) {
+        actions = `<button class="btn primary wide" data-do="pause">Pause the game</button>
+          <button class="btn wide" data-do="end-time" data-arm="Tap again">${canWinOnTime(this.chess, mine) ? 'End it and take the win' : 'End it as a draw'}</button>
+          ${canWinOnTime(this.chess, mine) ? '' : '<p class="note">You don’t have enough pieces to checkmate, so it can’t be a win.</p>'}`;
+      }
     } else if (g.status === 'active') {
       const offered = g.draw_offer && g.draw_offer !== mine;
       actions = `${offered ? `<p class="fr-offer">${esc(this.opponent(g))} offered a draw.</p>
           <div class="actions"><button class="btn primary" data-do="draw">Accept draw</button><button class="btn" data-do="no-draw">Decline</button></div>` : ''}
+        ${g.paused && !this.isMyTurn(g) ? `<button class="btn wide" data-do="resume">Start the clock again (${days(g.days_per_move)})</button>` : ''}
         <div class="actions">
           <button class="btn" data-do="draw" data-arm="Tap again" ${g.draw_offer ? 'disabled' : ''}>${g.draw_offer === mine ? 'Draw offered' : 'Offer draw'}</button>
           <button class="btn" data-do="resign" data-arm="Tap again">Resign</button>
@@ -691,6 +725,9 @@ export class FriendsMode {
     },
     draw: () => this.act('offer_draw', { match: this.openId }),
     'no-draw': async () => { await online.rpc('decline_draw', { match: this.openId }); await this.refresh({ quiet: true }); },
+    pause: () => this.act('answer_timeout', { match: this.openId, pause: true }),
+    'end-time': () => this.act('answer_timeout', { match: this.openId, pause: false }),
+    resume: () => this.act('resume_clock', { match: this.openId }),
     resign: () => this.act('resign', { match: this.openId }),
     rematch: async () => {
       const g = this.game;

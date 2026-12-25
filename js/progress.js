@@ -45,6 +45,7 @@ function apply(state, ev) {
     state.seen = [...state.seen, ev.id].slice(-SEEN_LIMIT);
     state.history = [{ id: ev.id, result: ev.result, delta: ev.delta, rating: ev.rating }, ...state.history].slice(0, HISTORY_LIMIT);
   } else if (ev.kind === 'start') {
+    if (state.started) return;  // only once; starting over takes a reset
     state.rating = clampRating(ev.rating);
     state.started = true;
     state.sinceStart = 0;

@@ -98,7 +98,7 @@ export async function act(action, args = {}) {
     throw friendly(err);
   }
   const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(body.error || 'Something went wrong. Try again.');
+  if (!res.ok) throw Object.assign(new Error(body.error || 'Something went wrong. Try again.'), { rejected: res.status === 422 });
   return body;
 }
 

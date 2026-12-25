@@ -8,7 +8,7 @@ and can be added to the iPad Home Screen like a normal app.
 ## Features
 
 - Thousands of rated puzzles from the Lichess puzzle database, bundled in the app
-- Choose your starting rating (tap the rating at the top to change it). It goes up or down as you play, and puzzles are picked near it
+- Choose your starting rating once. It goes up or down as you play, and puzzles are picked near it
 - Log in with your email to keep your rating and history in your account and on all your devices. Offline results are added later
 - Hints (first the piece, then the square), full solutions, streaks and history (blue for points gained, yellow for points lost)
 - **Reset** puts a puzzle back to its original position, even after you solve it. Playing it again doesn't change your rating
@@ -33,9 +33,10 @@ and can be added to the iPad Home Screen like a normal app.
     The coach's rating and the sound can be switched off. Needs iOS 16.4 or later, and iOS 26 for sound
   - Tap a move in the list (or use the arrow keys) to look back at earlier positions
 - **Friends:** play people you know, over days. Log in with a code sent to your email (no password), add friends by
-  username or send an invite link, and pick 1, 3 or 7 days for each move. Running out of time loses the game, or draws it if the other side could never checkmate.
+  username or send an invite link, and pick 1, 3 or 7 days for each move. If someone runs out of time, the other player can pause the game or end it.
+  Ending it is a win, or a draw if they could never checkmate; without an answer it ends after 3 days.
   Games are saved online, there's a leaderboard for you and your friends, and you can turn on "your turn" notifications
-- **A rating for each type of game:** you enter your current ratings when you make an account. Games with friends move your
+- **A rating for each type of game:** you enter your current ratings once, when you make an account. Games with friends move your
   daily rating; timed coach games move your bullet, blitz, rapid or classical one, unless you use a hint, a take-back or The idea
 - **Draw on the board:** arrows and circles with Apple Pencil, or by two-finger clicking and dragging on a trackpad
 - **Voice moves:** tap the mic (or hold the space bar on a keyboard) and say where a piece should go ("e4", "knight f3", "castle").

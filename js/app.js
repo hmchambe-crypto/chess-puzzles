@@ -583,6 +583,8 @@ function pickStart(rating) {
 }
 
 function openRating() {
+  $('start-pick-box').hidden = state.started;
+  $('start-done').hidden = !state.started;
   pickStart(state.rating);
   $('rating-sheet').hidden = false;
 }
@@ -846,6 +848,8 @@ async function init() {
     return;
   }
   startPuzzle(pickPuzzle(state));
+  // Someone new picks their own rating first, instead of getting one.
+  if (mode === 'puzzles' && !state.started && !state.games && !online.remembered()) openRating();
 
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     reloadWhenUpdated();

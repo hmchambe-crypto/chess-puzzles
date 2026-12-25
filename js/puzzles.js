@@ -69,6 +69,7 @@ export function pickPuzzle(state) {
 /**
  * How much the rating changes for a result:
  * 'win' (solved clean), 'assist' (solved after a hint) or 'loss'.
+ * sync_puzzles in supabase/migrations works out the same for the player's account.
  */
 export function ratingChange(state, puzzle, result) {
   const k = Math.max(16, 48 - state.sinceStart * 2); // moves fast at first, then settles
