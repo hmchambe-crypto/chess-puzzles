@@ -8,7 +8,7 @@ on:
     inputs:
       count:
         description: "How many puzzles to bundle"
-        default: "6000"
+        default: "7600"
   push:
     branches-ignore: [main]
     paths:
@@ -27,7 +27,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y zstd
       - name: Download and filter puzzles
         env:
-          PUZZLE_COUNT: ${{ github.event.inputs.count || '6000' }}
+          PUZZLE_COUNT: ${{ github.event.inputs.count || '7600' }}
         run: |
           curl -fsSL https://database.lichess.org/lichess_db_puzzle.csv.zst \
             | zstdcat \
