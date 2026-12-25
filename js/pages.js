@@ -66,7 +66,7 @@ const FROM_GAMES = {
 
 function weakLine(w) {
   if (!w.games) return `Missed ${times(w.puzzles)} in practice`;
-  return FROM_GAMES[w.id]?.(w.games) || `You had one ${times(w.games)} in your games and played something else`;
+  return FROM_GAMES[w.id]?.(w.games) || `Chances you had in games and missed: ${w.games}`;
 }
 
 /** What someone new should work on, before there's anything to go by. */
