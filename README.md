@@ -109,6 +109,7 @@ Plain HTML, CSS and JavaScript with no build step, so GitHub Pages serves the fi
 | `themes/` | Piece sets, boards and app styles |
 | `sw.js`, `manifest.webmanifest`, `icons/` | Offline support and Home Screen install |
 | `scripts/pieces3d/` | 3D models of the pieces, and the script that draws them |
+| `scripts/icon/` | Draws the app icon |
 | `scripts/build_puzzles.py` | Picks puzzles from the Lichess database |
 
 The server is a [Supabase](https://supabase.com) project. To run your own copy, apply `supabase/migrations` and deploy
