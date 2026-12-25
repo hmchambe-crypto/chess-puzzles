@@ -10,6 +10,7 @@ import { explain, skillOf } from './skills.js';
 import * as sessions from './session.js';
 import * as pages from './pages.js';
 import { DrillMode } from './drills.js';
+import { Explorer } from './explorer.js';
 import { GameAnalyzer } from './games.js';
 import { play, playMove, setEnabled as setSoundEnabled, SOUND_LIST } from './sound.js';
 import * as voice from './voice.js';
@@ -53,6 +54,7 @@ const realBoard = new Board($('board'), {
   pieceUrl: (code) => themes.pieceUrl(state.settings.pieces, code),
   pieceTurns: (code) => themes.pieceTurns(state.settings.pieces, code),
   destsFor: (sq) => {
+    if (explorer.on) return explorer.destsFor(sq);
     if (gameMode()) return gameMode().destsFor(sq);
     if (!onPuzzle() || !puzzle || finished || busy) return [];
     const piece = chess.get(sq);
@@ -61,7 +63,8 @@ const realBoard = new Board($('board'), {
   },
   onMove: (from, to) => {
     clearVoiceChoices();
-    if (gameMode()) gameMode().onMove(from, to);
+    if (explorer.on) explorer.onMove(from, to);
+    else if (gameMode()) gameMode().onMove(from, to);
     else if (onPuzzle()) onUserMove(from, to);
   },
   onTap: (sq) => {
@@ -151,7 +154,8 @@ const ctx = {
 const coach = new CoachMode(ctx);
 const squares = new SquaresMode(ctx);
 const friends = new FriendsMode(ctx);
-const drills = new DrillMode(ctx);
+const explorer = new Explorer({ board: realBoard, playSound: moveSound });
+const drills = new DrillMode({ ...ctx, explorer });
 const games = new GameAnalyzer({
   getState: () => state,
   save: () => store.save(state),
@@ -239,6 +243,9 @@ function updateButtons() {
   $('solution-btn').disabled = !puzzle || finished || busy;
   // Step 1 is the player's first move, so there is nothing to go back to yet.
   $('restart-btn').disabled = !puzzle || step <= 1;
+  // Once it's over, the explorer's Reset goes back without solving it again.
+  $('restart-btn').textContent = finished ? 'Redo' : 'Reset';
+  $('restart-btn').setAttribute('aria-label', finished ? 'Solve this puzzle again' : 'Reset to the original position');
   const last = session && session.data.i >= session.data.steps.length;
   $('next-btn').innerHTML = !(finished || replay) ? 'Skip' : last ? 'Finish' : `Next<span class="long">${session ? '' : ' puzzle'}</span>`;
   $('next-btn').classList.toggle('primary', finished || replay);
@@ -274,6 +281,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** opts.rated: does the result move the puzzle rating? Only the first try at a new puzzle does. */
 async function startPuzzle(p, { rated = true } = {}) {
+  explorer.close();
   clearTimeout(autoNextTimer);
   const r = ++run;
   puzzle = p;
@@ -316,6 +324,7 @@ function prompt() {
 /** Back to the position the puzzle started from, during or after solving it. */
 function restartPuzzle() {
   if (!puzzle || step <= 1) return;
+  explorer.close();
   clearTimeout(autoNextTimer);
   run += 1;
   replay = replay || finished;
@@ -443,11 +452,26 @@ function finish(solved) {
   }
   showInfo(true);
   updateButtons();
+  explorePuzzle();
   // On a phone the explanation starts below the screen.
   if (mode === 'puzzles') $('info').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   if (state.settings.autoNext && solved && !replay) {
     autoNextTimer = setTimeout(nextPuzzle, 1500);
   }
+}
+
+/** A finished puzzle can be stepped through, and other moves tried in it. */
+function explorePuzzle() {
+  if (mode !== 'puzzles' || !finished) return;
+  explorer.open({
+    fen: puzzle.fen,
+    // The moves on the board, because another checkmate counts as solving it too.
+    line: chess.history({ verbose: true }).map(uci),
+    base: 1,
+    at: chess.history().length,
+    color: playerColor,
+    onUse: () => clearTimeout(autoNextTimer),
+  });
 }
 
 function showHint() {
@@ -918,6 +942,7 @@ function enterPuzzles() {
   $('puzzle-panel').hidden = false;
   showStatus(...puzzleStatus);
   if (puzzle) showPuzzle();
+  explorePuzzle();
 }
 
 /** Draws the puzzle where it was left. */
@@ -962,6 +987,7 @@ function setMode(next) {
   voice.stop();
   clearVoiceChoices();
   if (document.body.dataset.mode) PAGES[prev].leave();
+  explorer.close();
   realBoard.setInteractive(false);
   realBoard.setAutoShapes([]);
   realBoard.clearUserShapes();
@@ -1002,6 +1028,7 @@ function clearVoiceChoices() {
 }
 
 function voiceLegalMoves() {
+  if (explorer.on) return explorer.legalMoves();
   if (gameMode()) return gameMode().legalMoves();
   if (onPuzzle() && puzzle && !finished && !busy) return chess.moves({ verbose: true });
   return [];
@@ -1010,7 +1037,8 @@ function voiceLegalMoves() {
 function playVoiceMove(m) {
   clearVoiceChoices();
   realBoard.select(null);
-  if (gameMode()) gameMode().onMove(m.from, m.to);
+  if (explorer.on) explorer.onMove(m.from, m.to);
+  else if (gameMode()) gameMode().onMove(m.from, m.to);
   else if (onPuzzle()) onUserMove(m.from, m.to);
 }
 
@@ -1085,7 +1113,7 @@ function bindVoice() {
     else if (state.settings.voice) onMic(e, { hold: true });
   });
   addEventListener('keydown', (e) => {
-    if (gameMode() && !isTyping(e) && !sheetOpen()) gameMode().onKey(e);
+    if (!isTyping(e) && !sheetOpen()) (explorer.on ? explorer : gameMode())?.onKey(e);
   });
   addEventListener('keyup', (e) => {
     if (e.code !== 'Space' || isTyping(e) || sheetOpen()) return;
