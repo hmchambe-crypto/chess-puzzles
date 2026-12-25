@@ -1,0 +1,80 @@
+{
+  "channels": {
+    "gotham": {"name": "GothamChess", "url": "https://www.youtube.com/@GothamChess"}
+  },
+  "videos": [
+    {"id": "iBZLU1FXhcI", "channel": "gotham", "title": "6 Checkmate Patterns YOU MUST KNOW", "seconds": 1306},
+    {"id": "LWzltpXk2mg", "channel": "gotham", "title": "How To Solve Chess Puzzles | Improve Your Tactics & Visualization", "seconds": 2088},
+    {"id": "OCSbzArwB10", "channel": "gotham", "title": "How To Play Chess: The Ultimate Beginner Guide", "seconds": 1887},
+    {"id": "SXrKRA_KZ5k", "channel": "gotham", "title": "7 MOST COMMON Chess Mistakes", "seconds": 2237},
+    {"id": "sdDPtk_Uz_A", "channel": "gotham", "title": "The Secret Trick to STOP LOSING in Chess", "seconds": 1380},
+    {"id": "hF7JCxBRPxY", "channel": "gotham", "title": "Chess Tips: How To Defend", "seconds": 447},
+    {"id": "rZb8mXs_QbE", "channel": "gotham", "title": "When Should You Trade In Chess?", "seconds": 1255},
+    {"id": "9Ga9dP3bvN8", "channel": "gotham", "title": "How To Calculate In Chess", "seconds": 1922},
+    {"id": "mCsc24k-Q8M", "channel": "gotham", "title": "EASY CHESS ENDGAMES: King & Pawns", "seconds": 1275},
+    {"id": "PyDB2xiwx6U", "channel": "gotham", "title": "How To Solve 50 Chess Puzzles", "seconds": 2623},
+    {"id": "-i9wcusTwSo", "channel": "gotham", "title": "Chess Visualizing: How To Remember Squares", "seconds": 1138}
+  ],
+  "skills": {
+    "mate1": [
+      {"video": "OCSbzArwB10", "start": 640, "why": "The part on check and checkmate"},
+      {"video": "LWzltpXk2mg", "start": 28, "why": "Solving easy checkmate puzzles"}
+    ],
+    "backrank": [
+      {"video": "LWzltpXk2mg", "start": 301, "why": "The part on back rank mates"}
+    ],
+    "mate2": [
+      {"video": "iBZLU1FXhcI", "why": "Checkmate shapes to look for"},
+      {"video": "LWzltpXk2mg", "start": 144, "why": "Solving harder checkmate puzzles"}
+    ],
+    "mate3": [
+      {"video": "LWzltpXk2mg", "start": 936, "why": "The part on forcing a checkmate"},
+      {"video": "9Ga9dP3bvN8", "why": "A lesson on thinking several moves ahead"}
+    ],
+    "passed": [
+      {"video": "mCsc24k-Q8M", "why": "A lesson on king and pawn endgames"},
+      {"video": "LWzltpXk2mg", "start": 516, "why": "Promoting pawns in puzzles"}
+    ],
+    "loose": [
+      {"video": "LWzltpXk2mg", "start": 85, "why": "Solving puzzles that win pieces"},
+      {"video": "OCSbzArwB10", "start": 445, "why": "What attacking and defending a piece means"}
+    ],
+    "fork": [
+      {"video": "LWzltpXk2mg", "start": 1398, "why": "The part on double attacks"},
+      {"video": "OCSbzArwB10", "start": 1307, "why": "The basics of tactics"}
+    ],
+    "pin": [
+      {"video": "OCSbzArwB10", "start": 1307, "why": "The basics of tactics"}
+    ],
+    "skewer": [],
+    "discovered": [],
+    "combo": [
+      {"video": "LWzltpXk2mg", "start": 636, "why": "The part on forcing moves in a row"},
+      {"video": "PyDB2xiwx6U", "start": 35, "why": "50 puzzles, easiest first"}
+    ],
+    "safe": [
+      {"video": "SXrKRA_KZ5k", "start": 621, "why": "Mistake 3, about one-move thinking"},
+      {"video": "OCSbzArwB10", "start": 445, "why": "Seeing what each piece attacks and defends"}
+    ],
+    "threat": [
+      {"video": "sdDPtk_Uz_A", "start": 264, "why": "The game about spotting threats early"},
+      {"video": "hF7JCxBRPxY", "why": "A short lesson on defending"}
+    ],
+    "trade": [
+      {"video": "rZb8mXs_QbE", "why": "When a trade helps you and when it doesn’t"},
+      {"video": "SXrKRA_KZ5k", "start": 42, "why": "Mistake 1, about trading"}
+    ],
+    "center4": [
+      {"video": "-i9wcusTwSo", "why": "A lesson on remembering the squares"}
+    ],
+    "center16": [
+      {"video": "-i9wcusTwSo", "why": "A lesson on remembering the squares"}
+    ],
+    "side": [
+      {"video": "-i9wcusTwSo", "why": "A lesson on remembering the squares"}
+    ],
+    "all64": [
+      {"video": "-i9wcusTwSo", "why": "A lesson on remembering the squares"}
+    ]
+  }
+}

@@ -820,6 +820,22 @@ body[data-mode="sky"] .panel { width: 100%; max-height: none; }
 
 [hidden] { display: none !important; }
 
+/* ---------- Videos to watch for a skill (js/videos.js) ---------- */
+.watch-list { display: grid; gap: 8px; }
+.watch-head { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.watch-link {
+  display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 10px 12px; border-radius: 10px;
+  background: color-mix(in srgb, var(--text) 7%, transparent); color: var(--text); text-decoration: none;
+}
+.watch-link:active { background: color-mix(in srgb, var(--text) 14%, transparent); }
+.watch-icon {
+  flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%;
+  background: var(--accent); color: var(--on-accent); font-size: 14px;
+}
+.watch-body { display: grid; gap: 2px; min-width: 0; }
+.watch-title { font-weight: 600; font-size: 15px; line-height: 1.25; overflow-wrap: anywhere; }
+.watch-facts, .watch-why { font-size: 13px; color: var(--muted); }
+
 /* ---------- Phones ---------- */
 /* Captured pieces: a line for each side, sorted into groups. */
 @media (orientation: portrait) and (max-width: 560px), (orientation: landscape) and (max-height: 480px) {

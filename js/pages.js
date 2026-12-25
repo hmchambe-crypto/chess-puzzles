@@ -6,6 +6,7 @@ import { LEVEL_MAX } from './learn.js';
 import { parts, isDone } from './session.js';
 import { lessonText } from './games.js';
 import { FOCUS_OPTIONS, countForFocus } from './puzzles.js';
+import { fillWatch } from './videos.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
@@ -120,6 +121,7 @@ export function renderPractice({ learn, state, shown, note, studying }) {
       ${g.skills.map((s) => `<button class="skill-row" data-act="skill" data-id="${s.id}"><span><b>${s.name}</b><small>${s.what}</small></span>
         <span class="lv">${levelStars(learn.level(s.id))}<small>${levelText(learn.level(s.id))}</small></span></button>`).join('')}
       ${g.id === 'board' ? '<button class="btn wide" data-act="squares">Open the squares trainer</button>' : ''}</div>`).join('')}`;
+  fillWatch($('practice-panel'));
 }
 
 function exampleHtml(e, learn) {
@@ -171,6 +173,7 @@ export function renderSky({ learn, shown }) {
     }).join('')}</div>
     <div class="card sky-card" id="sky-card">${skyCard(learn, shown)}</div>
     <p class="note sky-note">${known} of ${SKILLS.length * LEVEL_MAX} stars lit. Right answers light a star, and it fades if you leave it alone for a while. A quick review brings it back.</p>`;
+  fillWatch($('sky-panel'));
 }
 
 function skyCard(learn, shown) {
