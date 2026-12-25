@@ -1,5 +1,6 @@
 import { Chess } from './vendor/chess.js';
 import { Board } from './board.js';
+import { Orbit } from './orbit.js';
 import * as themes from './themes.js';
 import * as store from './store.js';
 import { Progress, MIN_RATING, clampRating } from './progress.js';
@@ -50,6 +51,7 @@ const gameMode = () => ({ coach, friends })[mode];
 
 const realBoard = new Board($('board'), {
   pieceUrl: (code) => themes.pieceUrl(state.settings.pieces, code),
+  pieceTurns: (code) => themes.pieceTurns(state.settings.pieces, code),
   destsFor: (sq) => {
     if (gameMode()) return gameMode().destsFor(sq);
     if (!onPuzzle() || !puzzle || finished || busy) return [];
@@ -66,6 +68,12 @@ const realBoard = new Board($('board'), {
     if (mode === 'squares') squares.onTap(sq);
     else if (mode === 'drill') drills.onTap(sq);
   },
+});
+
+// Turns the 3D board. The view stays as it is until you straighten it.
+const orbit = new Orbit(document.querySelector('.board-area'), realBoard, {
+  keysOn: (e) => !isTyping(e) && !sheetOpen(),
+  onChange: () => { $('straighten-btn').hidden = orbit.home; },
 });
 
 // Puzzle code keeps running (timers, animations) when another mode is open,
@@ -706,6 +714,11 @@ function applyView() {
     effects: state.settings.effects,
     standing: themes.standingArt(state.settings.pieces),
   });
+  orbit.setOn(state.settings.tilt);
+  orbit.oneFinger = state.settings.oneFinger;
+  $('turn-settings').hidden = !state.settings.tilt;
+  // Until these pictures are in, pieces on a turned board show their front.
+  if (state.settings.tilt) themes.loadTurns(state.settings.pieces).then(() => realBoard.refreshPieceImages());
 }
 
 function miniBoardHtml(b, pieceSet, codes = ['bR', 'bN', 'wB', 'wQ']) {
@@ -752,6 +765,7 @@ async function renderSettings() {
     .join('');
 
   $('tilt-toggle').checked = s.tilt;
+  $('turn-toggle').checked = s.oneFinger;
   $('effects-toggle').checked = s.effects;
   $('coords-toggle').checked = s.coords;
   $('sound-toggle').checked = s.sound;
@@ -789,6 +803,8 @@ function bindSettings() {
       after?.();
     });
   toggle('tilt-toggle', 'tilt', applyView);
+  toggle('turn-toggle', 'oneFinger', applyView);
+  $('straighten-btn').addEventListener('click', () => orbit.reset());
   toggle('effects-toggle', 'effects', applyView);
   $('sound-list').innerHTML = SOUND_LIST.map(([id, label]) => `<button class="btn" data-sound="${id}">${label}</button>`).join('');
   $('sound-list').addEventListener('click', (e) => {
@@ -918,7 +934,10 @@ const PAGES = {
   practice: { tab: 'practice', enter: () => { $('practice-panel').hidden = false; renderPractice(); }, leave: () => { $('practice-panel').hidden = true; } },
   puzzles: { tab: null, enter: enterPuzzles, leave: () => { $('puzzle-panel').hidden = true; } },
   drill: { tab: null, enter: () => drills.enter(), leave: () => drills.leave() },
-  squares: { tab: null, enter: () => squares.enter(), leave: () => squares.leave() },
+  squares: { tab: null, enter: () => {
+    orbit.reset();  // the trainer asks from White's or Black's side, so start there
+    squares.enter();
+  }, leave: () => squares.leave() },
   coach: { tab: 'play', enter: () => coach.enter(), leave: () => coach.leave() },
   friends: { tab: 'play', enter: () => friends.enter(), leave: () => friends.leave() },
   sky: { tab: 'sky', enter: () => { $('sky-panel').hidden = false; renderSky(); showStatus('My sky', '', ''); }, leave: () => { $('sky-panel').hidden = true; } },

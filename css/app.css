@@ -90,6 +90,13 @@ button, select, input, label, summary, a { touch-action: manipulation; }  /* tap
   display: grid; place-items: center; color: var(--text);
 }
 .icon-btn:active { background: var(--surface); }
+/* Puts a turned 3D board straight again. */
+.straighten { display: flex; gap: 6px; font-weight: 600; font-size: 15px; background: var(--surface); min-height: 44px; }
+.straighten[hidden] { display: none; }
+.straighten + .icon-btn { margin-left: 0; }
+.board-area { user-select: none; -webkit-user-select: none; }
+.board-area.turning { cursor: grabbing; }
+#turn-settings .note { margin: 6px 2px 12px; }
 
 /* ---------- Layout ---------- */
 .layout {
@@ -181,6 +188,7 @@ body:is(.coach-board, [data-mode="puzzles"], [data-mode="today"]) .material {
 /* ---------- Board ---------- */
 .board {
   position: relative;
+  z-index: 0;  /* keeps its pieces and effects under the sheets */
   width: 100%;
   height: 100%;
   touch-action: none;
@@ -188,7 +196,8 @@ body:is(.coach-board, [data-mode="puzzles"], [data-mode="today"]) .material {
   -webkit-user-select: none;
   -webkit-touch-callout: none;
 }
-/* The squares. js/board.js sets the size, place and tilt of .plane and .shapes. */
+/* The squares. js/board.js sets the size, place, turn and tilt of .plane and .shapes, and draws the
+   .sides of the 3D board. */
 .plane {
   position: absolute;
   background-image: var(--board-image);
@@ -197,12 +206,9 @@ body:is(.coach-board, [data-mode="puzzles"], [data-mode="today"]) .material {
   box-shadow: 0 6px 24px rgba(0, 0, 0, .35);
 }
 .board:not(.tilt) .plane { overflow: hidden; }
-.edge { position: absolute; display: none; }
-.tilt .edge {
-  display: block; border-radius: 0 0 8px 8px;
-  background: linear-gradient(var(--rim), var(--rim-dark) 75%);
-  box-shadow: 0 14px 26px rgba(0, 0, 0, .5), 0 3px 6px rgba(0, 0, 0, .4);
-}
+.tilt :is(.plane, .shapes) { will-change: transform; }
+.sides { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.board:not(.tilt) .sides { display: none; }
 .tilt .plane { border-radius: 0; box-shadow: none; }
 .tilt .plane::before {  /* rim, with the board picture (if any) inside it */
   content: ""; position: absolute; inset: -4.5%; padding: calc(var(--sq) * .36); border-radius: 5px;
@@ -245,6 +251,7 @@ body:is(.coach-board, [data-mode="puzzles"], [data-mode="today"]) .material {
   position: absolute; inset: 4%; border-radius: 50%;
   box-shadow: inset 0 0 0 calc(var(--sq) * .07) rgba(0, 0, 0, .22); pointer-events: none; z-index: 1;
 }
+.coords { position: absolute; inset: 0; pointer-events: none; }
 .coord {
   position: absolute; font-size: calc(var(--sq) * .2); font-weight: 700; pointer-events: none; z-index: 1;
   line-height: 1;
@@ -253,7 +260,7 @@ body:is(.coach-board, [data-mode="puzzles"], [data-mode="today"]) .material {
 .coord.rank { left: 5%; top: 5%; }
 .square.light .coord { color: var(--coord-dark, var(--sq-dark)); }
 .square.dark .coord { color: var(--coord-light, var(--sq-light)); }
-.tilt .square .coord {  /* on the wooden rim, in front and on the left */
+.tilt .square .coord {  /* on the wooden rim, on the two sides nearest you */
   color: rgba(255, 240, 215, .85); font-size: calc(var(--sq) * .2); line-height: 1; text-align: center;
 }
 .tilt .coord.file { left: 0; right: 0; bottom: calc(var(--sq) * -.29); }
@@ -277,6 +284,13 @@ body:is(.coach-board, [data-mode="puzzles"], [data-mode="today"]) .material {
   left: calc(var(--art) * -.5); top: calc(var(--art) * -1 * var(--art-base));
   display: block; -webkit-user-drag: none;
 }
+/* The same piece from another side, while the board is turned. */
+.piece .art {
+  position: absolute; width: var(--art); height: var(--art); display: none;
+  left: calc(var(--art) * -.5); top: calc(var(--art) * -1 * var(--art-base));
+}
+.piece.turned .art { display: block; }
+.piece.turned img { display: none; }
 .lift { position: absolute; transition: transform .14s ease-out; }
 .shade {
   position: absolute; width: calc(var(--sq) * 1.06); height: calc(var(--sq) * .62);
@@ -287,7 +301,7 @@ body:is(.coach-board, [data-mode="puzzles"], [data-mode="today"]) .material {
 .board:not(.upright) .shade { display: none; }
 .piece.picked .lift { transform: translateY(calc(var(--sq) * -.09)); }
 .piece.picked .shade { transform: translate(6%, 6%) scale(1.06); opacity: .8; }
-.piece.dragging { transition: none; z-index: 30 !important; }
+.piece.dragging { transition: none; z-index: 300 !important; }
 .piece.dragging .lift { transform: translateY(calc(var(--sq) * -.16)) scale(1.12); }
 .piece.dragging .shade { transform: translate(14%, 14%) scale(1.15); opacity: .6; }
 .piece.airborne .shade { animation: shade-hop var(--move-ms, 330ms) ease-in-out; }
@@ -297,7 +311,7 @@ body:is(.coach-board, [data-mode="puzzles"], [data-mode="today"]) .material {
 .piece.toppled .lift { transform: translate(calc(var(--sq) * -.1), 0) rotate(82deg); transition: transform .34s cubic-bezier(.6, 0, 1, .7); }
 .piece.toppled .shade { transform: translateX(32%) scaleX(1.5); }
 
-.fx { position: absolute; left: -2%; top: -12%; width: 104%; height: 124%; z-index: 40; pointer-events: none; }
+.fx { position: absolute; left: -2%; top: -12%; width: 104%; height: 124%; z-index: 400; pointer-events: none; }
 .wave {
   position: absolute; inset: 0; border-radius: 50%; pointer-events: none; z-index: 2; opacity: 0;
   border: calc(var(--sq) * .06) solid rgba(255, 255, 255, .75);
@@ -309,10 +323,10 @@ body:is(.coach-board, [data-mode="puzzles"], [data-mode="today"]) .material {
 @keyframes wave { from { transform: scale(.45); opacity: 1; } to { transform: scale(var(--spread, 1.3)); opacity: 0; } }
 .square.over::before { content: ""; position: absolute; inset: 0; background: rgba(255, 255, 255, .45); }
 
-.shapes { position: absolute; z-index: 25; overflow: visible; pointer-events: none; }
+.shapes { position: absolute; z-index: 250; overflow: visible; pointer-events: none; }
 
 .promo {
-  position: absolute; inset: 0; z-index: 50; background: rgba(0, 0, 0, .55); border-radius: 8px;
+  position: absolute; inset: 0; z-index: 500; background: rgba(0, 0, 0, .55); border-radius: 8px;
   display: grid; place-items: center;
 }
 .promo-row { display: flex; gap: 8px; background: var(--surface); padding: 10px; border-radius: 12px; }
@@ -351,7 +365,7 @@ body:is(.coach-board, [data-mode="puzzles"], [data-mode="today"]) .material {
 .glow .wave.capture { --spread: 2.8; }
 .glow .wave.check { box-shadow: 0 0 calc(var(--sq) * .3) var(--glow-check), inset 0 0 calc(var(--sq) * .3) var(--glow-check); }
 .glow .tilt .plane::before { box-shadow: inset 0 0 0 1.5px rgba(150, 205, 255, .35), 0 0 34px rgba(56, 130, 255, .28); }
-.glow .tilt .plane::after { background: linear-gradient(rgba(4, 8, 18, .42), rgba(4, 8, 18, 0) 55%); }
+.glow .tilt .plane::after { background: linear-gradient(var(--far, 180deg), rgba(4, 8, 18, .42), rgba(4, 8, 18, 0) 55%); }
 .glow .square .coord { color: #b9cbe6; }
 /* The flat black pieces need an outline on a dark board. */
 .glow .board:not(.standing) .piece img { filter: drop-shadow(0 0 1px #d5e4ff) drop-shadow(0 0 1px #d5e4ff); }
@@ -745,7 +759,7 @@ progress::-moz-progress-bar { background: var(--accent); }
 .lv-stars .star { width: 15px; height: 15px; }
 
 /* My sky is always a night sky, whatever the app's style. */
-body[data-mode="sky"] .board-area, body[data-mode="sky"] .status { display: none; }
+body[data-mode="sky"] :is(.board-area, .status, .straighten) { display: none; }
 body[data-mode="sky"] .panel { width: 100%; max-height: none; }
 #sky-panel {
   --text: #eaf3ff; --muted: #9db0cf; --surface: #162036; --accent: #7cc4ff; --on-accent: #0b0d12;
@@ -823,6 +837,9 @@ body[data-mode="sky"] .panel { width: 100%; max-height: none; }
   .sky-star { width: 92px; }
   .sky-star b { font-size: 13px; }
 }
+@media (max-width: 380px) {
+  .straighten span { display: none; }
+}
 @media (max-width: 350px) {
   .mat-side .caps { gap: 2px; }
   .mat-side .caps img { width: 19px; height: 19px; }
@@ -893,6 +910,7 @@ body[data-mode="sky"] .panel { width: 100%; max-height: none; }
   .session-bar { gap: 2px; }
   body:has(.session-bar:not([hidden])) .board-area { --below: 236px; }
   #play-switch { margin: 0 auto; }
+  #play-switch:not([hidden]) ~ .straighten span { display: none; }
   /* The list and the start button come before the board's own details. */
   .why { padding: 12px 14px; }
   .sq-prompt { font-size: 44px; }
@@ -904,6 +922,8 @@ body[data-mode="sky"] .panel { width: 100%; max-height: none; }
 @media (orientation: landscape) and (max-height: 480px) {
   :root { --header-h: 8px; --gap: 8px; --panel-w: min(400px, 48vw); }
   .topbar { position: absolute; z-index: 5; top: var(--safe-t); right: var(--safe-r); width: var(--panel-w); height: 48px; gap: 8px; }
+  .straighten { padding: 9px; }
+  .straighten span, .topbar:has(.straighten:not([hidden])) .stats { display: none; }  /* no room for both */
   .brand, .topbar .stat:nth-child(2) { display: none; }
   .tabs { padding: 2px; }
   .tabs button { padding: 4px; font-size: 13px; }

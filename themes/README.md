@@ -27,6 +27,8 @@ Everything the app can look like lives in this folder. There are three kinds:
    For pieces drawn standing up, like `night3d`, also add
    `"standing": { "size": 1.52, "baseY": 0.8 }`. `size` is the width of the picture in
    board squares, and `baseY` is how far down the picture the middle of the foot is (0 to 1).
+   When the 3D board is turned, such pieces keep showing their front, unless the set has
+   `"turns": true` and pictures from every side in `turns/`, made by `scripts/pieces3d/render.mjs`.
 
 ## Add a board
 
