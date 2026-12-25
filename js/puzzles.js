@@ -1,6 +1,8 @@
 // Loads the bundled puzzle set, picks puzzles near the player's rating, and
 // works out how much each result is worth (a simple Elo system).
 
+import { skillOf } from './skills.js';
+
 export const FOCUS_OPTIONS = [
   ['all', 'Everything'],
   ['mateIn1', 'Mate in 1'],
@@ -19,6 +21,16 @@ export const FOCUS_OPTIONS = [
 ];
 
 let all = [];
+
+/** Every bundled puzzle, easiest first. */
+export const allPuzzles = () => all;
+
+/**
+ * How often each pattern comes up when nothing special is asked for. Easy
+ * puzzles are mostly checkmates, so without this a beginner would see little else.
+ */
+const MIX = { mate1: 0.12, backrank: 0.06, mate2: 0.08, mate3: 0.03, loose: 0.17, fork: 0.19, pin: 0.1, skewer: 0.06, discovered: 0.07, passed: 0.05, combo: 0.07 };
+const TOO_HARD = 250;  // rating points above the player where a pattern is left for later
 
 export async function loadPuzzles() {
   const res = await fetch(new URL('../puzzles/puzzles.json', import.meta.url));
@@ -44,26 +56,44 @@ export function countForFocus(focus) {
   return all.filter((p) => matchesFocus(p, focus)).length;
 }
 
-/** Picks an unseen puzzle close to the rating, widening the search as needed. */
-export function pickPuzzle(state) {
-  let pool = all.filter((p) => matchesFocus(p, state.settings.focus));
-  if (pool.length === 0) pool = all;
+/** An unseen puzzle from `pool`, as close to the player's rating as there is. */
+function near(pool, state) {
   const seen = new Set(state.seen);
-  let fresh = pool.filter((p) => !seen.has(p.id));
-  if (fresh.length === 0) {
-    // Everything in this focus has been seen: allow repeats.
-    state.seen = [];
-    fresh = pool;
+  const fresh = pool.filter((p) => !seen.has(p.id));
+  // Everything here has been seen: allow repeats.
+  const from = fresh.length ? fresh : pool;
+  const off = (p) => Math.abs(p.rating - state.rating);
+  for (const reach of [75, 150, 300, 600]) {
+    const list = from.filter((p) => off(p) <= reach);
+    if (list.length >= 8) return pick(list);
   }
-  const target = state.rating;
-  for (let w = 75; w <= 3000; w *= 2) {
-    const near = fresh.filter((p) => Math.abs(p.rating - target) <= w);
-    if (near.length >= 8 || w >= 1200) {
-      const list = near.length ? near : fresh;
-      return list[Math.floor(Math.random() * list.length)];
-    }
+  return pick([...from].sort((a, b) => off(a) - off(b)).slice(0, 8));
+}
+
+const pick = (list) => list[Math.floor(Math.random() * list.length)];
+
+/** A puzzle near the player's rating that teaches one skill. */
+export function pickForSkill(state, id) {
+  const pool = all.filter((p) => skillOf(p) === id);
+  return near(pool.length ? pool : all, state);
+}
+
+/** A puzzle for free play: the chosen focus, or a mix of patterns with more of the `weak` ones. */
+export function pickPuzzle(state, weak = []) {
+  const { focus } = state.settings;
+  if (focus !== 'all') {
+    const pool = all.filter((p) => matchesFocus(p, focus));
+    if (pool.length) return near(pool, state);
   }
-  return fresh[Math.floor(Math.random() * fresh.length)];
+  const mix = Object.entries(MIX).map(([id, share]) => [id, weak.includes(id) ? share * 2 : share]);
+  while (mix.length) {
+    let roll = Math.random() * mix.reduce((sum, [, share]) => sum + share, 0);
+    const i = Math.max(0, mix.findIndex(([, share]) => (roll -= share) < 0));
+    const [[id]] = mix.splice(i, 1);
+    const p = pickForSkill(state, id);
+    if (skillOf(p) === id && p.rating <= state.rating + TOO_HARD) return p;
+  }
+  return near(all, state);
 }
 
 /**

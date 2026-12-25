@@ -7,7 +7,17 @@ and can be added to the iPad Home Screen like a normal app.
 
 ## Features
 
-- Thousands of rated puzzles from the Lichess puzzle database, bundled in the app
+- **Today:** a session of about 10 minutes with what you need most: puzzles you missed before, new ones from your two weakest
+  patterns mixed up, a few "Is it safe?" questions and a round of squares. The first puzzle is on the board when the app opens.
+  One puzzle a day keeps your streak, and two rest days a week don't break it
+- **Lessons from your games:** after a game with the coach or a friend, the engine on your device goes through your moves and shows
+  one lesson, with "Try that move again". The clearest missed chances and mistakes come back as puzzles
+- **Practice:** your weak spots, worst first, from your own games and puzzles, plus every pattern to practice by itself
+- **My sky:** a star map of 18 skills. Stars get bigger and brighter as you get better (each says "3 of 5"), and fade when it's time to review
+- **Drills:** *Is it safe?*, *Their threat* and *Count the trade* train you not to lose things
+- Every puzzle ends with its pattern's name, why the move worked, and how to spot it next time. Missed puzzles come back
+  after 1, 3, 7 and 21 days, without changing your rating
+- Thousands of rated puzzles from the Lichess puzzle database, bundled in the app, with forks, pins and loose pieces from the lowest levels up
 - Choose your starting rating once. It goes up or down as you play, and puzzles are picked near it
 - Log in with your email to keep your rating and history in your account and on all your devices. Offline results are added later
 - Hints (first the piece, then the square), full solutions, streaks and history (blue for points gained, yellow for points lost)
@@ -15,11 +25,12 @@ and can be added to the iPad Home Screen like a normal app.
 - Captured pieces and the points difference under the board
 - Practice a focus such as mate in 2, forks or endgames
 - A 3D look: a tilted board with standing pieces that hop, knock each other off and topple the king at checkmate.
+- Turn the 3D board for a better view: hold one finger and drag another, twist two fingers, or drag an empty square. **Straighten** puts it back.
   Settings can switch to a flat board, flat pieces, or no effects
 - A night look where White's moves glow blue and Black's glow orange, with light trails; wood and classic looks are in Settings
 - Its own sound for moves, captures, castling, check, promotion, checkmate and more, with buttons in Settings to hear each one
 - Swappable piece sets, boards and app colors in Settings, remembered on your device
-- **Play coach:** play full games against a built-in coach at seven levels (about 300 to 1900 rating),
+- **Play, Coach:** play full games against a built-in coach at seven levels (about 300 to 1900 rating),
   with a tip after each of your moves, hints and take-backs (counted per game and per level)
   - **Timed games:** bullet, blitz, rapid and classical clocks, from 1 to 30 minutes each, some with seconds added per move.
     The clocks start after both first moves. Pause any time; leaving the app pauses too, and so does reading "The idea"
@@ -32,7 +43,7 @@ and can be added to the iPad Home Screen like a normal app.
     Quiet moves fly by, captures hit hard, and the biggest moments freeze to show other good moves before the real one lands.
     The coach's rating and the sound can be switched off. Needs iOS 16.4 or later, and iOS 26 for sound
   - Tap a move in the list (or use the arrow keys) to look back at earlier positions
-- **Friends:** play people you know, over days. Log in with a code sent to your email (no password), add friends by
+- **Play, Friends:** play people you know, over days. Log in with a code sent to your email (no password), add friends by
   username or send an invite link, and pick 1, 3 or 7 days for each move. If someone runs out of time, the other player can pause the game or end it.
   Ending it is a win, or a draw if they could never checkmate; without an answer it ends after 3 days.
   Games are saved online, there's a leaderboard for you and your friends, and you can turn on "your turn" notifications
@@ -42,7 +53,7 @@ and can be added to the iPad Home Screen like a normal app.
 - **Voice moves:** tap the mic (or hold the space bar on a keyboard) and say where a piece should go ("e4", "knight f3", "castle").
   If two pieces can reach that square, you pick which one. Uses the browser's speech recognition
   (Safari on iPad needs Dictation turned on, and an internet connection)
-- **Squares:** a 30-second game for learning square names. *Find it* shows a name and you tap the
+- **Squares:** a game for learning square names, from the center 4 up to all 64. The ones you miss come up more often, and a 30-second timer is optional. *Find it* shows a name and you tap the
   square; *Name it* lights a square and you pick or say its name. Play from White's side, Black's or both
 - Fits phones too: the tabs sit at the bottom, and the board, captured pieces and main buttons share one screen
 - Works offline after the first visit (except voice input and games with friends)
@@ -54,7 +65,7 @@ and can be added to the iPad Home Screen like a normal app.
 3. Open it from the new icon. It runs full screen and works without internet.
 
 Without logging in, progress is saved only in the browser or Home Screen app you play in. Safari and the Home Screen icon
-each keep their own, and clearing website data resets it. Log in from the Friends tab to keep your puzzle rating in your account.
+each keep their own, and clearing website data resets it. Log in under Play, Friends to keep your puzzle rating and what you've learned in your account.
 
 ## Add your own designs
 
@@ -80,14 +91,18 @@ Plain HTML, CSS and JavaScript with no build step, so GitHub Pages serves the fi
 |------|------|
 | `index.html`, `css/`, `js/` | The app |
 | `js/vendor/chess.js` | Chess rules ([chess.js](https://github.com/jhlywa/chess.js)) |
-| `js/engine.js`, `js/engine-worker.js` | The coach's chess engine, run in a background worker |
+| `js/engine.js`, `js/engine-worker.js`, `js/engine-client.js` | The coach's chess engine, run in a background worker |
 | `js/coach.js`, `js/clock.js`, `js/insight.js` | Play coach, its clocks, and turning engine output into tips, ideas and reviews |
-| `js/board.js`, `js/projection.js`, `js/effects.js` | The board: input and pieces, the 3D tilt, and move effects |
+| `js/board.js`, `js/projection.js`, `js/orbit.js`, `js/effects.js` | The board: input and pieces, the 3D view, turning it, and move effects |
 | `js/video/` | Highlight videos: `director.js` picks the moments, `scene.js` draws them, `soundtrack.js` makes the music, `export.js` writes the file |
 | `js/sound.js` | Sounds, made in code (no audio files) |
 | `js/squares.js`, `js/voice.js` | The square trainer and voice moves |
 | `js/friends.js`, `js/online.js`, `js/online-config.js` | Games with friends: the screens, the connection, and which server to use |
 | `supabase/` | The server side of those games: database rules, and the function that checks moves and sends notifications |
+| `js/skills.js` | The skills: which puzzles belong to each, and the explanations after a puzzle |
+| `js/learn.js` | What the app remembers about your learning: skill levels, comebacks, weak spots, squares and days |
+| `js/games.js` | Goes through finished games to find lessons and make puzzles |
+| `js/session.js`, `js/pages.js`, `js/drills.js` | Practice sessions; the Today, Practice and My sky pages; the "stay safe" drills |
 | `js/store.js`, `js/progress.js` | What's saved on the device, and puzzle progress saved to the account |
 | `puzzles/puzzles.json` | Bundled puzzles |
 | `themes/` | Piece sets, boards and app styles |

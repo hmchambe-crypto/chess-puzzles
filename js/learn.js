@@ -1,0 +1,353 @@
+// What the app remembers about someone's learning: how strong each skill is,
+// puzzles that should come back, what went wrong in their own games, which
+// squares they know, and the days they practiced. It drives the Today, Practice
+// and My sky pages, and follows the player's account (see supabase/migrations/*_learning.sql).
+
+import * as online from './online.js';
+import { SKILLS, GROUPS, skill, skillOf } from './skills.js';
+
+const DAY = 86400000;
+const BACK_AFTER = [1, 3, 7, 21];          // days until a missed puzzle returns, longer each time it's solved
+const LEVEL_POINTS = [1, 4, 8, 13, 20];    // skill points needed for levels 1 to 5
+const FADE_AFTER = [3, 5, 7, 14, 21];      // days without practice before a skill at each level fades
+const REST_DAYS = 2;                       // a week can skip this many days without breaking the streak
+const RECENT = 60 * DAY;                   // how far back weak spots look
+const LIMITS = { back: 300, log: 500, games: 80, days: 500 };
+/** Practiced first by someone the app knows nothing about yet. */
+const FIRST = ['loose', 'safe', 'fork', 'mate1', 'threat', 'pin', 'backrank'];
+
+export const LEVEL_MAX = 5;
+const SQUARE_KNOWN = 3;  // right answers in a row, roughly
+
+const FRESH = {
+  skills: {},   // id -> { p: points, n: times practiced, at }
+  back: {},     // puzzle id -> { p: the puzzle, step, due, at, src: 'missed' | 'game' }, or { done, at }
+  log: [],      // what happened: { id, s: skill, ok, src: 'puzzle' | 'drill' | 'game', at, … }
+  games: {},    // game id -> summary of an analyzed game
+  squares: {},  // 'e4' -> { b: 0 to 4, at }
+  days: {},     // '2026-12-25' -> puzzles finished that day
+};
+
+const pad = (n) => String(n).padStart(2, '0');
+export const dayKey = (t) => { const d = new Date(t); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+/** Noon on the day `n` days from `t`, so clock changes can't skip a day. */
+const dayFrom = (t, n) => { const d = new Date(t); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + n); return d.getTime(); };
+const startOfDay = (t) => new Date(t).setHours(0, 0, 0, 0);
+const mondayOf = (t) => dayFrom(t, -((new Date(t).getDay() + 6) % 7));
+
+const FILES = 'abcdefgh';
+const box = (files, ranks) => [...files].flatMap((f) => [...ranks].map((r) => f + r));
+/** The squares behind each "Know the board" skill, from few to many. */
+export const SQUARE_GROUPS = {
+  center4: box('de', '45'),
+  center16: box('cdef', '3456'),
+  side: box(FILES, '1234'),
+  all64: box(FILES, '12345678'),
+};
+
+export class Learn {
+  /** onChange is called after anything changes. */
+  constructor({ getState, save, onChange }) {
+    Object.assign(this, { getState, saveState: save, onChange });
+    this.sendTimer = null;
+  }
+
+  get d() {
+    const state = this.getState();
+    if (!state.learn) state.learn = structuredClone(FRESH);
+    return state.learn;
+  }
+
+  save() {
+    const { d } = this;
+    if (d.log.length > LIMITS.log) d.log.splice(0, d.log.length - LIMITS.log);
+    trim(d.games, LIMITS.games, (g) => g.at);
+    trim(d.back, LIMITS.back, (b) => (b.done ? 0 : 1e15) + b.at);
+    this.saveState();
+    this.onChange();
+    this.sendSoon();
+  }
+
+  // ---------- Skills ----------
+
+  /** 0 (not started) to 5. */
+  level(id) {
+    const squares = SQUARE_GROUPS[id];
+    if (squares) {
+      const known = squares.reduce((sum, sq) => sum + Math.min(SQUARE_KNOWN, this.d.squares[sq]?.b || 0), 0);
+      return Math.min(LEVEL_MAX, known ? Math.max(1, Math.floor((known / (squares.length * SQUARE_KNOWN)) * LEVEL_MAX)) : 0);
+    }
+    const points = this.d.skills[id]?.p || 0;
+    return LEVEL_POINTS.filter((need) => points >= need).length;
+  }
+
+  lastPracticed(id) {
+    const squares = SQUARE_GROUPS[id];
+    return squares ? Math.max(0, ...squares.map((sq) => this.d.squares[sq]?.at || 0)) : this.d.skills[id]?.at || 0;
+  }
+
+  /** Days since a skill was practiced, if it's been too long for its level. Otherwise 0. */
+  fading(id, now = Date.now()) {
+    const level = this.level(id);
+    if (!level) return 0;
+    const days = Math.floor((now - this.lastPracticed(id)) / DAY);
+    return days >= FADE_AFTER[level - 1] ? days : 0;
+  }
+
+  /**
+   * Counts practice toward a skill. result: 'win', 'assist' (with a hint) or 'loss'.
+   * Returns the new level if it went up.
+   */
+  practice(id, result, entry = {}, now = Date.now()) {
+    const was = this.level(id);
+    const s = (this.d.skills[id] ||= { p: 0, n: 0, at: 0 });
+    s.p = Math.max(0, Math.min(LEVEL_POINTS.at(-1), s.p + { win: 1, assist: 0.5, loss: -1 }[result]));
+    s.n += 1;
+    s.at = now;
+    this.d.log.push({ id: newId(), s: id, ok: result === 'win', src: 'puzzle', at: now, ...entry });
+    this.save();
+    const level = this.level(id);
+    return level > was ? level : 0;
+  }
+
+  // ---------- Puzzles ----------
+
+  /** Records a puzzle's first result, and plans when it comes back. */
+  puzzleDone(puzzle, result, now = Date.now()) {
+    const { back } = this.d;
+    const waiting = back[puzzle.id];
+    if (result !== 'win') {
+      const { id, fen, moves, rating, themes, ok, skill: s, own } = puzzle;
+      back[id] = { p: { id, fen, moves, rating, themes, ok, skill: s, own }, step: 0, due: startOfDay(dayFrom(now, BACK_AFTER[0])), at: now, src: waiting?.src || 'missed' };
+    } else if (waiting && !waiting.done) {
+      const step = waiting.step + 1;
+      if (step >= BACK_AFTER.length) back[puzzle.id] = { done: true, at: now };
+      else Object.assign(waiting, { step, due: startOfDay(dayFrom(now, BACK_AFTER[step])), at: now });
+    }
+    return this.practice(skillOf(puzzle), result, { src: 'puzzle' }, now);
+  }
+
+  /** When a puzzle comes back, in words ("tomorrow"), or ''. */
+  comesBack(id, now = Date.now()) {
+    const b = this.d.back[id];
+    if (!b || b.done) return '';
+    const days = Math.round((dayFrom(b.due, 0) - dayFrom(now, 0)) / DAY);
+    return days <= 0 ? 'today' : days === 1 ? 'tomorrow' : `in ${days} days`;
+  }
+
+  /** Puzzles waiting to come back now: from your games first, then the longest overdue. */
+  comebacks(now = Date.now()) {
+    return Object.values(this.d.back)
+      .filter((b) => !b.done && b.due <= now)
+      .sort((a, b) => (b.src === 'game') - (a.src === 'game') || a.due - b.due);
+  }
+
+  // ---------- Days ----------
+
+  /** Marks today as practiced. */
+  countDay(now = Date.now()) {
+    const key = dayKey(now);
+    this.d.days[key] = (this.d.days[key] || 0) + 1;
+    const keys = Object.keys(this.d.days).sort();
+    for (const k of keys.slice(0, -LIMITS.days)) delete this.d.days[k];
+    this.save();
+  }
+
+  /** Days practiced in a row. Two skipped days a week (Monday to Sunday) are rest days and don't break it. */
+  streak(now = Date.now()) {
+    const { days } = this.d;
+    let count = 0, week = null, rested = 0;
+    for (let i = 0; i > -LIMITS.days; i--) {
+      const t = dayFrom(now, i);
+      const monday = dayKey(mondayOf(t));
+      if (monday !== week) { week = monday; rested = 0; }
+      if (days[dayKey(t)]) count += 1;
+      else if (i < 0 && ++rested > REST_DAYS) break;
+    }
+    return count;
+  }
+
+  /** This week for the calendar row: [{ label, state: 'done' | 'rest' | 'missed' | 'today' | 'ahead' }]. */
+  week(now = Date.now()) {
+    let rested = 0;
+    return ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((label, i) => {
+      const key = dayKey(dayFrom(mondayOf(now), i));
+      const today = dayKey(now);
+      const state = this.d.days[key] ? 'done' : key === today ? 'today' : key > today ? 'ahead' : ++rested > REST_DAYS ? 'missed' : 'rest';
+      return { label, state };
+    });
+  }
+
+  // ---------- Weak spots ----------
+
+  /**
+   * What costs the most, worst first: misses in the player's own games weigh by
+   * what they cost, misses in puzzles and drills count a little, and right
+   * answers since then take some of it away.
+   * [{ id, score, games: misses in games, puzzles: misses in practice, example }]
+   */
+  weakSpots(now = Date.now()) {
+    const by = new Map();
+    for (const e of this.d.log) {
+      if (now - e.at > RECENT || !skill(e.s)) continue;
+      if (!by.has(e.s)) by.set(e.s, { id: e.s, score: 0, games: 0, puzzles: 0, example: null });
+      const w = by.get(e.s);
+      if (e.src === 'game') {
+        w.games += 1;
+        w.score += 1 + Math.min(9, e.cost) / 3;
+        w.example = e;
+      } else if (e.ok) {
+        w.score = Math.max(0, w.score - 0.35);
+      } else {
+        w.puzzles += 1;
+        w.score += 0.7;
+      }
+    }
+    return [...by.values()].filter((w) => w.score >= 0.7).sort((a, b) => b.score - a.score);
+  }
+
+  /** The skills to practice next: weak spots, then fading ones, then a sensible first few. */
+  focus(count, kinds = ['puzzle'], now = Date.now()) {
+    const fading = SKILLS.filter((s) => this.fading(s.id, now)).map((s) => s.id);
+    const rest = [...FIRST].sort((a, b) => this.level(a) - this.level(b));
+    return [...new Set([...this.weakSpots(now).map((w) => w.id), ...fading, ...rest])]
+      .filter((id) => kinds.includes(skill(id).kind)).slice(0, count);
+  }
+
+  /** The skill to suggest on My sky: something fading, or the next one to grow in the weakest group. */
+  suggestion(now = Date.now()) {
+    const fading = SKILLS.filter((s) => this.fading(s.id, now)).sort((a, b) => this.level(b.id) - this.level(a.id))[0];
+    if (fading) return { id: fading.id, fading: this.fading(fading.id, now) };
+    const weak = this.weakSpots(now).find((w) => this.level(w.id) < LEVEL_MAX);
+    if (weak) return { id: weak.id, weak: true };
+    const sum = (g) => g.skills.reduce((n, s) => n + this.level(s.id), 0) / g.skills.length;
+    const group = [...GROUPS].sort((a, b) => sum(a) - sum(b))[0];
+    return { id: (group.skills.find((s) => this.level(s.id) < LEVEL_MAX) || group.skills[0]).id };
+  }
+
+  // ---------- Squares ----------
+
+  squareBox(sq) { return this.d.squares[sq]?.b || 0; }
+
+  /** Counts an answer about a square. Returns the skills that reached a new level: [{ id, level }]. */
+  answerSquare(sq, ok, now = Date.now()) {
+    const groups = Object.keys(SQUARE_GROUPS).filter((id) => SQUARE_GROUPS[id].includes(sq));
+    const was = groups.map((id) => this.level(id));
+    this.d.squares[sq] = { b: ok ? Math.min(4, this.squareBox(sq) + 1) : Math.max(0, this.squareBox(sq) - 2), at: now };
+    this.save();
+    return groups.map((id, i) => ({ id, level: this.level(id), was: was[i] })).filter((g) => g.level > g.was);
+  }
+
+  /** The first group with squares left to learn. */
+  squareGroup() {
+    return Object.keys(SQUARE_GROUPS).find((id) => this.level(id) < LEVEL_MAX) || 'all64';
+  }
+
+  /** The squares that need the most work in a group. */
+  weakSquares(id, count) {
+    const seen = SQUARE_GROUPS[id].filter((sq) => this.d.squares[sq]);
+    return seen.filter((sq) => this.squareBox(sq) < 2).sort((a, b) => this.squareBox(a) - this.squareBox(b)).slice(0, count);
+  }
+
+  // ---------- Games ----------
+
+  /** Saves what the engine found in a finished game, replacing an earlier look at the same game. */
+  gameDone(game, puzzles, misses, now = Date.now()) {
+    this.forgetGame(game.id);
+    this.d.games[game.id] = { ...game, at: now };
+    for (const p of puzzles) this.d.back[p.id] = { p, step: 0, due: now, at: now, src: 'game' };
+    for (const m of misses) this.d.log.push({ id: newId(), src: 'game', ok: false, at: now, game: game.id, ...m });
+    this.save();
+  }
+
+  /** A game went on after it had ended (a take-back): what was found no longer counts. */
+  forgetGame(id) {
+    const { d } = this;
+    if (!d.games[id]) return;
+    delete d.games[id];
+    d.log = d.log.filter((e) => e.game !== id);
+    for (const key of Object.keys(d.back)) if (d.back[key].p?.own?.game === id) d.back[key] = { done: true, at: Date.now() };
+  }
+
+  // ---------- Account ----------
+
+  start() {
+    if (!online.available) return;
+    online.onAuth(() => this.sendSoon(500));
+    addEventListener('online', () => this.sendSoon(500));
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) this.lastSent = null;  // another device may have saved something
+      this.sendSoon(document.hidden ? 0 : 500);
+    });
+    this.sendSoon(1500);
+  }
+
+  sendSoon(ms = 4000) {
+    if (!online.available || !online.remembered()) return;
+    clearTimeout(this.sendTimer);
+    this.sendTimer = setTimeout(() => this.send(), ms);
+  }
+
+  /** Swaps with the account: whatever is newer on either side wins, part by part. */
+  async send() {
+    if (this.sending) return this.sendSoon();
+    this.sending = true;
+    try {
+      const uid = await online.userId();
+      if (!uid) return;
+      const state = this.getState();
+      const sync = (state.learnSync ||= { owner: null, version: 0 });
+      if (sync.owner !== uid) {
+        // Someone else's account: this device's learning belongs to the last one.
+        if (sync.owner) state.learn = structuredClone(FRESH);
+        Object.assign(sync, { owner: uid, version: 0 });
+      }
+      for (let tries = 0; tries < 4; tries++) {
+        const sent = JSON.stringify(this.d);
+        if (sent === this.lastSent) return;
+        const reply = await online.rpc('sync_learning', { base: sync.version, data: JSON.parse(sent) });
+        sync.version = reply.version;
+        if (reply.saved) {
+          this.lastSent = sent;
+          this.saveState();
+          return;
+        }
+        state.learn = merge(this.d, reply.data || {});
+        this.saveState();
+        this.onChange();
+      }
+    } catch (err) {
+      console.warn('Learning not saved to the account yet', err);
+    } finally {
+      this.sending = false;
+    }
+  }
+
+  forgetAccount() {
+    this.getState().learnSync = { owner: null, version: 0 };
+    this.lastSent = null;
+    this.saveState();
+  }
+}
+
+/** Puts two copies together: the newest of each part, and everything that only one has. */
+export function merge(a, b) {
+  const out = structuredClone({ ...FRESH, ...a });
+  for (const key of ['skills', 'back', 'games', 'squares']) {
+    for (const [id, v] of Object.entries(b[key] || {})) if (!out[key][id] || v.at > out[key][id].at) out[key][id] = v;
+  }
+  for (const [day, n] of Object.entries(b.days || {})) out.days[day] = Math.max(out.days[day] || 0, n);
+  const have = new Set(out.log.map((e) => e.id));
+  out.log = [...out.log, ...(b.log || []).filter((e) => !have.has(e.id))].sort((x, y) => x.at - y.at);
+  return out;
+}
+
+/** Drops the oldest entries over the limit. */
+function trim(map, limit, age) {
+  const keys = Object.keys(map);
+  if (keys.length <= limit) return;
+  keys.sort((a, b) => age(map[a]) - age(map[b]));
+  for (const k of keys.slice(0, keys.length - limit)) delete map[k];
+}
+
+const newId = () => Math.random().toString(36).slice(2, 10);

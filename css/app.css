@@ -90,6 +90,13 @@ button, select, input, label, summary, a { touch-action: manipulation; }  /* tap
   display: grid; place-items: center; color: var(--text);
 }
 .icon-btn:active { background: var(--surface); }
+/* Puts a turned 3D board straight again. */
+.straighten { display: flex; gap: 6px; font-weight: 600; font-size: 15px; background: var(--surface); min-height: 44px; }
+.straighten[hidden] { display: none; }
+.straighten + .icon-btn { margin-left: 0; }
+.board-area { user-select: none; -webkit-user-select: none; }
+.board-area.turning { cursor: grabbing; }
+#turn-settings .note { margin: 6px 2px 12px; }
 
 /* ---------- Layout ---------- */
 .layout {
@@ -100,7 +107,7 @@ button, select, input, label, summary, a { touch-action: manipulation; }  /* tap
   min-height: 0;
 }
 .board-area { flex: 1; display: flex; flex-direction: column; align-items: center; min-width: 0; --extra-h: 0px; --bar-w: 0px; }
-body:is(.coach-board, [data-mode="puzzles"]) .board-area { --extra-h: 40px; }
+body:is(.coach-board, [data-mode="puzzles"], [data-mode="today"]) .board-area { --extra-h: 40px; }
 body.coach-board .board-area:has(.evalbar:not([hidden])) { --bar-w: 42px; }
 body.coach-clock .board-area { --extra-h: 92px; }
 .board-row { display: flex; gap: 8px; width: 100%; justify-content: center; }
@@ -110,7 +117,7 @@ body.coach-clock .board-area { --extra-h: 92px; }
   aspect-ratio: 1 / var(--board-ratio);
 }
 .material { display: none; }
-body:is(.coach-board, [data-mode="puzzles"]) .material {
+body:is(.coach-board, [data-mode="puzzles"], [data-mode="today"]) .material {
   display: flex; justify-content: space-between; gap: 12px; height: 32px; margin-top: 8px;
   width: min(100%, calc(100dvh - var(--header-h) - var(--gap) - var(--safe-t) - var(--safe-b) - var(--extra-h)) / var(--board-ratio) + var(--bar-w));
 }
@@ -174,13 +181,14 @@ body:is(.coach-board, [data-mode="puzzles"]) .material {
   .layout { flex-direction: column; align-items: center; }
   .board-area { flex: none; width: 100%; }
   .board-wrap { width: min(100% - var(--bar-w), calc(100dvh - var(--header-h) - 300px - var(--extra-h)) / var(--board-ratio)); min-width: 280px; }
-  body:is(.coach-board, [data-mode="puzzles"]) .material { width: min(100%, calc(100dvh - var(--header-h) - 300px - var(--extra-h)) / var(--board-ratio) + var(--bar-w)); }
+  body:is(.coach-board, [data-mode="puzzles"], [data-mode="today"]) .material { width: min(100%, calc(100dvh - var(--header-h) - 300px - var(--extra-h)) / var(--board-ratio) + var(--bar-w)); }
   .panel { width: min(100%, 720px); overflow: visible; }
 }
 
 /* ---------- Board ---------- */
 .board {
   position: relative;
+  z-index: 0;  /* keeps its pieces and effects under the sheets */
   width: 100%;
   height: 100%;
   touch-action: none;
@@ -188,7 +196,8 @@ body:is(.coach-board, [data-mode="puzzles"]) .material {
   -webkit-user-select: none;
   -webkit-touch-callout: none;
 }
-/* The squares. js/board.js sets the size, place and tilt of .plane and .shapes. */
+/* The squares. js/board.js sets the size, place, turn and tilt of .plane and .shapes, and draws the
+   .sides of the 3D board. */
 .plane {
   position: absolute;
   background-image: var(--board-image);
@@ -197,12 +206,9 @@ body:is(.coach-board, [data-mode="puzzles"]) .material {
   box-shadow: 0 6px 24px rgba(0, 0, 0, .35);
 }
 .board:not(.tilt) .plane { overflow: hidden; }
-.edge { position: absolute; display: none; }
-.tilt .edge {
-  display: block; border-radius: 0 0 8px 8px;
-  background: linear-gradient(var(--rim), var(--rim-dark) 75%);
-  box-shadow: 0 14px 26px rgba(0, 0, 0, .5), 0 3px 6px rgba(0, 0, 0, .4);
-}
+.tilt :is(.plane, .shapes) { will-change: transform; }
+.sides { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.board:not(.tilt) .sides { display: none; }
 .tilt .plane { border-radius: 0; box-shadow: none; }
 .tilt .plane::before {  /* rim, with the board picture (if any) inside it */
   content: ""; position: absolute; inset: -4.5%; padding: calc(var(--sq) * .36); border-radius: 5px;
@@ -245,6 +251,7 @@ body:is(.coach-board, [data-mode="puzzles"]) .material {
   position: absolute; inset: 4%; border-radius: 50%;
   box-shadow: inset 0 0 0 calc(var(--sq) * .07) rgba(0, 0, 0, .22); pointer-events: none; z-index: 1;
 }
+.coords { position: absolute; inset: 0; pointer-events: none; }
 .coord {
   position: absolute; font-size: calc(var(--sq) * .2); font-weight: 700; pointer-events: none; z-index: 1;
   line-height: 1;
@@ -253,7 +260,7 @@ body:is(.coach-board, [data-mode="puzzles"]) .material {
 .coord.rank { left: 5%; top: 5%; }
 .square.light .coord { color: var(--coord-dark, var(--sq-dark)); }
 .square.dark .coord { color: var(--coord-light, var(--sq-light)); }
-.tilt .square .coord {  /* on the wooden rim, in front and on the left */
+.tilt .square .coord {  /* on the wooden rim, on the two sides nearest you */
   color: rgba(255, 240, 215, .85); font-size: calc(var(--sq) * .2); line-height: 1; text-align: center;
 }
 .tilt .coord.file { left: 0; right: 0; bottom: calc(var(--sq) * -.29); }
@@ -277,6 +284,13 @@ body:is(.coach-board, [data-mode="puzzles"]) .material {
   left: calc(var(--art) * -.5); top: calc(var(--art) * -1 * var(--art-base));
   display: block; -webkit-user-drag: none;
 }
+/* The same piece from another side, while the board is turned. */
+.piece .art {
+  position: absolute; width: var(--art); height: var(--art); display: none;
+  left: calc(var(--art) * -.5); top: calc(var(--art) * -1 * var(--art-base));
+}
+.piece.turned .art { display: block; }
+.piece.turned img { display: none; }
 .lift { position: absolute; transition: transform .14s ease-out; }
 .shade {
   position: absolute; width: calc(var(--sq) * 1.06); height: calc(var(--sq) * .62);
@@ -287,7 +301,7 @@ body:is(.coach-board, [data-mode="puzzles"]) .material {
 .board:not(.upright) .shade { display: none; }
 .piece.picked .lift { transform: translateY(calc(var(--sq) * -.09)); }
 .piece.picked .shade { transform: translate(6%, 6%) scale(1.06); opacity: .8; }
-.piece.dragging { transition: none; z-index: 30 !important; }
+.piece.dragging { transition: none; z-index: 300 !important; }
 .piece.dragging .lift { transform: translateY(calc(var(--sq) * -.16)) scale(1.12); }
 .piece.dragging .shade { transform: translate(14%, 14%) scale(1.15); opacity: .6; }
 .piece.airborne .shade { animation: shade-hop var(--move-ms, 330ms) ease-in-out; }
@@ -297,7 +311,7 @@ body:is(.coach-board, [data-mode="puzzles"]) .material {
 .piece.toppled .lift { transform: translate(calc(var(--sq) * -.1), 0) rotate(82deg); transition: transform .34s cubic-bezier(.6, 0, 1, .7); }
 .piece.toppled .shade { transform: translateX(32%) scaleX(1.5); }
 
-.fx { position: absolute; left: -2%; top: -12%; width: 104%; height: 124%; z-index: 40; pointer-events: none; }
+.fx { position: absolute; left: -2%; top: -12%; width: 104%; height: 124%; z-index: 400; pointer-events: none; }
 .wave {
   position: absolute; inset: 0; border-radius: 50%; pointer-events: none; z-index: 2; opacity: 0;
   border: calc(var(--sq) * .06) solid rgba(255, 255, 255, .75);
@@ -309,10 +323,10 @@ body:is(.coach-board, [data-mode="puzzles"]) .material {
 @keyframes wave { from { transform: scale(.45); opacity: 1; } to { transform: scale(var(--spread, 1.3)); opacity: 0; } }
 .square.over::before { content: ""; position: absolute; inset: 0; background: rgba(255, 255, 255, .45); }
 
-.shapes { position: absolute; z-index: 25; overflow: visible; pointer-events: none; }
+.shapes { position: absolute; z-index: 250; overflow: visible; pointer-events: none; }
 
 .promo {
-  position: absolute; inset: 0; z-index: 50; background: rgba(0, 0, 0, .55); border-radius: 8px;
+  position: absolute; inset: 0; z-index: 500; background: rgba(0, 0, 0, .55); border-radius: 8px;
   display: grid; place-items: center;
 }
 .promo-row { display: flex; gap: 8px; background: var(--surface); padding: 10px; border-radius: 12px; }
@@ -351,7 +365,7 @@ body:is(.coach-board, [data-mode="puzzles"]) .material {
 .glow .wave.capture { --spread: 2.8; }
 .glow .wave.check { box-shadow: 0 0 calc(var(--sq) * .3) var(--glow-check), inset 0 0 calc(var(--sq) * .3) var(--glow-check); }
 .glow .tilt .plane::before { box-shadow: inset 0 0 0 1.5px rgba(150, 205, 255, .35), 0 0 34px rgba(56, 130, 255, .28); }
-.glow .tilt .plane::after { background: linear-gradient(rgba(4, 8, 18, .42), rgba(4, 8, 18, 0) 55%); }
+.glow .tilt .plane::after { background: linear-gradient(var(--far, 180deg), rgba(4, 8, 18, .42), rgba(4, 8, 18, 0) 55%); }
 .glow .square .coord { color: #b9cbe6; }
 /* The flat black pieces need an outline on a dark board. */
 .glow .board:not(.standing) .piece img { filter: drop-shadow(0 0 1px #d5e4ff) drop-shadow(0 0 1px #d5e4ff); }
@@ -406,10 +420,6 @@ body:is(.coach-board, [data-mode="puzzles"]) .material {
 .btn.danger { background: var(--bad); color: var(--on-bad); }
 .btn.armed { outline: 3px solid var(--text); }
 
-.info { background: var(--surface); border-radius: 14px; padding: 14px 16px; display: grid; gap: 8px; }
-.info-row { display: flex; justify-content: space-between; gap: 12px; color: var(--muted); }
-.info-row strong { color: var(--text); }
-.themes { color: var(--text); text-align: right; }
 .link { color: var(--accent); font-weight: 600; text-decoration: none; }
 
 .summary {
@@ -484,7 +494,7 @@ body:is(.coach-board, [data-mode="puzzles"]) .material {
 .sound-list .btn::before { content: "▶"; font-size: 11px; margin-right: 8px; color: var(--accent); }
 
 /* ---------- Mode panels ---------- */
-#puzzle-panel, #coach-panel, #squares-panel, #friends-panel, #fr-body { display: flex; flex-direction: column; gap: 12px; }
+#puzzle-panel, #coach-panel, #squares-panel, #friends-panel, #fr-body, #today-panel, #practice-panel, #drill-panel { display: flex; flex-direction: column; gap: 12px; }
 .card { background: var(--surface); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
 .card h3 { margin: 4px 0 0; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
 .card .row { background: var(--bg); margin: 0; }
@@ -651,6 +661,7 @@ body:is(.coach-board, [data-mode="puzzles"]) .material {
 /* With no game open, a phone or upright iPad has better uses for the space than an idle board. */
 @media (orientation: portrait), (max-width: 760px) {
   body.no-game .board-area { display: none; }
+  body.no-game .panel { width: 100%; }
 }
 
 /* Puzzle rating */
@@ -666,10 +677,151 @@ body:is(.coach-board, [data-mode="puzzles"]) .material {
 #start-levels .btn[aria-pressed="true"] { outline: 3px solid var(--accent); }
 #saved-login { margin-top: 10px; }
 
+/* ---------- Learning: explanations, sessions, Today, Practice, My sky ---------- */
+.why { background: var(--surface); border-radius: 14px; border-left: 6px solid var(--good); padding: 14px 16px; display: grid; gap: 8px; line-height: 1.45; }
+.why > b { font-size: 18px; }
+.why p { margin: 0; }
+.why-tip { background: var(--bg); border-radius: 10px; padding: 10px 12px; font-size: 15px; }
+.lead { margin: 0; line-height: 1.45; }
+.lesson { border-left: 6px solid var(--accent); }
+.lesson-title { font-size: 18px; }
+progress { appearance: none; -webkit-appearance: none; border: 0; width: 100%; height: 8px; border-radius: 4px; overflow: hidden; background: var(--track, var(--surface)); }
+progress::-webkit-progress-bar { background: var(--track, var(--surface)); }
+progress::-webkit-progress-value { background: var(--accent); border-radius: 4px; }
+progress::-moz-progress-bar { background: var(--accent); }
+.card progress { --track: var(--bg); }
+#drill-answers .btn.right { background: var(--good); color: var(--on-good); opacity: 1; }
+#drill-answers .btn.wrong { background: var(--bad); color: var(--on-bad); opacity: 1; }
+#drill-answers:empty { display: none; }
+
+.session-bar { display: grid; gap: 6px; }
+.session-bar > div { display: flex; align-items: center; gap: 10px; }
+.session-bar b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.session-bar span { color: var(--muted); margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.session-bar .btn { min-height: 44px; padding: 6px 14px; font-size: 15px; }
+
+#play-switch { margin-left: auto; background: var(--surface); }
+#play-switch button { padding: 0 16px; min-height: 40px; white-space: nowrap; }
+
+.step-num {
+  flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
+  font-weight: 700; box-shadow: inset 0 0 0 2px var(--muted);
+}
+.today-part { display: flex; align-items: center; gap: 14px; padding: 8px 0; }
+.today-part + .today-part { border-top: 1px solid color-mix(in srgb, var(--muted) 30%, transparent); }
+.today-part > span:nth-child(2) { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.today-part small, .today-game small { color: var(--muted); font-size: 14px; }
+.today-part.now .step-num { background: var(--accent); color: var(--on-accent); box-shadow: none; }
+.today-part.finished .step-num { background: var(--good); color: var(--on-good); box-shadow: none; }
+.today-part.finished b { color: var(--muted); }
+.mins { color: var(--muted); font-size: 14px; white-space: nowrap; }
+.today-list { gap: 0; }
+.card.today-game { flex-direction: row; align-items: center; }
+.today-game > span { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.today-game .btn { flex: none; }
+
+.star { fill: none; stroke: var(--muted); stroke-width: 1.6; stroke-linejoin: round; }
+.star.on { fill: var(--good); stroke: var(--good); }
+.week { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; }
+.week div { display: grid; justify-items: center; gap: 4px; }
+.week .star, .week i { width: 26px; height: 26px; }
+.week i { display: grid; place-items: center; font-style: normal; font-weight: 700; color: var(--muted); }
+.week i.rest { border-radius: 50%; box-shadow: inset 0 0 0 2px var(--muted); }
+.week i.gap::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); opacity: .6; }
+.week .today .star { stroke: var(--text); }
+.week .today small { color: var(--text); font-weight: 700; }
+.week small { color: var(--muted); font-size: 13px; }
+
+.weak { padding: 0; gap: 0; border: 3px solid transparent; }
+.weak.open { border-color: var(--accent); }
+.weak-head { display: flex; gap: 14px; align-items: flex-start; text-align: left; background: none; border: 0; padding: 12px 14px; cursor: pointer; border-radius: 12px; }
+.weak-head > span:last-child { flex: 1; display: grid; gap: 3px; }
+.weak-head b { font-size: 17px; }
+.weak-head small { color: var(--muted); font-size: 14px; }
+.weak.open .step-num { background: var(--accent); color: var(--on-accent); box-shadow: none; }
+.weak-body { display: grid; gap: 10px; padding: 0 14px 14px; }
+.bars { display: flex; gap: 4px; margin-top: 5px; }
+.bars i { width: 22px; height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--muted) 30%, transparent); }
+.bars .on { background: var(--minus); }
+.example { background: var(--bg); border-radius: 12px; padding: 12px; display: grid; gap: 6px; line-height: 1.4; }
+.example small { color: var(--muted); font-size: 14px; }
+.example .btn.wide { background: var(--surface); margin-top: 4px; }
+.watch:empty { display: none; }
+.card.result { border-left: 6px solid var(--good); }
+.skill-row {
+  display: flex; align-items: center; gap: 10px; text-align: left; background: var(--bg); border: 0; border-radius: 10px;
+  padding: 8px 12px; min-height: 52px; cursor: pointer;
+}
+.skill-row > span:first-child { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.skill-row small { color: var(--muted); font-size: 13px; }
+.lv { display: grid; justify-items: end; gap: 2px; flex: none; }
+.lv-stars { display: flex; }
+.lv-stars .star { width: 15px; height: 15px; }
+
+/* My sky is always a night sky, whatever the app's style. */
+body[data-mode="sky"] :is(.board-area, .status, .straighten) { display: none; }
+body[data-mode="sky"] .panel { width: 100%; max-height: none; }
+#sky-panel {
+  --text: #eaf3ff; --muted: #9db0cf; --surface: #162036; --accent: #7cc4ff; --on-accent: #0b0d12;
+  color: var(--text); background: radial-gradient(90% 70% at 50% 0, #15306b, transparent), #070b16;
+  border-radius: 18px; padding: 18px; min-height: 100%; display: flex; flex-direction: column; gap: 14px;
+}
+.stars #sky-panel { background: none; padding: 0 4px; }
+.sky-map { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 28px; flex: 1; }
+.sky-group { display: flex; flex-direction: column; min-width: 0; }
+.sky-group h2 { font-size: 20px; margin: 0 0 2px; }
+.sky-patch { position: relative; flex: 1; min-height: 210px; }
+.sky-lines { position: absolute; inset: 0; width: 100%; height: 100%; }
+.sky-lines line { stroke: #64759a; stroke-width: 2; stroke-dasharray: 3 7; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.sky-lines .lit { stroke: #6fb8f2; stroke-dasharray: none; }
+.sky-star {
+  position: absolute; transform: translateX(-50%); background: none; border: 0; padding: 0; cursor: pointer; color: var(--text);
+  width: 104px; display: grid; justify-items: center; line-height: 1.2; border-radius: 12px;
+}
+.sky-star b { font-size: 14px; text-shadow: 0 0 6px #070b16, 0 0 6px #070b16; }
+.sky-star small { color: var(--muted); font-size: 13px; text-shadow: 0 0 6px #070b16, 0 0 6px #070b16; }
+.halo { width: 46px; height: 46px; display: grid; place-items: center; border-radius: 50%; background: #0a1226; }
+.stars .halo { background: radial-gradient(circle, #0c1838 55%, transparent 75%); }
+.sky-star .star { width: var(--size, 24px); height: var(--size, 24px); stroke: #9db0cf; }
+.sky-star:is(.l1, .l2, .l3, .l4, .l5) .star { fill: var(--star); stroke: var(--star); }
+.l1 { --star: #4f90cf; --size: 24px; } .l2 { --star: #5fa3e0; --size: 27px; } .l3 { --star: #7cc4ff; --size: 31px; }
+.l4 { --star: #a5d8ff; --size: 35px; } .l5 { --star: #fff; --size: 40px; }
+.l4 .halo { background: radial-gradient(circle, rgba(124, 196, 255, .45), transparent 70%), #0a1226; }
+.l5 .halo { background: radial-gradient(circle, rgba(160, 214, 255, .75), transparent 72%), #0a1226; box-shadow: 0 0 22px rgba(124, 196, 255, .6); }
+.sky-star.fading .halo { outline: 3px dashed #f5c52b; outline-offset: -1px; }
+.sky-star.fading small { color: #f5c52b; }
+.sky-star.picked b { text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 2px; }
+.card.sky-card { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 14px; }
+.sky-card > div:first-child { flex: 1; min-width: 200px; display: grid; gap: 3px; line-height: 1.4; }
+.sky-card b { font-size: 17px; }
+.sky-card .watch { flex-basis: 100%; }
+.sky-note { margin: 0; }
+
+.toast {
+  position: fixed; z-index: 60; top: calc(var(--safe-t) + 14px); left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 12px; padding: 12px 20px; border-radius: 16px; cursor: pointer; width: max-content; max-width: calc(100vw - 24px);
+  background: #14203c; color: #eaf3ff; border: 2px solid #7cc4ff; box-shadow: 0 8px 30px rgba(0, 0, 0, .5); animation: toast-in .3s ease-out;
+}
+.toast span:last-child { display: grid; }
+.toast small { color: #b8c9e6; }
+.toast .star { width: 34px; height: 34px; fill: #7cc4ff; stroke: #7cc4ff; }
+.toast.top { padding: 18px 26px; border-color: #fff; }
+.toast.top .star { width: 54px; height: 54px; fill: #fff; stroke: #fff; filter: drop-shadow(0 0 10px #7cc4ff); }
+.burst { position: absolute; left: 53px; top: 50%; }
+.burst i { position: absolute; width: 7px; height: 7px; margin: -4px; border-radius: 50%; background: #f5c52b; animation: burst 1.1s ease-out both; }
+.burst i:nth-child(even) { background: #7cc4ff; }
+@keyframes toast-in { from { transform: translate(-50%, -30px); opacity: 0; } }
+@keyframes burst { from { transform: rotate(var(--a)) translateX(10px); opacity: 1; } to { transform: rotate(var(--a)) translateX(110px); opacity: 0; } }
+
+#practice-panel .row span { flex: none; }
+#practice-panel .row select { min-width: 0; }
+#puzzle-panel .summary { grid-template-columns: repeat(4, 1fr); }
+.untimed .timebar { display: none; }
+
 [hidden] { display: none !important; }
 
 /* ---------- Videos to watch for a skill (js/videos.js) ---------- */
-.watch-list { display: grid; gap: 8px; margin-top: 12px; }
+.watch-list { display: grid; gap: 8px; }
 .watch-head { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
 .watch-link {
   display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 10px 12px; border-radius: 10px;
@@ -687,7 +839,7 @@ body:is(.coach-board, [data-mode="puzzles"]) .material {
 /* ---------- Phones ---------- */
 /* Captured pieces: a line for each side, sorted into groups. */
 @media (orientation: portrait) and (max-width: 560px), (orientation: landscape) and (max-height: 480px) {
-  body:is(.coach-board, [data-mode="puzzles"]) .material { flex-direction: column; justify-content: flex-start; gap: 2px; width: 100%; height: 44px; margin-top: 6px; padding: 0 6px; }
+  body:is(.coach-board, [data-mode="puzzles"], [data-mode="today"]) .material { flex-direction: column; justify-content: flex-start; gap: 2px; width: 100%; height: 44px; margin-top: 6px; padding: 0 6px; }
   .mat-side { height: 21px; }
   .mat-side .who { font-size: 10px; letter-spacing: .02em; width: 60px; flex: none; overflow: hidden; text-overflow: ellipsis; }
   .mat-side .caps { gap: 5px; }
@@ -695,6 +847,14 @@ body:is(.coach-board, [data-mode="puzzles"]) .material {
   .mat-side .grp img + img { margin-left: -9px; }
   .mat-side .grp.p img + img { margin-left: -11px; }
   .mat-side .lead { margin-left: 4px; font-size: 15px; }
+}
+@media (max-width: 760px) {
+  .sky-map { grid-template-columns: 1fr; gap: 14px; }
+  .sky-star { width: 92px; }
+  .sky-star b { font-size: 13px; }
+}
+@media (max-width: 380px) {
+  .straighten span { display: none; }
 }
 @media (max-width: 350px) {
   .mat-side .caps { gap: 2px; }
@@ -719,7 +879,7 @@ body:is(.coach-board, [data-mode="puzzles"]) .material {
 
   .layout { gap: 8px; }
   body .board-area { --below: 190px; --extra-h: 0px; --bar-w: 0px !important; }
-  body:is(.coach-board, [data-mode="puzzles"]) .board-area { --extra-h: 50px; }
+  body:is(.coach-board, [data-mode="puzzles"], [data-mode="today"]) .board-area { --extra-h: 50px; }
   body.coach-board .board-area:has(.evalbar:not([hidden])) { --extra-h: 74px; }
   body.coach-board.coach-clock .board-area { --extra-h: 100px; }
   body.coach-board.coach-clock .board-area:has(.evalbar:not([hidden])) { --extra-h: 124px; }
@@ -753,7 +913,7 @@ body:is(.coach-board, [data-mode="puzzles"]) .material {
   .status { padding: 9px 14px; border-left-width: 5px; }
   .status-title { font-size: 17px; }
   .status-sub { font-size: 14px; margin-top: 2px; }
-  #puzzle-panel, #coach-panel, #squares-panel, #friends-panel, #fr-body { gap: 8px; }
+  #puzzle-panel, #coach-panel, #squares-panel, #friends-panel, #fr-body, #today-panel, #practice-panel, #drill-panel { gap: 8px; }
   .btn { min-height: 46px; padding: 10px 12px; font-size: 16px; }
   .actions, .actions.three { gap: 8px; }
   .actions.three .btn { padding: 10px 4px; font-size: 15px; }
@@ -761,6 +921,14 @@ body:is(.coach-board, [data-mode="puzzles"]) .material {
   #next-btn { grid-column: auto; }
   #next-btn .long, .pencil-note { display: none; }
   .card { padding: 10px; }
+  .card.weak { padding: 0; }
+  .session-bar .btn { min-height: 44px; }
+  .session-bar { gap: 2px; }
+  body:has(.session-bar:not([hidden])) .board-area { --below: 236px; }
+  #play-switch { margin: 0 auto; }
+  #play-switch:not([hidden]) ~ .straighten span { display: none; }
+  /* The list and the start button come before the board's own details. */
+  .why { padding: 12px 14px; }
   .sq-prompt { font-size: 44px; }
   .sheet-inner { padding: 16px 16px calc(24px + var(--safe-b)); }
   .sheet-head { top: -16px; }
@@ -770,12 +938,14 @@ body:is(.coach-board, [data-mode="puzzles"]) .material {
 @media (orientation: landscape) and (max-height: 480px) {
   :root { --header-h: 8px; --gap: 8px; --panel-w: min(400px, 48vw); }
   .topbar { position: absolute; z-index: 5; top: var(--safe-t); right: var(--safe-r); width: var(--panel-w); height: 48px; gap: 8px; }
+  .straighten { padding: 9px; }
+  .straighten span, .topbar:has(.straighten:not([hidden])) .stats { display: none; }  /* no room for both */
   .brand, .topbar .stat:nth-child(2) { display: none; }
   .tabs { padding: 2px; }
   .tabs button { padding: 4px; font-size: 13px; }
   .layout { overflow: clip; flex-direction: row; align-items: stretch; padding-top: 8px; height: calc(100dvh - var(--safe-t) - var(--safe-b)); flex: none; }
   body .board-area { flex: 1; width: auto; }
-  body:is(.coach-board, [data-mode="puzzles"]) .board-area { --extra-h: 48px; }
+  body:is(.coach-board, [data-mode="puzzles"], [data-mode="today"]) .board-area { --extra-h: 48px; }
   body.coach-board.coach-clock .board-area { --extra-h: 96px; }
   .clocks { margin-bottom: 4px; }
   .clock .time { font-size: 20px; }
@@ -786,9 +956,14 @@ body:is(.coach-board, [data-mode="puzzles"]) .material {
   .status-sub { font-size: 14px; margin-top: 2px; }
   .voice-bar { padding: 0; }
   .voice-bar:not(.used) .voice-help, .pencil-note { display: none; }
+  body[data-mode="sky"] .panel { margin-top: 0; padding-top: 48px; }
+  .topbar:has(#play-switch:not([hidden])) .tabs button { padding: 4px 2px; }
+  body.no-game .panel { flex: 1; }
+  #play-switch { position: absolute; top: 48px; left: 0; right: 0; }
+  .layout:has(#coach-panel:not([hidden]), #friends-panel:not([hidden])) .panel { margin-top: 96px; }
   body[data-mode="coach"] .panel:has(#coach-game[hidden]) .voice-bar { display: none; }
   .btn { min-height: 44px; padding: 8px 12px; font-size: 15px; }
-  #puzzle-panel, #coach-panel, #squares-panel, #friends-panel, #fr-body { gap: 8px; }
+  #puzzle-panel, #coach-panel, #squares-panel, #friends-panel, #fr-body, #today-panel, #practice-panel, #drill-panel { gap: 8px; }
 }
 
 /* For people who asked their device for less movement. */

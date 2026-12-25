@@ -1,9 +1,16 @@
 import { Chess } from './vendor/chess.js';
 import { Board } from './board.js';
+import { Orbit } from './orbit.js';
 import * as themes from './themes.js';
 import * as store from './store.js';
 import { Progress, MIN_RATING, clampRating } from './progress.js';
-import { loadPuzzles, pickPuzzle, ratingChange, FOCUS_OPTIONS, countForFocus } from './puzzles.js';
+import { loadPuzzles, pickPuzzle, pickForSkill, ratingChange } from './puzzles.js';
+import { Learn } from './learn.js';
+import { explain, skillOf } from './skills.js';
+import * as sessions from './session.js';
+import * as pages from './pages.js';
+import { DrillMode } from './drills.js';
+import { GameAnalyzer } from './games.js';
 import { play, playMove, setEnabled as setSoundEnabled, SOUND_LIST } from './sound.js';
 import * as voice from './voice.js';
 import { CoachMode } from './coach.js';
@@ -11,7 +18,7 @@ import { SquaresMode } from './squares.js';
 import { FriendsMode } from './friends.js';
 import * as online from './online.js';
 import { materialHtml } from './insight.js';
-import { positionMap, kingInCheckSquare, tryMove as tryMoveOn, uci, pieceName } from './chess-util.js';
+import { drawPosition as drawPositionOn, positionMap, kingInCheckSquare, tryMove as tryMoveOn, uci, pieceName } from './chess-util.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -23,21 +30,31 @@ let graded = false;    // has this puzzle already counted toward the rating?
 let usedHint = false;
 let hintLevel = 0;
 let finished = false;
+let puzzleRated = true;
 let replay = false;    // going through a finished puzzle again (never changes the rating)
 let run = 0;           // goes up on every start or reset, so older timers know to stop
 let busy = false;      // opponent or solution moves are playing
 let autoNextTimer = null;
 let playerColor = 'w';
-let mode = 'puzzles';  // 'puzzles' | 'coach' | 'friends' | 'squares'
+let mode = 'today';    // 'today' | 'practice' | 'puzzles' | 'drill' | 'squares' | 'coach' | 'friends' | 'sky'
+
+let session = null;    // the practice going on (js/session.js), or null when playing freely
+let stepBusy = false;  // the current step hasn't been answered yet
+let practice = { shown: null, note: null };  // the open weak spot, and how the last session went
+let skyShown = null;   // the star whose card is open
+
+/** Today shows its first puzzle ready to play, so the puzzle code runs there too. */
+const onPuzzle = () => mode === 'puzzles' || mode === 'today';
 
 /** The mode that plays whole games, if one is showing. */
 const gameMode = () => ({ coach, friends })[mode];
 
 const realBoard = new Board($('board'), {
   pieceUrl: (code) => themes.pieceUrl(state.settings.pieces, code),
+  pieceTurns: (code) => themes.pieceTurns(state.settings.pieces, code),
   destsFor: (sq) => {
     if (gameMode()) return gameMode().destsFor(sq);
-    if (mode !== 'puzzles' || !puzzle || finished || busy) return [];
+    if (!onPuzzle() || !puzzle || finished || busy) return [];
     const piece = chess.get(sq);
     if (!piece || piece.color !== chess.turn()) return [];
     return chess.moves({ square: sq, verbose: true }).map((m) => m.to);
@@ -45,9 +62,18 @@ const realBoard = new Board($('board'), {
   onMove: (from, to) => {
     clearVoiceChoices();
     if (gameMode()) gameMode().onMove(from, to);
-    else if (mode === 'puzzles') onUserMove(from, to);
+    else if (onPuzzle()) onUserMove(from, to);
   },
-  onTap: (sq) => mode === 'squares' && squares.onTap(sq),
+  onTap: (sq) => {
+    if (mode === 'squares') squares.onTap(sq);
+    else if (mode === 'drill') drills.onTap(sq);
+  },
+});
+
+// Turns the 3D board. The view stays as it is until you straighten it.
+const orbit = new Orbit(document.querySelector('.board-area'), realBoard, {
+  keysOn: (e) => !isTyping(e) && !sheetOpen(),
+  onChange: () => { $('straighten-btn').hidden = orbit.home; },
 });
 
 // Puzzle code keeps running (timers, animations) when another mode is open,
@@ -57,7 +83,7 @@ const board = new Proxy(realBoard, {
   get(target, key) {
     const v = target[key];
     if (typeof v !== 'function') return v;
-    return (...args) => (mode === 'puzzles' || key === 'askPromotion' ? v.apply(target, args) : undefined);
+    return (...args) => (onPuzzle() || key === 'askPromotion' ? v.apply(target, args) : undefined);
   },
 });
 
@@ -71,8 +97,8 @@ function eventSound(name, delay = 0) {
 }
 
 // Puzzle timers keep running behind the other modes, but shouldn't be heard there.
-const puzzleSound = (m) => mode === 'puzzles' && moveSound(m);
-const puzzleEvent = (name, delay) => mode === 'puzzles' && eventSound(name, delay);
+const puzzleSound = (m) => onPuzzle() && moveSound(m);
+const puzzleEvent = (name, delay) => onPuzzle() && eventSound(name, delay);
 
 function showStatus(title, sub = '', tone = '') {
   $('status-title').textContent = title;
@@ -80,7 +106,21 @@ function showStatus(title, sub = '', tone = '') {
   $('status').className = 'status ' + tone;
 }
 
+const learn = new Learn({
+  getState: () => state,
+  save: () => store.save(state),
+  onChange: () => { $('day-streak').textContent = learn.streak(); },
+});
+
+function levelUp(id, level) {
+  if (!level) return;
+  pages.celebrate(id, level);
+  if (level === 5) eventSound('win', 300);
+}
+
 const ctx = {
+  learn,
+  levelUp,
   board: realBoard,
   get state() { return state; },
   save: () => store.save(state),
@@ -89,13 +129,40 @@ const ctx = {
   playEvent: eventSound,
   refreshVoice: () => updateVoiceBar(),
   ratings: { get: (kind) => friends.rating(kind), coachGame: (game) => friends.coachGame(game) },
-  ratingsLoaded: () => mode === 'coach' && coach.renderSetup(),
-  accountDeleted: () => progress.forgetAccount(),
+  ratingsLoaded: () => {
+    if (mode === 'coach') coach.renderSetup();
+    else if (mode === 'today' && puzzlesReady) renderToday();  // games with friends waiting for a move
+  },
+  accountDeleted: () => { progress.forgetAccount(); learn.forgetAccount(); },
   iconUrl: (code) => themes.iconUrl(state.settings.pieces, code),
+  // Practice sessions
+  stepDone: (kind, ok) => stepDone(ok),
+  next: () => nextStep(),
+  answered: (id, ok) => {
+    levelUp(id, learn.practice(id, ok ? 'win' : 'loss', { src: 'drill' }));
+    stepDone(ok);
+  },
+  // Finished games
+  gameOver: (game) => games.add(game),
+  gameReopened: (id) => games.remove(id),
+  lesson: (id) => ({ found: games.summary(id), progress: games.waiting(id) ? games.progress.get(id) || 0 : null }),
+  tryAgain: (id, home) => tryAgain(id, home),
 };
 const coach = new CoachMode(ctx);
 const squares = new SquaresMode(ctx);
 const friends = new FriendsMode(ctx);
+const drills = new DrillMode(ctx);
+const games = new GameAnalyzer({
+  getState: () => state,
+  save: () => store.save(state),
+  learn,
+  busy: () => mode === 'coach' && coach.timed(),
+  onProgress: () => {
+    if (mode === 'coach') coach.renderLesson();
+    else if (mode === 'friends') friends.lessonChanged();
+    else if (mode === 'practice') renderPractice();
+  },
+});
 const progress = new Progress({
   getState: () => state,
   save: () => store.save(state),
@@ -130,7 +197,7 @@ function redrawPosition() {
 
 /** Captured pieces under the board, counting the ones taken before the puzzle began. */
 function drawMaterial() {
-  if (mode !== 'puzzles') return;
+  if (!onPuzzle()) return;
   $('mat-me').innerHTML = materialHtml(chess, playerColor, 'You', ctx.iconUrl);
   $('mat-coach').innerHTML = materialHtml(chess, playerColor === 'w' ? 'b' : 'w', 'Opponent', ctx.iconUrl);
 }
@@ -139,6 +206,7 @@ let puzzleStatus = ['Loading puzzles…', '', ''];
 function setStatus(title, sub = '', tone = '') {
   puzzleStatus = [title, sub, tone];
   if (mode === 'puzzles') showStatus(title, sub, tone);
+  else if (mode === 'today') todayStatus();
 }
 
 function colorName(c) {
@@ -171,20 +239,25 @@ function updateButtons() {
   $('solution-btn').disabled = !puzzle || finished || busy;
   // Step 1 is the player's first move, so there is nothing to go back to yet.
   $('restart-btn').disabled = !puzzle || step <= 1;
-  $('next-btn').innerHTML = finished || replay ? 'Next<span class="long"> puzzle</span>' : 'Skip';
+  const last = session && session.data.i >= session.data.steps.length;
+  $('next-btn').innerHTML = !(finished || replay) ? 'Skip' : last ? 'Finish' : `Next<span class="long">${session ? '' : ' puzzle'}</span>`;
   $('next-btn').classList.toggle('primary', finished || replay);
 }
 
+/** What the puzzle was about, once it's over. */
 function showInfo(show) {
   $('info').hidden = !show;
   if (!show || !puzzle) return;
+  const { name, why, tip } = explain(puzzle);
+  $('why-name').textContent = name;
+  $('why-text').textContent = why;
+  $('why-tip').textContent = tip;
+  const back = learn.comesBack(puzzle.id);
+  $('why-back').textContent = back ? `This one comes back ${back}.` : '';
+  $('why-back').hidden = !back;
+  $('why-source').hidden = Boolean(puzzle.own);
   $('puzzle-rating').textContent = puzzle.rating;
-  $('puzzle-themes').textContent = puzzle.themes.map(prettyTheme).join(', ');
   $('lichess-link').href = `https://lichess.org/training/${puzzle.id}`;
-}
-
-function prettyTheme(t) {
-  return t.replace(/([a-z])([A-Z0-9])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase());
 }
 
 // ---------- Puzzle flow ----------
@@ -199,10 +272,12 @@ function applyUci(u) {
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function startPuzzle(p) {
+/** opts.rated: does the result move the puzzle rating? Only the first try at a new puzzle does. */
+async function startPuzzle(p, { rated = true } = {}) {
   clearTimeout(autoNextTimer);
   const r = ++run;
   puzzle = p;
+  puzzleRated = rated && !p.own;
   step = 1;
   graded = false;
   usedHint = false;
@@ -228,8 +303,14 @@ async function startPuzzle(p) {
   drawPosition(m);
   busy = false;
   board.setInteractive(true);
-  setStatus('Your turn', `Find the best move for ${colorName(playerColor)}.`, 'turn');
+  setStatus('Your turn', prompt(), 'turn');
   updateButtons();
+}
+
+function prompt() {
+  const find = `Find the best move for ${colorName(playerColor)}.`;
+  if (puzzle.own) return `From your game against ${puzzle.own.vs}. ${find}`;
+  return puzzleRated ? find : `You missed this one before. ${find}`;
 }
 
 /** Back to the position the puzzle started from, during or after solving it. */
@@ -255,6 +336,7 @@ function restartPuzzle() {
 
 async function onUserMove(from, to) {
   if (!puzzle || finished || busy) return;
+  if (mode === 'today') setMode('puzzles');  // playing the first move starts today's session
   const p = puzzle;
   const r = run;
   const piece = chess.get(from);
@@ -275,7 +357,7 @@ async function onUserMove(from, to) {
   const expected = p.moves[step];
   const isLast = step === p.moves.length - 1;
   // Like Lichess, any move that gives checkmate counts on the final move.
-  const correct = uci(m) === expected || (isLast && chess.isCheckmate());
+  const correct = uci(m) === expected || (isLast && (chess.isCheckmate() || Boolean(p.ok?.includes(uci(m)))));
 
   puzzleSound(m);
   drawPosition(m);
@@ -329,6 +411,9 @@ function lastMove() {
 
 function grade(result) {
   graded = true;
+  levelUp(skillOf(puzzle), learn.puzzleDone(puzzle, result));
+  stepDone(result !== 'loss');
+  if (!puzzleRated) return 0;
   const delta = ratingChange(state, puzzle, result);
   progress.record({ kind: 'result', id: puzzle.id, result, delta, rating: puzzle.rating });
   updateStats(delta);
@@ -343,18 +428,23 @@ function finish(solved) {
   if (!graded) delta = grade(usedHint ? 'assist' : 'win');
   if (solved) puzzleEvent('solved', chess.isCheckmate() ? 1300 : 480);
   const last = state.history[0];
+  if (!replay) learn.countDay();
   if (replay) {
     setStatus(solved ? 'Solved again' : 'Solution shown', "Your rating didn't change.", solved ? 'good' : '');
+  } else if (!puzzleRated) {
+    setStatus(solved ? (delta === null || usedHint ? 'Solved in the end' : 'Solved!') : 'Solution shown', 'This one doesn’t change your rating.', solved ? 'good' : 'bad');
   } else if (solved && delta !== null) {
     const sign = delta > 0 ? '+' : '';
-    setStatus(usedHint ? 'Solved with a hint' : 'Solved!', `Rating ${sign}${delta} · Streak ${state.streak}`, 'good');
+    setStatus(usedHint ? 'Solved with a hint' : 'Solved!', `Rating ${sign}${delta} · ${state.streak} in a row`, 'good');
   } else if (solved) {
-    setStatus('Solved', `This one counted as missed (${last.delta}). Streak reset.`, 'good');
+    setStatus('Solved', `This one counted as missed (${last.delta}).`, 'good');
   } else {
-    setStatus('Solution shown', `Rating ${last?.delta ?? ''} · Streak reset`, 'bad');
+    setStatus('Solution shown', `Rating ${last?.delta ?? ''}`, 'bad');
   }
   showInfo(true);
   updateButtons();
+  // On a phone the explanation starts below the screen.
+  if (mode === 'puzzles') $('info').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   if (state.settings.autoNext && solved && !replay) {
     autoNextTimer = setTimeout(nextPuzzle, 1500);
   }
@@ -391,9 +481,211 @@ async function showSolution() {
 }
 
 function nextPuzzle() {
+  if (session) return nextStep();
   if (!puzzle) return;
   // Skipping an unfinished, ungraded puzzle doesn't change the rating.
-  startPuzzle(pickPuzzle(state));
+  startPuzzle(pickPuzzle(state, learn.focus(2)));
+}
+
+// ---------- Practice sessions ----------
+
+function startSession(next) {
+  session = next;
+  practice.note = null;
+  if (sessions.isDone(session)) return endSession();
+  runStep();
+}
+
+/** Free play: one puzzle after another, for as long as you like. */
+function playFreely() {
+  session = null;
+  startPuzzle(pickPuzzle(state, learn.focus(2)));
+  setMode('puzzles');
+}
+
+function tryAgain(id, home) {
+  const p = learn.d.back[id]?.p;
+  if (p) startSession(sessions.lessonSession(p, home));
+}
+
+/** The puzzle for a step, or null for steps that aren't one. */
+function puzzleFor(s) {
+  if (s.k === 'own') return s.p;
+  if (s.k === 'new') return pickForSkill(state, s.s);
+  if (s.k !== 'back') return null;
+  // Comebacks solved in this session are no longer due, but missed ones shouldn't repeat right away.
+  session.tried ||= new Set();
+  const next = learn.comebacks().find((b) => !session.tried.has(b.p.id));
+  if (next) session.tried.add(next.p.id);
+  return next?.p || null;
+}
+
+/** Gets the current step ready. preview: only puts a puzzle on the board, for the Today page. */
+function runStep({ preview = false } = {}) {
+  let s = sessions.stepOf(session);
+  let p = s && puzzleFor(s);
+  while (s && !p && s.k === 'back') {  // fewer left than planned
+    session.data.i += 1;
+    s = sessions.stepOf(session);
+    p = s && puzzleFor(s);
+  }
+  if (!s) return preview ? undefined : endSession();
+  stepBusy = true;
+  previewed = Boolean(p);
+  if (p) {
+    startPuzzle(p, { rated: s.k === 'new' });
+    if (!preview) setMode('puzzles');
+  } else if (!preview) {
+    setMode(s.k);
+    if (s.k === 'drill') drills.ask(s.s);
+    else squares.startStep(s.s);
+  }
+  renderSession();
+}
+
+/** The current step has its answer. Returns whether there is a session it belongs to. */
+function stepDone(ok) {
+  if (!session || !stepBusy) return false;
+  stepBusy = false;
+  session.data.i += 1;
+  if (ok) session.data.right += 1;
+  store.save(state);
+  renderSession();
+  return true;
+}
+
+function nextStep() {
+  if (!session) return mode === 'squares' ? squares.idle() : nextPuzzle();
+  if (stepBusy) session.data.i += 1;  // skipped
+  stepBusy = false;
+  store.save(state);
+  runStep();
+}
+
+/** Back to where the session was started from, with a word on how it went. */
+function endSession({ stopped = false } = {}) {
+  const { home, skill: id, title, kind, data } = session;
+  session = null;
+  stepBusy = false;
+  if (kind === 'today') return setMode('today');
+  if (data.i && home !== 'coach' && home !== 'friends') {
+    const squares = data.steps[0].k === 'squares';
+    practice.note = { title, text: squares ? 'Round done.' : `${data.right} of ${data.i} right.`, again: stopped ? null : id };
+  }
+  setMode(home === 'sky' ? 'sky' : home);
+}
+
+function renderSession() {
+  const show = Boolean(session) && ['puzzles', 'drill', 'squares'].includes(mode);
+  $('session-bar').hidden = !show;
+  if (!show) return;
+  const { i, steps } = session.data;
+  const n = Math.min(steps.length, i + (stepBusy ? 1 : 0));
+  $('session-title').textContent = session.title;
+  $('session-count').textContent = steps.length > 1 ? `${n} of ${steps.length}` : '';
+  $('session-stop').hidden = i >= steps.length;
+  $('session-progress').value = i / steps.length;
+  $('session-progress').hidden = steps.length < 2;
+  $('sq-next').textContent = i >= steps.length ? 'Finish' : 'Next';
+  updateButtons();
+}
+
+// ---------- Today, Practice and My sky ----------
+
+function todayStatus() {
+  if (!session || sessions.isDone(session)) return showStatus('Today', 'All done. Come back tomorrow, or keep going.', 'good');
+  const left = sessions.parts(session, learn).reduce((sum, p) => sum + (p.done < p.count ? p.minutes : 0), 0);
+  showStatus(session.data.i ? 'Today' : `Today, about ${left} minutes`, puzzle && !busy && !finished && stepBusy ? `${prompt()} Play it on the board to begin.` : 'A bit of everything you need most.', 'turn');
+}
+
+/** Games waiting for a move, for cards on the Today page. */
+function waitingGames() {
+  const list = friends.waiting().map((g) => ({ ...g, act: 'friend-game' }));
+  if (coach.playing()) list.push({ title: 'Your game with the coach', note: `Move ${Math.floor(state.coach.game.moves.length / 2) + 1}`, act: 'coach-game' });
+  return list;
+}
+
+function enterToday() {
+  $('today-panel').hidden = false;
+  const now = sessions.today(state, learn);
+  if (session?.kind !== 'today' || session.data !== now.data) { session = now; stepBusy = false; }
+  if (!puzzlesReady) return showStatus('Today', 'Loading puzzles…', '');
+  // The next step's puzzle is on the board already, unless the one there is still being solved.
+  if (!stepBusy || !puzzle || !previewed) {
+    puzzle = null;
+    runStep({ preview: true });
+  }
+  if (puzzle) showPuzzle();
+  else showBoardAtRest();
+  todayStatus();
+  renderToday();
+}
+
+const renderToday = () => pages.renderToday({ session, learn, games: waitingGames() });
+
+let puzzlesReady = false;
+let previewed = false;  // is the puzzle on the board the current step of today's session?
+
+/** The starting position, for pages without a position of their own. */
+function showBoardAtRest() {
+  drawPositionOn(realBoard, new Chess(), null, { wrong: [], right: [] });
+  realBoard.setOrientation('w');
+  realBoard.setInteractive(false);
+  $('mat-me').innerHTML = $('mat-coach').innerHTML = '';
+}
+
+function renderPractice() {
+  const list = pages.weakList(learn);
+  if (practice.shown !== '' && !list.some((w) => w.id === practice.shown)) practice.shown = list[0].id;
+  const waiting = games.queue.length;
+  pages.renderPractice({
+    learn, state, shown: practice.shown, note: practice.note,
+    studying: waiting ? `Looking through ${waiting === 1 ? 'your last game' : `your last ${waiting} games`} for more…` : '',
+  });
+  showStatus('Your weak spots', learn.weakSpots().length ? summary() : 'Nothing found yet. These are good ones to start with.', '');
+  const example = list.find((w) => w.id === practice.shown)?.example;
+  if (!example) return showBoardAtRest();
+  realBoard.setOrientation(example.fen.split(' ')[1]);
+  drawPositionOn(realBoard, new Chess(example.fen), null, { wrong: [], right: [] });
+}
+
+function summary() {
+  const n = Object.keys(learn.d.games).length;
+  const solved = learn.d.log.filter((e) => e.src !== 'game').length;
+  const of = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
+  return `From ${[n && of(n, 'game'), solved && of(solved, 'puzzle')].filter(Boolean).join(' and ')}, worst first.`;
+}
+
+const renderSky = () => pages.renderSky({ learn, shown: skyShown });
+
+/** What the buttons on these pages do, by their data-act. */
+const act = {
+  today: () => { if (stepBusy && puzzle) setMode('puzzles'); else runStep(); },
+  free: playFreely,
+  skill: (id) => startSession(sessions.skillSession(id, mode === 'sky' ? 'sky' : 'practice')),
+  comebacks: () => startSession(sessions.comebackSession(learn.comebacks().length, 'practice')),
+  own: (id) => tryAgain(id, 'practice'),
+  squares: () => { session = null; setMode('squares'); },
+  weak: (id) => { practice.shown = practice.shown === id ? '' : id; renderPractice(); },
+  star: (id) => { skyShown = skyShown === id ? null : id; renderSky(); },
+  'coach-game': () => setMode('coach'),
+  'friend-game': (id) => { friends.openLink({ game: id }); setMode('friends'); },
+};
+
+function bindPages() {
+  for (const id of ['today-panel', 'practice-panel', 'sky-panel']) {
+    $(id).addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-act]');
+      if (btn) act[btn.dataset.act](btn.dataset.id);
+    });
+  }
+  $('practice-panel').addEventListener('change', (e) => {
+    if (e.target.id !== 'focus-select') return;
+    state.settings.focus = e.target.value;
+    store.save(state);
+  });
+  $('session-stop').addEventListener('click', () => endSession({ stopped: true }));
+  $('toast').addEventListener('click', () => { $('toast').hidden = true; });
 }
 
 // ---------- Settings ----------
@@ -422,6 +714,11 @@ function applyView() {
     effects: state.settings.effects,
     standing: themes.standingArt(state.settings.pieces),
   });
+  orbit.setOn(state.settings.tilt);
+  orbit.oneFinger = state.settings.oneFinger;
+  $('turn-settings').hidden = !state.settings.tilt;
+  // Until these pictures are in, pieces on a turned board show their front.
+  if (state.settings.tilt) themes.loadTurns(state.settings.pieces).then(() => realBoard.refreshPieceImages());
 }
 
 function miniBoardHtml(b, pieceSet, codes = ['bR', 'bN', 'wB', 'wQ']) {
@@ -467,11 +764,8 @@ async function renderSettings() {
     })
     .join('');
 
-  $('focus-select').innerHTML = FOCUS_OPTIONS.map(([id, label]) => {
-    const n = countForFocus(id);
-    return `<option value="${id}" ${id === s.focus ? 'selected' : ''} ${n === 0 ? 'disabled' : ''}>${label} (${n})</option>`;
-  }).join('');
   $('tilt-toggle').checked = s.tilt;
+  $('turn-toggle').checked = s.oneFinger;
   $('effects-toggle').checked = s.effects;
   $('coords-toggle').checked = s.coords;
   $('sound-toggle').checked = s.sound;
@@ -502,11 +796,6 @@ function bindSettings() {
       await renderSettings();
     });
   }
-  $('focus-select').addEventListener('change', (e) => {
-    state.settings.focus = e.target.value;
-    store.save(state);
-    if (puzzle && !graded && !finished) nextPuzzle();
-  });
   const toggle = (id, key, after) =>
     $(id).addEventListener('change', (e) => {
       state.settings[key] = e.target.checked;
@@ -514,6 +803,8 @@ function bindSettings() {
       after?.();
     });
   toggle('tilt-toggle', 'tilt', applyView);
+  toggle('turn-toggle', 'oneFinger', applyView);
+  $('straighten-btn').addEventListener('click', () => orbit.reset());
   toggle('effects-toggle', 'effects', applyView);
   $('sound-list').innerHTML = SOUND_LIST.map(([id, label]) => `<button class="btn" data-sound="${id}">${label}</button>`).join('');
   $('sound-list').addEventListener('click', (e) => {
@@ -594,7 +885,8 @@ function setStart(rating) {
   updateStats();
   $('rating-sheet').hidden = true;
   // Swap an untouched puzzle for one that fits the new rating.
-  if (puzzle && !graded && !usedHint && step <= 1) nextPuzzle();
+  if (!puzzle || !puzzleRated || graded || usedHint || step > 1) return;
+  if (session) { previewed = false; stepBusy = false; if (mode === 'today') enterToday(); else runStep(); } else nextPuzzle();
 }
 
 function bindRating() {
@@ -625,7 +917,11 @@ function applyCoords() {
 function enterPuzzles() {
   $('puzzle-panel').hidden = false;
   showStatus(...puzzleStatus);
-  if (!puzzle) return;
+  if (puzzle) showPuzzle();
+}
+
+/** Draws the puzzle where it was left. */
+function showPuzzle() {
   board.setOrientation(playerColor);
   drawPosition(lastMove());
   board.setMarks({ wrong: [], right: [] });
@@ -633,40 +929,72 @@ function enterPuzzles() {
   updateButtons();
 }
 
+const PAGES = {
+  today: { tab: 'today', enter: enterToday, leave: () => { $('today-panel').hidden = true; } },
+  practice: { tab: 'practice', enter: () => { $('practice-panel').hidden = false; renderPractice(); }, leave: () => { $('practice-panel').hidden = true; } },
+  puzzles: { tab: null, enter: enterPuzzles, leave: () => { $('puzzle-panel').hidden = true; } },
+  drill: { tab: null, enter: () => drills.enter(), leave: () => drills.leave() },
+  squares: { tab: null, enter: () => {
+    orbit.reset();  // the trainer asks from White's or Black's side, so start there
+    squares.enter();
+  }, leave: () => squares.leave() },
+  coach: { tab: 'play', enter: () => coach.enter(), leave: () => coach.leave() },
+  friends: { tab: 'play', enter: () => friends.enter(), leave: () => friends.leave() },
+  sky: { tab: 'sky', enter: () => { $('sky-panel').hidden = false; renderSky(); showStatus('My sky', '', ''); }, leave: () => { $('sky-panel').hidden = true; } },
+};
+/** Pages that need the room more than a phone needs an idle board. */
+const NO_BOARD = ['practice'];
+
+/** The tab that is lit: for a puzzle or drill, the one it was started from. */
+function tabOf(m) {
+  const home = session?.home;
+  return PAGES[m].tab || (home ? PAGES[home].tab : 'practice');
+}
+
 function setMode(next) {
-  if (!['puzzles', 'coach', 'friends', 'squares'].includes(next) || (next === 'friends' && !online.available)) next = 'puzzles';
+  if (!PAGES[next] || (next === 'friends' && !online.available)) next = 'today';
   const prev = mode;
-  if (prev === next && document.body.dataset.mode) return;
+  if (prev === next && document.body.dataset.mode) {
+    // The same screen again (the next step of a session): only what's around the board changes.
+    renderSession();
+    return;
+  }
   voice.stop();
   clearVoiceChoices();
-  if (prev === 'coach') coach.leave();
-  if (prev === 'friends') friends.leave();
-  if (prev === 'squares') squares.leave();
-  if (prev === 'puzzles') $('puzzle-panel').hidden = true;
+  if (document.body.dataset.mode) PAGES[prev].leave();
   realBoard.setInteractive(false);
   realBoard.setAutoShapes([]);
   realBoard.clearUserShapes();
   mode = next;
   document.body.dataset.mode = next;
+  document.body.classList.toggle('no-game', NO_BOARD.includes(next));
   scrollTo(0, 0);
-  state.settings.mode = next;
+  document.querySelector('.panel').scrollTop = 0;
+  const tab = tabOf(next);
+  if (gameMode()) state.settings.play = next;
   store.save(state);
-  for (const btn of document.querySelectorAll('#mode-tabs button')) {
-    btn.setAttribute('aria-selected', String(btn.dataset.mode === next));
-  }
-  $('puzzle-stats').hidden = next !== 'puzzles';
+  for (const btn of document.querySelectorAll('#mode-tabs button')) btn.setAttribute('aria-selected', String(btn.dataset.tab === tab));
+  $('play-switch').hidden = !gameMode() || !online.available;
+  for (const btn of document.querySelectorAll('#play-switch button')) btn.classList.toggle('active', btn.dataset.mode === next);
+  $('puzzle-stats').hidden = Boolean(gameMode());
+  if (next !== 'practice' && next !== 'sky') practice.note = null;
   applyCoords();
-  if (next === 'puzzles') enterPuzzles();
-  else if (next === 'coach') coach.enter();
-  else if (next === 'friends') friends.enter();
-  else squares.enter();
+  PAGES[next].enter();
+  renderSession();
   updateVoiceBar();
+}
+
+function openTab(tab) {
+  if (tab === 'play') return setMode(state.settings.play || 'coach');
+  // Leaving a session by its own tab goes back to the page it came from.
+  if (session && session.kind !== 'today') { session = null; stepBusy = false; }
+  setMode(tab);
 }
 
 // ---------- Voice moves ----------
 
 function updateVoiceBar() {
-  $('voice-bar').hidden = !(voice.supported && state.settings.voice && mode !== 'squares' && !(mode === 'friends' && !friends.playing()));
+  $('voice-bar').hidden = !(voice.supported && state.settings.voice && (['puzzles', 'coach'].includes(mode) || (mode === 'friends' && friends.playing())));
 }
 
 function clearVoiceChoices() {
@@ -675,7 +1003,7 @@ function clearVoiceChoices() {
 
 function voiceLegalMoves() {
   if (gameMode()) return gameMode().legalMoves();
-  if (mode === 'puzzles' && puzzle && !finished && !busy) return chess.moves({ verbose: true });
+  if (onPuzzle() && puzzle && !finished && !busy) return chess.moves({ verbose: true });
   return [];
 }
 
@@ -683,7 +1011,7 @@ function playVoiceMove(m) {
   clearVoiceChoices();
   realBoard.select(null);
   if (gameMode()) gameMode().onMove(m.from, m.to);
-  else if (mode === 'puzzles') onUserMove(m.from, m.to);
+  else if (onPuzzle()) onUserMove(m.from, m.to);
 }
 
 let voiceChoices = [];
@@ -815,8 +1143,12 @@ async function init() {
   bindRating();
   bindVoice();
   bindLinks();
-  $('friends-tab').hidden = !online.available;
+  bindPages();
   $('mode-tabs').addEventListener('click', (e) => {
+    const btn = e.target.closest('button');
+    if (btn) openTab(btn.dataset.tab);
+  });
+  $('play-switch').addEventListener('click', (e) => {
     const btn = e.target.closest('button');
     if (btn) setMode(btn.dataset.mode);
   });
@@ -826,6 +1158,7 @@ async function init() {
   $('next-btn').addEventListener('click', nextPuzzle);
   updateStats();
   updateButtons();
+  $('day-streak').textContent = learn.streak();
 
   try {
     await themes.loadRegistry();
@@ -836,9 +1169,11 @@ async function init() {
   }
   // After the themes, which say where the piece images are.
   if (openLink(new URLSearchParams(location.search))) history.replaceState(null, '', location.pathname);
-  else setMode(state.settings.mode);
+  else setMode('today');
   if (online.available && mode !== 'friends') friends.startQuietly();
   progress.start();
+  learn.start();
+  games.run();  // games that were still waiting when the app was closed
   navigator.storage?.persist?.().catch(() => {});  // ask the browser not to clear saved progress
 
   try {
@@ -847,9 +1182,11 @@ async function init() {
     setStatus('Could not load puzzles', String(err.message || err), 'bad');
     return;
   }
-  startPuzzle(pickPuzzle(state));
+  puzzlesReady = true;
+  if (mode === 'today') enterToday();
+  else if (mode === 'practice') renderPractice();
   // Someone new picks their own rating first, instead of getting one.
-  if (mode === 'puzzles' && !state.started && !state.games && !online.remembered()) openRating();
+  if (mode === 'today' && !state.started && !state.games && !online.remembered()) openRating();
 
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     reloadWhenUpdated();
