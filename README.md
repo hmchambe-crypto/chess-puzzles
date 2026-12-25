@@ -15,6 +15,7 @@ and can be added to the iPad Home Screen like a normal app.
 - Captured pieces and the points difference under the board
 - Practice a focus such as mate in 2, forks or endgames
 - A 3D look: a tilted board with standing pieces that hop, knock each other off and topple the king at checkmate.
+- Turn the 3D board for a better view: hold one finger and drag another, twist two fingers, or drag an empty square. **Straighten** puts it back.
   Settings can switch to a flat board, flat pieces, or no effects
 - A night look where White's moves glow blue and Black's glow orange, with light trails; wood and classic looks are in Settings
 - Its own sound for moves, captures, castling, check, promotion, checkmate and more, with buttons in Settings to hear each one
@@ -77,7 +78,7 @@ Plain HTML, CSS and JavaScript with no build step, so GitHub Pages serves the fi
 | `js/vendor/chess.js` | Chess rules ([chess.js](https://github.com/jhlywa/chess.js)) |
 | `js/engine.js`, `js/engine-worker.js` | The coach's chess engine, run in a background worker |
 | `js/coach.js`, `js/clock.js`, `js/insight.js` | Play coach, its clocks, and turning engine output into tips, ideas and reviews |
-| `js/board.js`, `js/projection.js`, `js/effects.js` | The board: input and pieces, the 3D tilt, and move effects |
+| `js/board.js`, `js/projection.js`, `js/orbit.js`, `js/effects.js` | The board: input and pieces, the 3D view, turning it, and move effects |
 | `js/video/` | Highlight videos: `director.js` picks the moments, `scene.js` draws them, `soundtrack.js` makes the music, `export.js` writes the file |
 | `js/sound.js` | Sounds, made in code (no audio files) |
 | `js/squares.js`, `js/voice.js` | The square trainer and voice moves |

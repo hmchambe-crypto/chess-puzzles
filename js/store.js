@@ -9,6 +9,7 @@ const DEFAULTS = {
   settings: {
     pieces: 'night3d',
     tilt: true,     // board tilted back in 3D
+    oneFinger: true,  // one finger turns the 3D board, on squares with nothing to move
     effects: true,  // hops, chips and rings when pieces move
     board: 'night',
     style: 'night',

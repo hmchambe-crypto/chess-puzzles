@@ -28,6 +28,10 @@
       <button class="stat" id="rating-btn" aria-label="Your puzzle rating. Tap to change it"><span class="stat-label">Rating</span><span class="stat-value" id="rating">1200</span></button>
       <div class="stat"><span class="stat-label">Streak</span><span class="stat-value" id="streak">0</span></div>
     </div>
+    <button class="icon-btn straighten" id="straighten-btn" aria-label="Straighten the board" hidden>
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M4 5v5h5M4.6 10A8 8 0 1 1 4 13"/></svg>
+      <span>Straighten</span>
+    </button>
     <button class="icon-btn" id="settings-btn" aria-label="Settings">
       <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path fill="currentColor" d="M19.14 12.94a7.5 7.5 0 0 0 0-1.88l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.6-.22l-2.39.96a7.3 7.3 0 0 0-1.62-.94l-.36-2.54a.5.5 0 0 0-.5-.42h-3.84a.5.5 0 0 0-.5.42l-.36 2.54c-.58.24-1.12.55-1.62.94l-2.39-.96a.5.5 0 0 0-.6.22L2.67 8.84a.5.5 0 0 0 .12.64l2.03 1.58a7.5 7.5 0 0 0 0 1.88l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32c.13.22.39.3.6.22l2.39-.96c.5.39 1.04.7 1.62.94l.36 2.54c.05.24.26.42.5.42h3.84c.25 0 .45-.18.5-.42l.36-2.54c.58-.24 1.12-.55 1.62-.94l2.39.96c.22.08.47 0 .6-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.03-1.58ZM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Z"/></svg>
     </button>
@@ -216,6 +220,10 @@
       <div class="choices" id="board-choices"></div>
 
       <label class="row"><span>Tilt the board in 3D</span><input type="checkbox" id="tilt-toggle"></label>
+      <div id="turn-settings">
+        <label class="row"><span>Turn it with one finger on empty squares</span><input type="checkbox" id="turn-toggle"></label>
+        <p class="note">To turn the 3D board, hold one finger on it and drag another, or twist two fingers. With a mouse, drag an empty square, or hold Shift and drag from anywhere. Shift and the arrow keys work too.</p>
+      </div>
       <label class="row"><span>Move effects (hops, captures, check)</span><input type="checkbox" id="effects-toggle"></label>
 
       <h3>App style</h3>

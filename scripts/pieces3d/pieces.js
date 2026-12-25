@@ -205,7 +205,8 @@ export const FINISHES = {
 
 /**
  * Draws one piece and returns the canvas. `size` is the width of the image in
- * squares, `baseY` how far down the image the center of the foot sits.
+ * squares, `baseY` how far down the image the center of the foot sits, and `turn`
+ * how many degrees the board is turned clockwise under the piece.
  */
 export function makeRenderer({ px, size, baseY, elevation }) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
@@ -221,14 +222,16 @@ export function makeRenderer({ px, size, baseY, elevation }) {
   cam.position.set(0, 8 * sin(e), 8 * cos(e));
   cam.lookAt(0, 0, 0);
 
-  return (finish, code) => {
+  const built = {};
+  return (finish, code, turn = 0) => {
     const m = FINISHES[finish][code[0]];
     const scene = new THREE.Scene();
     scene.environment = env;
     scene.environmentIntensity = m.env;
     const mat = new THREE.MeshPhysicalMaterial({ ...pick(m), side: THREE.DoubleSide });
-    for (const g of BUILD[code[1]]()) {
+    for (const g of (built[code[1]] ||= BUILD[code[1]]())) {
       const mesh = new THREE.Mesh(g, mat);
+      mesh.rotation.y = (-turn * PI) / 180;
       mesh.castShadow = mesh.receiveShadow = true;
       scene.add(mesh);
     }

@@ -30,6 +30,8 @@ export class Board {
    * @param {(sq: string) => string[]} opts.destsFor  legal target squares for the piece on sq
    * @param {(from: string, to: string) => void} opts.onMove
    * @param {(sq: string) => string} opts.pieceUrl     image URL for a piece code like "wK"
+   * @param {(code: string) => {url:string, frames:number, step:number, cols:number}|null} [opts.pieceTurns]
+   *   a picture of the piece from every side: `frames` views, `step` degrees apart, in rows of `cols`
    * @param {(sq: string) => void} [opts.onTap]       called for every tap while in tap mode
    */
   constructor(el, opts) {
@@ -47,6 +49,8 @@ export class Board {
     this.userShapes = [];  // arrows/circles you draw: { from, to } (from === to is a circle)
     this.autoShapes = [];  // arrows the app draws: { from, to, color }
     this.drawing = null;
+    this.tap = null;       // a press that counts when it lifts: { sq, from?, x, y }
+    this.before = null;    // what was selected and drawn before the current press
     this.view = { tilt: false, effects: true, standing: null, glow: null };
     this.proj = new Projection(false);
     this.dropped = null;   // square a dragged piece was just dropped on
@@ -68,7 +72,7 @@ export class Board {
   setView(view) {
     this.view = { ...this.view, ...view };
     this.effects.glow = this.view.glow;
-    this.proj = new Projection(this.view.tilt);
+    if (this.proj.tilted !== this.view.tilt) this.proj = new Projection(this.view.tilt);
     this.el.classList.toggle('tilt', this.view.tilt);
     this.el.classList.toggle('upright', this.view.tilt || Boolean(this.view.standing));
     this.el.classList.toggle('standing', Boolean(this.view.standing));
@@ -97,32 +101,69 @@ export class Board {
     this.el.style.setProperty('--art', `${art.size * p.cell}px`);
     this.el.style.setProperty('--art-base', art.baseY);
     for (const layer of [this.plane, this.svg]) {
-      Object.assign(layer.style, {
-        width: `${p.side}px`,
-        height: `${p.side}px`,
-        left: `${p.cx - p.side / 2}px`,
-        top: `${p.cy - p.side / 2}px`,
-        transform: p.tilted ? `perspective(${p.perspective}px) rotateX(${p.angle}deg)` : 'none',
-      });
+      Object.assign(layer.style, { width: `${p.side}px`, height: `${p.side}px`, left: `${-p.side / 2}px`, top: `${-p.side / 2}px` });
     }
-    const rim = p.frame * 8;
-    const [left, bottom] = p.project(-rim, 8 + rim);
-    Object.assign(this.edge.style, { left: `${left}px`, top: `${bottom - 1}px`, width: `${p.width - 2 * left}px`, height: `${p.edge * p.side}px` });
+    this.applyCamera();
+  }
+
+  /** Turns the board to `yaw` and tilts it back by `tilt` degrees. */
+  setCamera(yaw, tilt) {
+    this.proj.setCamera(yaw, tilt);
+    this.applyCamera();
+  }
+
+  /** Puts everything where the camera sees it. Runs on every frame of a turn. */
+  applyCamera() {
+    const p = this.proj;
+    const transform = `translate(${p.cx}px, ${p.cy}px)${p.tilted
+      ? ` scale(${p.zoom}) perspective(${p.perspective}px) rotateX(${p.angle}deg) rotateZ(${p.yaw}deg)` : ''}`;
+    this.plane.style.transform = transform;
+    this.svg.style.transform = transform;
+    const light = `${180 - Math.round(p.yaw / 15) * 15}deg`;
+    if (light !== this.light) this.plane.style.setProperty('--far', (this.light = light));
+    const quarter = ((Math.round(p.yaw / 90) % 4) + 4) % 4;
+    if (quarter !== this.quarter) {
+      this.quarter = quarter;
+      this.layoutSquares();
+    }
+    this.drawSides();
     this.el.classList.add('still');
     for (const [sq, el] of Object.entries(this.pieceEls)) this.placeEl(el, sq);
-    void this.el.offsetWidth;  // apply the new places before transitions come back
-    this.el.classList.remove('still');
+    cancelAnimationFrame(this.stillFrame);
+    this.stillFrame = requestAnimationFrame(() => { this.stillFrame = requestAnimationFrame(() => this.el.classList.remove('still')); });
+  }
+
+  /** The sides of the board that face the viewer. */
+  drawSides() {
+    const p = this.proj;
+    if (!p.tilted) return;
+    const a = -p.frame * 8;
+    const b = 8 - a;
+    const corners = [[a, a], [b, a], [b, b], [a, b]];
+    let out = '';
+    corners.forEach((from, i) => {
+      const to = corners[(i + 1) % 4];
+      const facing = p.depth((from[0] + to[0]) / 2, (from[1] + to[1]) / 2) / (4 - a);
+      if (facing < 0.01) return;
+      const [x1, y1, s1] = p.project(...from);
+      const [x2, y2, s2] = p.project(...to);
+      const t = p.edge * p.side;
+      const quad = (h) => `${x1},${y1 - 1} ${x2},${y2 - 1} ${x2},${y2 + t * s2 * h} ${x1},${y1 + t * s1 * h}`;
+      out += `<polygon points="${quad(1.5)}" fill="rgba(0,0,0,.35)"/><polygon points="${quad(1)}" style="fill:color-mix(in srgb, var(--rim) ${Math.round(10 + 70 * facing)}%, var(--rim-dark))"/>`;
+    });
+    this.sides.innerHTML = out;
   }
 
   buildSquares() {
     this.el.innerHTML = '';
     this.squareEls = {};
     this.pieceEls = {};
+    this.quarter = 0;
     this.plane = document.createElement('div');
     this.plane.className = 'plane';
-    this.edge = document.createElement('div');
-    this.edge.className = 'edge';
-    this.el.append(this.edge, this.plane);
+    this.sides = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    this.sides.setAttribute('class', 'sides');
+    this.el.append(this.sides, this.plane);
     for (let r = 0; r < 8; r++) {
       for (let f = 0; f < 8; f++) {
         const sq = FILES[f] + (r + 1);
@@ -152,9 +193,14 @@ export class Board {
       const [x, y] = this.cell(sq);
       div.style.left = `${x * 12.5}%`;
       div.style.top = `${y * 12.5}%`;
-      div.querySelectorAll('.coord').forEach((c) => c.remove());
-      if (y === 7) div.insertAdjacentHTML('beforeend', `<span class="coord file">${sq[0]}</span>`);
-      if (x === 0) div.insertAdjacentHTML('beforeend', `<span class="coord rank">${sq[1]}</span>`);
+      div.querySelectorAll('.coords').forEach((c) => c.remove());
+      // Letters and numbers go on the two sides nearest the viewer, the right way up.
+      const q = this.quarter;
+      const [front, left] = [[y === 7, x === 0], [x === 7, y === 7], [y === 0, x === 7], [x === 0, y === 0]][q];
+      const [a, b] = q % 2 ? [sq[1], sq[0]] : [sq[0], sq[1]];
+      if (front || left) {
+        div.insertAdjacentHTML('beforeend', `<div class="coords" style="transform:rotate(${-90 * q}deg)">${front ? `<span class="coord file">${a}</span>` : ''}${left ? `<span class="coord rank">${b}</span>` : ''}</div>`);
+      }
     }
   }
 
@@ -219,8 +265,35 @@ export class Board {
 
   placeEl(el, sq) {
     const [x, y] = this.cell(sq);
-    this.placeAt(el, x + 0.5, y + this.art().foot);
-    el.style.zIndex = 10 + y;  // nearer pieces cover the ones behind them
+    this.placeAt(el, ...this.proj.nearer(x + 0.5, y + 0.5, this.art().foot - 0.5));
+    if (!el.classList.contains('airborne')) el.style.zIndex = this.layer(sq);
+    this.facePiece(el);
+  }
+
+  /** Stacking order: nearer pieces cover the ones behind them. */
+  layer(sq) {
+    const [x, y] = this.cell(sq);
+    return 100 + Math.round(this.proj.depth(x + 0.5, y + 0.5) * 10);
+  }
+
+  /** Shows the piece as seen from the camera's side, for piece sets drawn from every side. */
+  facePiece(el) {
+    const turns = this.opts.pieceTurns?.(el.dataset.code);
+    let i = 0;
+    if (turns?.step) i = ((Math.round(this.proj.yaw / turns.step) % turns.frames) + turns.frames) % turns.frames;
+    const face = i ? `${turns.url} ${i}` : '';
+    if (el.face === face) return;
+    el.face = face;
+    el.classList.toggle('turned', i > 0);
+    if (!i) return;  // the plain picture is the view from the front
+    const { url, frames, cols } = turns;
+    const rows = Math.ceil(frames / cols);
+    const place = (n, of) => (of > 1 ? (n / (of - 1)) * 100 : 0);
+    Object.assign(el.querySelector('.art').style, {
+      backgroundImage: `url("${url}")`,
+      backgroundSize: `${cols * 100}% ${rows * 100}%`,
+      backgroundPosition: `${place(i % cols, cols)}% ${place(Math.floor(i / cols), rows)}%`,
+    });
   }
 
   /** Puts a piece's foot on a board point, given in cells from the top-left. */
@@ -238,7 +311,9 @@ export class Board {
     img.src = this.opts.pieceUrl(code);
     img.alt = code;
     img.draggable = false;
-    el.lastChild.appendChild(img);
+    const art = document.createElement('div');
+    art.className = 'art';
+    el.lastChild.append(img, art);
     el.style.transition = 'none';
     this.placeEl(el, sq);
     this.el.appendChild(el);
@@ -251,6 +326,7 @@ export class Board {
   refreshPieceImages() {
     for (const el of Object.values(this.pieceEls)) {
       el.querySelector('img').src = this.opts.pieceUrl(el.dataset.code);
+      this.facePiece(el);
     }
     if (this.promoEl) this.promoEl.querySelectorAll('img').forEach((img) => (img.src = this.opts.pieceUrl(img.dataset.code)));
   }
@@ -353,14 +429,12 @@ export class Board {
   playEffects(el, move, captured, next, wasDropped) {
     const ms = move.piece === 'n' ? KNIGHT_MS : SLIDE_MS;
     const land = wasDropped ? 0 : ms * 0.88;
-    const [, fromRow] = this.cell(move.from);
-    const [, toRow] = this.cell(move.to);
 
     if (!wasDropped) {
       // Travel in an arc. Knights jump, everything else is lifted a little.
       const height = this.proj.cell * (move.piece === 'n' ? 0.75 : 0.22);
       el.style.setProperty('--move-ms', `${ms}ms`);
-      el.style.zIndex = 10 + Math.max(fromRow, toRow);
+      el.style.zIndex = Math.max(this.layer(move.from), this.layer(move.to));
       el.classList.add('airborne');
       el.querySelector('.lift').animate([
         { transform: 'translateY(0)', easing: 'ease-out' },
@@ -371,7 +445,7 @@ export class Board {
       ], { duration: ms });
       this.later(ms, () => {
         el.classList.remove('airborne');
-        el.style.zIndex = 10 + toRow;
+        el.style.zIndex = this.layer(move.to);
       });
     }
     this.leaving.push(...captured.map(([, c]) => c));
@@ -427,7 +501,8 @@ export class Board {
 
   /** A captured piece tips over and flies off, away from the piece that took it. */
   knockOff(sq, el, move) {
-    const dir = this.cell(move.to)[0] >= this.cell(move.from)[0] ? 1 : -1;
+    const screenX = (s) => this.proj.project(...this.cell(s).map((v) => v + 0.5))[0];
+    const dir = screenX(move.to) >= screenX(move.from) ? 1 : -1;
     const c = this.proj.cell;
     el.classList.add('knocked');
     el.querySelector('.lift').animate([
@@ -536,18 +611,40 @@ export class Board {
     const rect = this.el.getBoundingClientRect();
     const px = clientX - rect.left;
     const py = clientY - rect.top;
-    const [u, v] = this.proj.unproject(px, py);
-    // Between two pieces you could mean, the upper half of a square is always its own.
-    if (plain && v % 1 < 0.55 && this.position[plain] && usable(plain)) return plain;
-    const front = this.squareAtPoint(u, v + 1);
-    if (front && this.position[front] && usable(front)) {
-      const [x, y] = this.cell(front);
-      const [fx, fy, s] = this.proj.project(x + 0.5, y + this.art().foot);
-      const unit = this.proj.cell * s;
-      const height = this.view.standing ? HEIGHTS[this.position[front][1]] : 0.78;
-      if (Math.abs(px - fx) < unit * 0.27 && fy - py < unit * height) return front;
+    // Between two pieces you could mean, the far half of a square is always its own.
+    if (plain && this.position[plain] && usable(plain)) {
+      const [x, y] = this.cell(plain);
+      if (this.proj.depth(...this.proj.unproject(px, py)) - this.proj.depth(x + 0.5, y + 0.5) < 0.05) return plain;
     }
-    return plain;
+    let best = null;
+    for (const [sq, code] of Object.entries(this.position)) {
+      const [x, y] = this.cell(sq);
+      const [fx, fy, s] = this.proj.project(...this.proj.nearer(x + 0.5, y + 0.5, this.art().foot - 0.5));
+      const unit = this.proj.cell * s;
+      if (Math.abs(px - fx) < unit * 0.27 && py < fy && fy - py < unit * (this.view.standing ? HEIGHTS[code[1]] : 0.78) && usable(sq)
+        && (!best || this.layer(sq) > this.layer(best))) best = sq;
+    }
+    return best || plain;
+  }
+
+  /** Would pressing here pick up a piece or finish a move? If not, the press can turn the board. */
+  grabs(clientX, clientY) {
+    if (this.promoEl) return true;
+    if (!this.interactive) return false;
+    const usable = (s) => (this.selected && this.dests.includes(s)) || this.opts.destsFor(s).length > 0;
+    const sq = this.pickSquare(clientX, clientY, usable);
+    return Boolean(sq) && usable(sq);
+  }
+
+  /** Undoes what the current press did, because it turned out to be a turn of the board. */
+  undoPress() {
+    this.cancelDrag();
+    this.tap = null;
+    if (!this.before) return;
+    this.select(this.before.selected);
+    this.userShapes = this.before.shapes;
+    this.renderShapes();
+    this.before = null;
   }
 
   bindPointer() {
@@ -556,6 +653,7 @@ export class Board {
     this.el.addEventListener('pointerup', (e) => this.onUp(e));
     this.el.addEventListener('pointercancel', () => {
       this.cancelDrag();
+      this.tap = null;
       if (this.drawing) { this.drawing = null; this.renderShapes(); }
     });
     this.el.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -567,6 +665,7 @@ export class Board {
   }
 
   onDown(e) {
+    this.before = { selected: this.selected, shapes: this.userShapes };
     if (!this.promoEl && !this.tapMode && this.isDrawPointer(e)) {
       const sq = this.squareAt(e.clientX, e.clientY);
       if (!sq) return;
@@ -580,7 +679,8 @@ export class Board {
     if (!this.tapMode && (e.button === undefined || e.button === 0)) this.clearUserShapes();
     if (this.tapMode) {
       const sq = this.squareAt(e.clientX, e.clientY);
-      if (sq && (e.button === undefined || e.button === 0)) this.opts.onTap?.(sq);
+      // Counts when the finger lifts, because a drag turns the board instead.
+      if (sq && (e.button === undefined || e.button === 0)) this.tap = { sq, x: e.clientX, y: e.clientY };
       return;
     }
     if (!this.interactive || this.promoEl || (e.button !== undefined && e.button !== 0)) return;
@@ -590,6 +690,11 @@ export class Board {
     // Tap on a highlighted destination completes a tap-tap move.
     if (this.selected && this.dests.includes(sq)) {
       const from = this.selected;
+      if (e.pointerType === 'touch' && this.view.tilt) {
+        // Wait for the finger to lift: a second finger would make this a turn of the board.
+        this.tap = { from, sq, x: e.clientX, y: e.clientY };
+        return;
+      }
       this.select(null);
       this.opts.onMove(from, sq);
       return;
@@ -628,7 +733,7 @@ export class Board {
     d.moved = true;
     d.el.classList.add('dragging');
     const [u, v] = this.dragPoint(e);
-    this.placeAt(d.el, u, v + this.art().foot - 0.5);
+    this.placeAt(d.el, ...this.proj.nearer(u, v, this.art().foot - 0.5));
     this.markOver(this.squareAtPoint(u, v));
   }
 
@@ -652,6 +757,17 @@ export class Board {
       const { from, to } = this.drawing;
       this.drawing = null;
       this.toggleUserShape(from, to);
+      return;
+    }
+    if (this.tap) {
+      const { from, sq, x, y } = this.tap;
+      this.tap = null;
+      if (Math.hypot(e.clientX - x, e.clientY - y) > 20) return;
+      if (this.tapMode) this.opts.onTap?.(sq);
+      else if (from && this.interactive && this.selected === from) {
+        this.select(null);
+        this.opts.onMove(from, sq);
+      }
       return;
     }
     const d = this.drag;
