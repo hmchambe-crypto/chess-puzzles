@@ -72,7 +72,7 @@ window.outline = (type, t) => sheet(128, t, (a) => {
   }
   return c;
 });
-window.finishes = Object.keys(FINISHES);
+window.finishes = Object.keys(FINISHES).filter((f) => !FINISHES[f].build);  // the ships get no light from the sun
 </script>`;
 const server = http.createServer(async (q, s) => {
   const u = new URL(q.url, 'http://x').pathname;

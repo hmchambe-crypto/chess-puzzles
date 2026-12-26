@@ -35,6 +35,7 @@ const page = `<!doctype html><script type="importmap">{"imports":{
   import { makeRenderer, FINISHES } from '/pieces.js';
   const draw = makeRenderer(${JSON.stringify(VIEW)});
   window.finishes = Object.keys(FINISHES);
+  window.still = window.finishes.filter((f) => FINISHES[f].build);  // these have no pictures from every side
   const view = (finish, code, turn, px) => {
     let src = draw(finish, code, turn), w = src.width;
     // Halve in steps, which keeps edges smoother than one big jump.
@@ -76,12 +77,13 @@ tab.on('pageerror', (e) => console.error(e));
 tab.on('console', (m) => m.type() === 'error' && console.error(m.text()));
 await tab.goto(`http://127.0.0.1:${server.address().port}/`);
 await tab.waitForFunction(() => window.shoot);
+const still = await tab.evaluate(() => window.still);
 for (const finish of await tab.evaluate(() => window.finishes)) {
-  await mkdir(path.join(out, finish, 'turns'), { recursive: true });
+  await mkdir(path.join(out, finish, still.includes(finish) ? '' : 'turns'), { recursive: true });
   for (const color of 'wb') for (const type of 'KQRBNP') {
     const data = await tab.evaluate((c) => window.shoot(c), [finish, color + type]);
     await writeFile(path.join(out, finish, `${color}${type}.webp`), Buffer.from(data.split(',')[1], 'base64'));
-    if (!TURNS[type]) continue;
+    if (!TURNS[type] || still.includes(finish)) continue;
     const turns = await tab.evaluate((c) => window.shootTurns(c), [finish, color + type, TURNS[type]]);
     await writeFile(path.join(out, finish, 'turns', `${color}${type}.webp`), Buffer.from(turns.split(',')[1], 'base64'));
   }

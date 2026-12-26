@@ -35,6 +35,10 @@ Everything the app can look like lives in this folder. There are three kinds:
    `scripts/pieces3d/sun.mjs`, and `"sun"` with the colors of the two sides (red, green, blue, from 0 to 1).
    Other sets only cast shadows.
 
+   Pieces that float, like `ships3d`, can't use the usual shadows, which start at the foot. Give such a set
+   `"hover": { "height": 0.32, "radius": { "K": 0.4, "Q": 0.38, "R": 0.33, "B": 0.32, "N": 0.33, "P": 0.27 } }`
+   (in board squares) and each piece casts a round shadow that lies apart from it instead.
+
 ## Add a board
 
 1. Make `boards/<id>.json`:
