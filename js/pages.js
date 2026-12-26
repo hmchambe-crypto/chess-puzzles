@@ -79,6 +79,9 @@ export function weakList(learn) {
 }
 
 /** `shown` is the weak spot that is open; `note` is a line about the session that just ended. */
+/** How deep the look-ahead record is, for the pages that link to the game. */
+const aheadNote = (learn) => (learn.ahead.best ? `Your record: ${learn.ahead.best} move${learn.ahead.best === 1 ? '' : 's'} ahead` : 'Checkmates on a board that doesn’t move');
+
 export function renderPractice({ learn, state, shown, note, studying }) {
   const list = weakList(learn);
   const most = Math.max(4, ...list.map((w) => w.score));
@@ -116,6 +119,10 @@ export function renderPractice({ learn, state, shown, note, studying }) {
         return `<option value="${id}" ${id === state.settings.focus ? 'selected' : ''} ${n ? '' : 'disabled'}>${label} (${n})</option>`;
       }).join('')}</select></label>
       <button class="btn wide" data-act="free">Play puzzles</button>
+    </div>
+    <div class="card"><h3>Mini games</h3>
+      <button class="skill-row" data-act="ahead"><span><b>Look ahead</b><small>${aheadNote(learn)}</small></span><span class="lv"><small>Step ${learn.ahead.step}</small></span></button>
+      <button class="skill-row" data-act="squares"><span><b>Squares trainer</b><small>Find and name squares on the board</small></span></button>
     </div>
     ${GROUPS.map((g) => `<div class="card"><h3>${g.name}</h3>
       ${g.skills.map((s) => `<button class="skill-row" data-act="skill" data-id="${s.id}"><span><b>${s.name}</b><small>${s.what}</small></span>
@@ -172,6 +179,8 @@ export function renderSky({ learn, shown }) {
         }).join('')}</div></section>`;
     }).join('')}</div>
     <div class="card sky-card" id="sky-card">${skyCard(learn, shown)}</div>
+    <div class="card today-game"><span><b>Look ahead</b><small>${learn.ahead.best ? `You can see ${learn.ahead.best} move${learn.ahead.best === 1 ? '' : 's'} ahead. That’s your record.` : 'See how many moves ahead you can find a checkmate.'}</small></span>
+      <button class="btn" data-act="ahead">Play</button></div>
     <p class="note sky-note">${known} of ${SKILLS.length * LEVEL_MAX} stars lit. Right answers light a star, and it fades if you leave it alone for a while. A quick review brings it back.</p>`;
   fillWatch($('sky-panel'));
 }

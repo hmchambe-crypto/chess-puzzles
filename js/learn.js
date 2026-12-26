@@ -26,6 +26,7 @@ const FRESH = {
   games: {},    // game id -> summary of an analyzed game
   squares: {},  // 'e4' -> { b: 0 to 4, at }
   days: {},     // '2026-12-25' -> puzzles finished that day
+  ahead: { step: 1, best: 0, n: 0, at: 0 },  // the look-ahead ladder (js/ahead.js): the step you're on, and the deepest one solved
 };
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -140,6 +141,25 @@ export class Learn {
     return Object.values(this.d.back)
       .filter((b) => !b.done && b.due <= now)
       .sort((a, b) => (b.src === 'game') - (a.src === 'game') || a.due - b.due);
+  }
+
+  // ---------- Look ahead ----------
+
+  /** The look-ahead ladder: { step, best, n: puzzles tried, at }. */
+  get ahead() {
+    return (this.d.ahead ||= structuredClone(FRESH.ahead));
+  }
+
+  /** A look-ahead puzzle is over: up a step when it was right, down one when it wasn't. `top` is the last step there is. */
+  aheadDone(ok, top, now = Date.now()) {
+    const a = this.ahead;
+    const step = Math.min(a.step, top);
+    if (ok) a.best = Math.max(a.best, step);
+    a.step = ok ? Math.min(top, step + 1) : Math.max(1, step - 1);
+    a.n += 1;
+    a.at = now;
+    this.countDay(now);
+    return a;
   }
 
   // ---------- Days ----------
@@ -337,6 +357,10 @@ export function merge(a, b) {
     for (const [id, v] of Object.entries(b[key] || {})) if (!out[key][id] || v.at > out[key][id].at) out[key][id] = v;
   }
   for (const [day, n] of Object.entries(b.days || {})) out.days[day] = Math.max(out.days[day] || 0, n);
+  // The ladder carries on from the device that played last, and the record is the best of both.
+  const best = Math.max(out.ahead?.best || 0, b.ahead?.best || 0);
+  if (b.ahead && !(out.ahead?.at >= b.ahead.at)) out.ahead = structuredClone(b.ahead);
+  if (out.ahead) out.ahead.best = best;
   const have = new Set(out.log.map((e) => e.id));
   out.log = [...out.log, ...(b.log || []).filter((e) => !have.has(e.id))].sort((x, y) => x.at - y.at);
   return out;

@@ -18,6 +18,7 @@ import * as voice from './voice.js';
 import { CoachMode } from './coach.js';
 import { loadOpenings } from './openings.js';
 import { SquaresMode } from './squares.js';
+import { AheadMode, loadAhead } from './ahead.js';
 import { FriendsMode } from './friends.js';
 import { Heads } from './heads.js';
 import { AnalysisMode } from './analysis.js';
@@ -41,7 +42,7 @@ let run = 0;           // goes up on every start or reset, so older timers know 
 let busy = false;      // opponent or solution moves are playing
 let autoNextTimer = null;
 let playerColor = 'w';
-let mode = 'today';    // 'today' | 'practice' | 'puzzles' | 'drill' | 'squares' | 'coach' | 'friends' | 'analysis' | 'sky'
+let mode = 'today';    // 'today' | 'practice' | 'puzzles' | 'drill' | 'squares' | 'ahead' | 'coach' | 'friends' | 'analysis' | 'sky'
 
 let session = null;    // the practice going on (js/session.js), or null when playing freely
 let freePlay = {};      // where the sun is while playing puzzles freely (see stepSun)
@@ -74,9 +75,11 @@ const realBoard = new UfoBoard($('board'), {
   },
   onTap: (sq) => {
     if (mode === 'squares') squares.onTap(sq);
+    else if (mode === 'ahead') ahead.onTap(sq);
     else if (mode === 'drill') drills.onTap(sq);
     else if (mode === 'analysis') analysis.onTap(sq);
   },
+  tapPiece: (sq) => mode === 'ahead' && ahead.stands(sq),
   // The UFO that comes for captured pieces: quicker while a clock runs, and it makes its own sounds.
   hurry: () => mode === 'coach' && coach.timed(),
   onCapture: (event, info) => playUfo(state.settings.sound, event, info),
@@ -205,6 +208,7 @@ const friends = new FriendsMode(ctx);
 const analysis = new AnalysisMode(ctx);
 const explorer = new Explorer({ board: realBoard, playSound: moveSound });
 const drills = new DrillMode({ ...ctx, explorer });
+const ahead = new AheadMode({ ...ctx, explorer });
 const games = new GameAnalyzer({
   getState: () => state,
   save: () => store.save(state),
@@ -772,6 +776,7 @@ const act = {
   comebacks: () => startSession(sessions.comebackSession(learn.comebacks().length, 'practice')),
   own: (id) => tryAgain(id, 'practice'),
   squares: () => { session = null; setMode('squares'); },
+  ahead: () => { session = null; setMode('ahead'); },
   weak: (id) => { practice.shown = practice.shown === id ? '' : id; renderPractice(); },
   star: (id) => { skyShown = skyShown === id ? null : id; renderSky(); },
   'coach-game': () => setMode('coach'),
@@ -1123,6 +1128,7 @@ const PAGES = {
     orbit.reset();  // the trainer asks from White's or Black's side, so start there
     squares.enter();
   }, leave: () => squares.leave() },
+  ahead: { tab: null, enter: () => ahead.enter(), leave: () => ahead.leave() },
   coach: { tab: 'play', enter: () => coach.enter(), leave: () => coach.leave() },
   friends: { tab: 'play', enter: () => friends.enter(), leave: () => friends.leave() },
   analysis: { tab: 'play', enter: () => analysis.enter(), leave: () => analysis.leave() },
