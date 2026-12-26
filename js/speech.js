@@ -40,7 +40,8 @@ const CALM_VOICES = ['ava', 'zoe', 'allison', 'samantha', 'joelle', 'susan', 'ni
 function rank(voice, lang) {
   const name = voice.name.toLowerCase();
   const named = CALM_VOICES.findIndex((n) => new RegExp(`\\b${n}\\b`).test(name));
-  // The versions that are downloaded in Settings sound much more natural.
+  // The downloaded versions sound more natural. Safari on iPad and Mac never lists them
+  // (webkit.org/b/290497), so this only helps in other browsers.
   const quality = /premium|natural/.test(name) ? 0 : /enhanced/.test(name) ? 1 : 2;
   const tag = voice.lang.replace('_', '-');
   const accent = tag === 'en-US' ? 0 : tag === lang ? 1 : 2;
