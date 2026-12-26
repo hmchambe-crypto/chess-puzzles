@@ -83,6 +83,11 @@ export function sunArt(setId) {
   return colors ? { id: setId, ...colors } : null;
 }
 
+/** { height, radius } for piece sets that float above the board, in squares, with a radius for each kind of piece. */
+export function hoverArt(setId) {
+  return registry.pieces.find((p) => p.id === setId)?.hover || null;
+}
+
 /** A picture for the sun board: one of a piece set's own, or one that all sets share. */
 export function sunUrl(name, setId) {
   return new URL(setId ? `pieces/${setId}/sun/${name}.webp` : `sun/${name}.webp`, ROOT).href;

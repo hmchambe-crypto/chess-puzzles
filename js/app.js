@@ -821,6 +821,7 @@ function applyView() {
     standing: themes.standingArt(state.settings.pieces),
   });
   $('board').classList.toggle('lit', themes.litArt(state.settings.pieces));
+  $('board').classList.toggle('floating', Boolean(themes.hoverArt(state.settings.pieces)));
   orbit.setOn(state.settings.tilt);
   orbit.oneFinger = state.settings.oneFinger;
   $('turn-settings').hidden = !state.settings.tilt;
@@ -834,7 +835,7 @@ function applySun() {
   const s = state.settings;
   const on = s.tilt && s.sun;
   document.body.classList.toggle('sun-on', on);  // leaves room for it around the board
-  realBoard.setSun(on ? { trip: s.sunTrip, path: s.sunPath, shadows: s.shadows, line: s.sunLine, art: themes.sunArt(s.pieces) } : null);
+  realBoard.setSun(on ? { trip: s.sunTrip, path: s.sunPath, shadows: s.shadows, line: s.sunLine, art: themes.sunArt(s.pieces), hover: themes.hoverArt(s.pieces) } : null);
 }
 
 function miniBoardHtml(b, pieceSet, codes = ['bR', 'bN', 'wB', 'wQ']) {

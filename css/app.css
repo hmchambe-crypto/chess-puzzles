@@ -334,7 +334,7 @@ body:is(.coach-board, [data-mode="puzzles"], [data-mode="today"]) .material {
   background: radial-gradient(closest-side, rgba(0, 0, 0, .55), rgba(0, 0, 0, .3) 55%, rgba(0, 0, 0, 0));
   transition: transform .14s ease-out, opacity .14s ease-out;
 }
-.board:not(.upright) .shade { display: none; }
+.board:not(.upright) .shade, .board.floating .shade { display: none; }  /* floating pieces light the square instead */
 .piece.picked .lift { transform: translateY(calc(var(--sq) * -.09)); }
 .piece.picked .shade { transform: translate(6%, 6%) scale(1.06); opacity: .8; }
 .piece.dragging { transition: none; z-index: 300 !important; }
