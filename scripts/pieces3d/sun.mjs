@@ -2,7 +2,8 @@
 //   themes/pieces/<id>/sun/<code>.webp  the piece without direct light, from every side
 //   themes/sun/facing-<type>.webp       which way its surface faces (red, green) and how high it is (blue)
 //   themes/sun/outline-<type>.webp      its outline as the sun sees it, which gets laid on the board as a shadow
-// Run it like render.mjs: node <repo>/scripts/pieces3d/sun.mjs "$PWD/node_modules"
+//   themes/pieces/<id>/sun/facing-<type>.webp, outline-<type>.webp  the same, for a set with shapes of its own
+// Run it like render.mjs: node <repo>/scripts/pieces3d/sun.mjs "$PWD/node_modules" [one finish]
 import http from 'node:http';
 import { createRequire } from 'node:module';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -25,7 +26,7 @@ const page = `<!doctype html><script type="importmap">{"imports":{
 <script type="module">
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { BUILD, FINISHES } from '/pieces.js';
+import { FINISHES, meshes } from '/pieces.js';
 const PX = 640, r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
 r.setSize(PX, PX); r.setClearColor(0, 0);
 const env = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.04).texture;
@@ -38,15 +39,15 @@ const normals = new THREE.ShaderMaterial({ side: THREE.DoubleSide,
   vertexShader: 'varying vec3 n; varying float h; void main(){ n = normalMatrix * normal; h = position.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
   fragmentShader: 'varying vec3 n; varying float h; void main(){ vec3 m = normalize(n); if (m.z < 0.) m = -m; gl_FragColor = vec4(m.xy * .5 + .5, h / 1.7, 1.); }' });
 const black = new THREE.MeshBasicMaterial({ color: 0x050914, side: THREE.DoubleSide });
-const built = {};
-const draw = (type, mat, turn, camera, m) => {
+// finish and code say which piece. mat(color) gives the material for a part, and m the finish's light.
+const draw = (finish, code, mat, turn, camera, m) => {
   const scene = new THREE.Scene();
   if (m) {
     scene.environment = env; scene.environmentIntensity = m.env * 1.15;
     const rim = new THREE.DirectionalLight(0xcfe0ff, m.rim * .45); rim.position.set(3, 2.2, -2.6); scene.add(rim);
   }
   r.toneMapping = m ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
-  for (const g of (built[type] ||= BUILD[type]())) { const o = new THREE.Mesh(g, mat); o.rotation.y = -turn * Math.PI / 180; scene.add(o); }
+  for (const o of meshes(finish, code, mat)) { o.rotation.y = -turn * Math.PI / 180; scene.add(o); }
   r.render(scene, camera);
   return r.domElement;
 };
@@ -57,14 +58,14 @@ const sheet = (px, { frames: n, step, cols }, one) => {
   return c.toDataURL('image/webp', .9);
 };
 window.base = (finish, code, t) => {
-  const m = FINISHES[finish][code[0]], { color, roughness, clearcoat, clearcoatRoughness } = m;
-  const mat = new THREE.MeshPhysicalMaterial({ color, roughness, clearcoat, clearcoatRoughness, side: THREE.DoubleSide });
-  return sheet(320, t, (a) => draw(code[1], mat, a, cam, m));
+  const m = FINISHES[finish][code[0]], { roughness, clearcoat, clearcoatRoughness } = m, mats = {};
+  const mat = (color) => (mats[color] ||= new THREE.MeshPhysicalMaterial({ color, roughness, clearcoat, clearcoatRoughness, side: THREE.DoubleSide }));
+  return sheet(320, t, (a) => draw(finish, code, mat, a, cam, m));
 };
-window.normal = (type, t) => sheet(320, t, (a) => draw(type, normals, a, cam));
+window.normal = (finish, type, t) => sheet(320, t, (a) => draw(finish, 'w' + type, () => normals, a, cam));
 // Shadows start sharp at the foot and get softer toward the top of the piece.
-window.outline = (type, t) => sheet(128, t, (a) => {
-  const src = draw(type, black, a, side), [c, g] = canvas(256, 256), N = 16;
+window.outline = (finish, type, t) => sheet(128, t, (a) => {
+  const src = draw(finish, 'w' + type, () => black, a, side), [c, g] = canvas(256, 256), N = 16;
   for (let i = 0; i < N; i++) {
     const y = 256 - (i + 1) * 16;
     g.save(); g.beginPath(); g.rect(0, y, 256, 16); g.clip();
@@ -72,11 +73,11 @@ window.outline = (type, t) => sheet(128, t, (a) => {
   }
   return c;
 });
-window.finishes = Object.keys(FINISHES);
+window.finishes = Object.fromEntries(Object.entries(FINISHES).map(([id, f]) => [id, { turns: f.turns || null, shapes: Boolean(f.shapes) }]));
 </script>`;
 const server = http.createServer(async (q, s) => {
   const u = new URL(q.url, 'http://x').pathname;
-  const f = u.startsWith('/m/') ? path.join(modules, u.slice(3)) : u === '/pieces.js' ? path.join(here, 'pieces.js') : null;
+  const f = u.startsWith('/m/') ? path.join(modules, u.slice(3)) : /^\/(pieces|farm)\.js$/.test(u) ? path.join(here, u.slice(1)) : null;
   try { s.setHeader('content-type', f ? 'text/javascript' : 'text/html'); s.end(f ? await readFile(f) : page); } catch { s.statusCode = 404; s.end(); }
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -87,14 +88,28 @@ await tab.goto(`http://127.0.0.1:${server.address().port}/`);
 await tab.waitForFunction(() => window.finishes);
 const save = async (name, fn, ...a) => writeFile(path.join(out, name + '.webp'), Buffer.from((await tab.evaluate(([f, a]) => window[f](...a), [fn, a])).split(',')[1], 'base64'));
 const ONE = { frames: 1, step: 0, cols: 1 };
-await mkdir(path.join(out, 'sun'), { recursive: true });
-for (const t of 'KQRBNP') {
-  await save(`sun/facing-${t}`, 'normal', t, TURNS[t] || ONE);
-  await save(`sun/outline-${t}`, 'outline', t, 'KN'.includes(t) ? TURNS[t] : ONE);
+// The turned pieces share their shapes, so one set of facing and outline pictures does for all their finishes.
+// A finish with shapes of its own gets them in its own folder.
+const only = process.argv[3];  // one finish, like farm3d, to leave the others as they are
+const finishes = await tab.evaluate(() => window.finishes);
+const shared = Object.keys(finishes).find((id) => !finishes[id].shapes);
+if (!only) {
+  await mkdir(path.join(out, 'sun'), { recursive: true });
+  for (const t of 'KQRBNP') {
+    await save(`sun/facing-${t}`, 'normal', shared, t, TURNS[t] || ONE);
+    await save(`sun/outline-${t}`, 'outline', shared, t, 'KN'.includes(t) ? TURNS[t] : ONE);
+  }
 }
-for (const finish of await tab.evaluate(() => window.finishes)) {
+for (const [finish, { turns, shapes }] of Object.entries(finishes)) {
+  if (only && finish !== only) continue;
   await mkdir(path.join(out, 'pieces', finish, 'sun'), { recursive: true });
-  for (const c of 'wb') for (const t of 'KQRBNP') await save(`pieces/${finish}/sun/${c}${t}`, 'base', finish, c + t, TURNS[t] || ONE);
+  for (const t of 'KQRBNP') {
+    const views = turns || TURNS[t] || ONE;
+    for (const c of 'wb') await save(`pieces/${finish}/sun/${c}${t}`, 'base', finish, c + t, views);
+    if (!shapes) continue;
+    await save(`pieces/${finish}/sun/facing-${t}`, 'normal', finish, t, views);
+    await save(`pieces/${finish}/sun/outline-${t}`, 'outline', finish, t, views);
+  }
 }
 await browser.close();
 server.close();

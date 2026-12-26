@@ -48,6 +48,11 @@ export const TURNS = {
   B: { frames: 48, step: 7.5, cols: 8 },
   N: { frames: 48, step: 7.5, cols: 8 },
 };
+/** The views of one type of piece in a set: the ones above, or the set's own for all six types. */
+export function turnsOf(setId, type) {
+  const turns = registry.pieces.find((p) => p.id === setId)?.turns;
+  return (typeof turns === 'object' ? turns : turns && TURNS[type]) || null;
+}
 const turnsLoading = new Map();  // set id -> promise of its pictures
 const turnsReady = new Set();
 
@@ -57,7 +62,7 @@ const turnsUrl = (setId, code) => new URL(`pieces/${setId}/turns/${code}.webp`, 
 export function loadTurns(setId) {
   if (!registry.pieces.find((p) => p.id === setId)?.turns) return Promise.resolve();
   if (!turnsLoading.has(setId)) {
-    const all = ['w', 'b'].flatMap((c) => Object.keys(TURNS).map((t) => {
+    const all = ['w', 'b'].flatMap((c) => [...'KQRBNP'].filter((t) => turnsOf(setId, t)).map((t) => {
       const img = new Image();
       img.src = turnsUrl(setId, c + t);
       return img.decode().then(() => img);
@@ -69,7 +74,8 @@ export function loadTurns(setId) {
 
 /** Where to find a piece seen from every side, once loaded, or null. */
 export function pieceTurns(setId, code) {
-  return turnsReady.has(setId) && TURNS[code[1]] ? { ...TURNS[code[1]], url: turnsUrl(setId, code) } : null;
+  const turns = turnsReady.has(setId) && turnsOf(setId, code[1]);
+  return turns ? { ...turns, url: turnsUrl(setId, code) } : null;
 }
 
 /** { size, baseY } for piece sets drawn standing up, or null for flat ones. */
@@ -81,6 +87,15 @@ export function standingArt(setId) {
 export function sunArt(setId) {
   const colors = registry.pieces.find((p) => p.id === setId)?.sun;
   return colors ? { id: setId, ...colors } : null;
+}
+
+/**
+ * For a piece set whose pieces aren't the usual shapes: where its own shadow pictures are, how many
+ * views each has, and how tall each piece is, in squares. Null for the sets that share the usual ones.
+ */
+export function sunShapes(setId) {
+  const set = registry.pieces.find((p) => p.id === setId);
+  return set?.shapes ? { id: setId, views: (type) => turnsOf(setId, type), tall: set.shapes.tall } : null;
 }
 
 /** A picture for the sun board: one of a piece set's own, or one that all sets share. */
@@ -133,6 +148,8 @@ export async function applyBoard(id) {
   s.setProperty('--rim-dark', b.frame ? mix(b.frame, '#000000', 0.6) : mix(plain, '#1d0f07', 0.86));
   // Boards with a "glow" light up each side's moves in its own color.
   document.documentElement.classList.toggle('glow', Boolean(b.glow));
+  // Boards with "island" float: a clod of earth hangs under them (js/board.js draws it).
+  document.documentElement.classList.toggle('island', Boolean(b.island));
   s.setProperty('--glow-w', b.glow?.white || '#38b6ff');
   s.setProperty('--glow-b', b.glow?.black || '#ff9a1f');
   s.setProperty('--glow-check', b.glow?.check || '#ff2e7e');

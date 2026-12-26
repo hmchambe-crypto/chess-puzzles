@@ -31,9 +31,15 @@ Everything the app can look like lives in this folder. There are three kinds:
    board squares, and `baseY` is how far down the picture the middle of the foot is (0 to 1).
    When the 3D board is turned, such pieces keep showing their front, unless the set has
    `"turns": true` and pictures from every side in `turns/`, made by `scripts/pieces3d/render.mjs`.
+   A set whose pieces don't look the same from as many sides as the usual ones can say so:
+   `"turns": { "frames": 24, "step": 15, "cols": 8 }` means 24 views of every piece, pawns too, 15 degrees apart.
    The sun lights a set up if it has pictures without direct light in `sun/`, made by
    `scripts/pieces3d/sun.mjs`, and `"sun"` with the colors of the two sides (red, green, blue, from 0 to 1).
    Other sets only cast shadows.
+   Add `"own": true` to `"sun"` for pieces with several colors, like `farm3d`: the two colors then only say how strongly
+   the sun lights each side. Pieces that aren't shaped like the usual ones also need `"shapes"`, with `tall`: the height of
+   each piece in squares. Their shadow pictures are in the set's own `sun/` folder (`facing-K.webp`, `outline-K.webp`, ...),
+   and `"heights"` in `"standing"` says how high up each piece a touch still counts.
 
 ## Add a board
 
@@ -51,7 +57,7 @@ Everything the app can look like lives in this folder. There are three kinds:
    add `"image": "mint.jpg"` and put the picture in the `boards/` folder. It should
    be a square image of a whole 8×8 board with a1 dark, in the bottom-left corner.
    `light` and `dark` are still used for the coordinate letters. An optional `"frame"`
-   color (like `"#6b4a2b"`) sets the rim of the 3D board. An optional
+   color (like `"#6b4a2b"`) sets the rim of the 3D board. `"island": true` makes the 3D board float, with earth hanging under it. An optional
    `"glow": { "white": "#38b6ff", "black": "#ff9a1f", "check": "#ff2e7e" }` makes each side's moves light up.
 2. Add a line to the `boards` list in `themes.json`:
    ```json
