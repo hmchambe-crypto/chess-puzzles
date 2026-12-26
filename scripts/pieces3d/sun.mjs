@@ -73,7 +73,8 @@ window.outline = (finish, type, t) => sheet(128, t, (a) => {
   }
   return c;
 });
-window.finishes = Object.fromEntries(Object.entries(FINISHES).map(([id, f]) => [id, { turns: f.turns || null, shapes: Boolean(f.shapes) }]));
+// The ships (finishes with "build") get no light from the sun.
+window.finishes = Object.fromEntries(Object.entries(FINISHES).filter(([, f]) => !f.build).map(([id, f]) => [id, { turns: f.turns || null, shapes: Boolean(f.shapes) }]));
 </script>`;
 const server = http.createServer(async (q, s) => {
   const u = new URL(q.url, 'http://x').pathname;

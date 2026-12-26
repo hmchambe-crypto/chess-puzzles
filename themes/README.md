@@ -41,6 +41,10 @@ Everything the app can look like lives in this folder. There are three kinds:
    each piece in squares. Their shadow pictures are in the set's own `sun/` folder (`facing-K.webp`, `outline-K.webp`, ...),
    and `"heights"` in `"standing"` says how high up each piece a touch still counts.
 
+   Pieces that float, like `ships3d`, can't use the usual shadows, which start at the foot. Give such a set
+   `"hover": { "height": 0.32, "radius": { "K": 0.4, "Q": 0.38, "R": 0.33, "B": 0.32, "N": 0.33, "P": 0.27 } }`
+   (in board squares) and each piece casts a round shadow that lies apart from it instead.
+
 ## Add a board
 
 1. Make `boards/<id>.json`:

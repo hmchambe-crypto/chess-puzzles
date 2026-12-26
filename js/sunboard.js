@@ -93,6 +93,7 @@ export class SunBoard extends Board {
    * @param {{id:string, white:number[], black:number[], own?:boolean}|null} sun.art  the piece set, if it can be lit.
    *   `own`: the pieces have colors of their own, which white and black only make stronger
    * @param {{id:string, views:Function, tall:object}|null} [sun.shapes]  set for a piece set with its own shadow pictures
+   * @param {{height:number, radius:Object<string, number>}|null} sun.hover  the piece set, if it floats
    */
   async setSun(sun) {
     this.wanted = sun;
@@ -247,11 +248,23 @@ export class SunBoard extends Board {
     m.setTransform(1, 0, 0, 1, 0, 0);
     m.clearRect(0, 0, size, size);
     const faces = Math.atan2(d[0], d[1]) / rad;
+    const { hover } = this.sun;
     for (const [el, s] of this.spots) {
       const type = el.dataset.code[1];
+      const ox = (s.u + RIM) * cell, oy = (s.v + RIM) * cell, w = OUT * cell, len = w / slope;
+      if (hover) {
+        // A floating piece is round, and so is its shadow: it lies away from the sun, further the lower the sun is.
+        const r = hover.radius[type], far = hover.height / slope;
+        m.setTransform(cell, 0, 0, cell, ox - d[0] * far * cell, oy - d[1] * far * cell);
+        const blot = m.createRadialGradient(0, 0, r * 0.55, 0, 0, r * 1.06);
+        blot.addColorStop(0, 'rgba(5,9,20,.82)');
+        blot.addColorStop(1, 'rgba(5,9,20,0)');
+        m.fillStyle = blot;
+        m.fillRect(-r * 1.1, -r * 1.1, r * 2.2, r * 2.2);
+        continue;
+      }
       const { frames: n, step, cols } = this.outlines(type);
       const i = step ? ((Math.round(faces / step) % n) + n) % n : 0;
-      const ox = (s.u + RIM) * cell, oy = (s.v + RIM) * cell, w = OUT * cell, len = w / slope;
       m.setTransform(right[0] * w, right[1] * w, d[0] * len, d[1] * len, ox, oy);
       m.drawImage(this.pictures[sunUrl(`outline-${type}`, this.sun.shapes?.id)], (i % cols) * 128, Math.floor(i / cols) * 128, 128, 128, -0.5, -1, 1, 1);
       m.setTransform(cell, 0, 0, cell, ox, oy);

@@ -4,6 +4,8 @@
       "sun": { "white": [0.82, 0.84, 0.86], "black": [0.2, 0.27, 0.42] } },
     { "id": "staunton3d", "name": "3D Wood", "credit": "Chess Puzzles", "ext": "webp", "standing": { "size": 1.52, "baseY": 0.8 }, "turns": true,
       "sun": { "white": [0.86, 0.68, 0.44], "black": [0.27, 0.19, 0.15] } },
+    { "id": "ships3d", "name": "3D Alien Ships", "credit": "Chess Puzzles", "ext": "webp", "standing": { "size": 1.52, "baseY": 0.8 },
+      "hover": { "height": 0.32, "radius": { "K": 0.4, "Q": 0.38, "R": 0.33, "B": 0.32, "N": 0.33, "P": 0.27 } } },
     { "id": "farm3d", "name": "Farm", "credit": "Chess Puzzles", "ext": "webp",
       "standing": { "size": 1.72, "baseY": 0.8, "heights": { "K": 1.35, "Q": 1.18, "R": 0.77, "B": 0.72, "N": 1.0, "P": 0.72 } },
       "turns": { "frames": 24, "step": 15, "cols": 8 },

@@ -35,7 +35,8 @@ const page = `<!doctype html><script type="importmap">{"imports":{
 <script type="module">
   import { makeRenderer, FINISHES } from '/pieces.js';
   const draw = makeRenderer(${JSON.stringify(VIEW)});
-  window.finishes = Object.fromEntries(Object.entries(FINISHES).map(([id, f]) => [id, f.turns || null]));
+  // For each finish: its own views from every side, if it has them, or false for ones with no such pictures (the ships).
+  window.finishes = Object.fromEntries(Object.entries(FINISHES).map(([id, f]) => [id, f.build ? false : f.turns || null]));
   const view = (finish, code, turn, px) => {
     let src = draw(finish, code, turn), w = src.width;
     // Halve in steps, which keeps edges smoother than one big jump.
@@ -79,11 +80,11 @@ await tab.goto(`http://127.0.0.1:${server.address().port}/`);
 await tab.waitForFunction(() => window.shoot);
 for (const [finish, own] of Object.entries(await tab.evaluate(() => window.finishes))) {
   if (only && finish !== only) continue;
-  await mkdir(path.join(out, finish, 'turns'), { recursive: true });
+  await mkdir(path.join(out, finish, own === false ? '' : 'turns'), { recursive: true });
   for (const color of 'wb') for (const type of 'KQRBNP') {
     const data = await tab.evaluate((c) => window.shoot(c), [finish, color + type]);
     await writeFile(path.join(out, finish, `${color}${type}.webp`), Buffer.from(data.split(',')[1], 'base64'));
-    const views = own || TURNS[type];
+    const views = own === false ? null : own || TURNS[type];
     if (!views) continue;
     const turns = await tab.evaluate((c) => window.shootTurns(c), [finish, color + type, views]);
     await writeFile(path.join(out, finish, 'turns', `${color}${type}.webp`), Buffer.from(turns.split(',')[1], 'base64'));
