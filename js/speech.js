@@ -14,6 +14,21 @@ export function toSpoken(text) {
     .replace(/[“”★✓]/g, '');
 }
 
+/** Some browsers only have their list of voices ready a moment after the page opens. */
+async function voicesReady() {
+  if (synth.getVoices().length) return;
+  await new Promise((resolve) => {
+    const timer = setTimeout(finish, 1000);
+    function finish() {
+      clearTimeout(timer);
+      synth.removeEventListener?.('voiceschanged', finish);
+      resolve();
+    }
+    synth.addEventListener?.('voiceschanged', finish);
+  });
+}
+
+/** An English voice that lives on the device, or null. */
 function pickVoice() {
   const lang = navigator.language?.startsWith('en') ? navigator.language : 'en-US';
   const voices = synth.getVoices().filter((v) => v.lang.replace('_', '-').startsWith('en') && v.localService);
@@ -28,15 +43,24 @@ export function prime() {
   synth.speak(u);
 }
 
-/** Reads a sentence. Resolves when it's done, stopped, or could not be read. */
-export function say(text, { rate = 0.95 } = {}) {
-  if (!supported) return Promise.resolve();
+/**
+ * Reads a sentence. Resolves when it's done, stopped, or could not be read.
+ * Stays silent when the device has no voice of its own: the browser's fallback voice could be an online one.
+ */
+export async function say(text, { rate = 0.95 } = {}) {
+  if (!supported) return;
   stop();
-  return new Promise((resolve) => {
+  let stopped = false;
+  stopCurrent = () => { stopped = true; };
+  await voicesReady();
+  if (stopped) return;
+  stopCurrent = null;
+  const voice = pickVoice();
+  if (!voice) return;
+  await new Promise((resolve) => {
     const u = new SpeechSynthesisUtterance(toSpoken(text));
-    u.lang = 'en-US';
-    const voice = pickVoice();
-    if (voice) { u.voice = voice; u.lang = voice.lang; }
+    u.voice = voice;
+    u.lang = voice.lang;
     u.rate = rate;
     // Some browsers never say that they have finished.
     const timer = setTimeout(done, 2500 + (text.length * 110) / rate);
