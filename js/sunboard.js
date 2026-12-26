@@ -12,8 +12,6 @@ import { Board } from './board.js';
 import { TURNS, sunUrl } from './themes.js';
 
 const ONE = { frames: 1, step: 0, cols: 1 };
-const views = (type) => TURNS[type] || ONE;
-const outlines = (type) => ('KN'.includes(type) ? TURNS[type] : ONE);  // the others look the same from all sides
 const TALL = { K: 1.63, Q: 1.38, B: 1.25, N: 1.12, R: 0.97, P: 0.9 };
 const PIC = 320;          // size of one view in the sheets
 const OUT = 1.7;          // width and height of an outline picture, in squares
@@ -46,7 +44,7 @@ const css = (c, a) => `rgba(${c.map((v) => Math.round(v * 255)).join(',')},${a})
 
 const VERT = 'attribute vec2 p; varying vec2 v; void main(){ v = vec2(p.x, 1. - p.y); gl_Position = vec4(p * 2. - 1., 0., 1.); }';
 const FRAG = `precision mediump float;
-varying vec2 v; uniform sampler2D base, facing; uniform vec3 L, sun, paint; uniform vec2 shade; uniform float fill;
+varying vec2 v; uniform sampler2D base, facing; uniform vec3 L, sun, paint; uniform vec2 shade; uniform float fill, own;
 void main(){
   vec4 b = texture2D(base, v); if (b.a < .01) { gl_FragColor = vec4(0.); return; }
   vec3 f = texture2D(facing, v).rgb; vec2 q = f.rg * 2. - 1.;
@@ -55,7 +53,8 @@ void main(){
   float d = max(0., dot(n, L));
   float s = pow(max(0., dot(n, normalize(L + vec3(0., 0., 1.)))), 38.) * .55;
   float edge = pow(1. - n.z, 2.) * max(0., .35 - L.z) * d;
-  vec3 c = b.rgb * fill + (paint * d * 1.12 + s + edge * 1.3) * sun * lit;
+  vec3 tint = mix(paint, paint * b.rgb, own);
+  vec3 c = b.rgb * fill + (tint * d * 1.12 + s + edge * 1.3) * sun * lit;
   c = c / (1. + max(0., max(c.r, max(c.g, c.b)) - .8) * .8);
   gl_FragColor = vec4(c * b.a, b.a);
 }`;
@@ -91,7 +90,10 @@ export class SunBoard extends Board {
    * @param {'day'|'level'} sun.path  rises and sets on each trip, or stays level
    * @param {'short'|'medium'|'long'} sun.shadows  length of the shadows of a level sun
    * @param {boolean} sun.line    show the sun's path
-   * @param {{id:string, white:number[], black:number[]}|null} sun.art  the piece set, if it can be lit
+   * @param {{id:string, white:number[], black:number[], own?:boolean}|null} sun.art  the piece set, if it can be lit.
+   *   `own`: the pieces have colors of their own, which white and black only make stronger
+   * @param {{id:string, views:Function, tall:object}|null} [sun.shapes]  set for a piece set with its own shadow pictures
+   * @param {{height:number, radius:Object<string, number>}|null} sun.hover  the piece set, if it floats
    */
   async setSun(sun) {
     this.wanted = sun;
@@ -103,9 +105,10 @@ export class SunBoard extends Board {
     const types = [...'KQRBNP'];
     const load = (urls) => Promise.all(urls.map((u) => this.picture(u)));
     let { art } = sun;
+    const own = sun.shapes?.id;
     const [outlinesIn, artIn] = await Promise.allSettled([
-      load(types.map((t) => sunUrl(`outline-${t}`))),
-      art && load(types.flatMap((t) => [sunUrl(`facing-${t}`), sunUrl(`w${t}`, art.id), sunUrl(`b${t}`, art.id)])),
+      load(types.map((t) => sunUrl(`outline-${t}`, own))),
+      art && load(types.flatMap((t) => [sunUrl(`facing-${t}`, own), sunUrl(`w${t}`, art.id), sunUrl(`b${t}`, art.id)])),
     ]);
     if (this.wanted !== sun || outlinesIn.reason) return;  // changed while loading, or offline before the pictures were saved
     if (artIn.reason) art = null;
@@ -121,6 +124,15 @@ export class SunBoard extends Board {
   /** Is the sun up, with everything it needs loaded? */
   get sunny() {
     return Boolean(this.sun);
+  }
+
+  /** The views in a piece's sheets, and in its outline sheet: most of the usual pieces look the same from all sides. */
+  views(type) {
+    return this.sun.shapes?.views(type) || TURNS[type] || ONE;
+  }
+
+  outlines(type) {
+    return this.sun.shapes?.views(type) || ('KN'.includes(type) ? TURNS[type] : ONE);
   }
 
   picture(url) {
@@ -236,13 +248,25 @@ export class SunBoard extends Board {
     m.setTransform(1, 0, 0, 1, 0, 0);
     m.clearRect(0, 0, size, size);
     const faces = Math.atan2(d[0], d[1]) / rad;
+    const { hover } = this.sun;
     for (const [el, s] of this.spots) {
       const type = el.dataset.code[1];
-      const { frames: n, step, cols } = outlines(type);
-      const i = step ? ((Math.round(faces / step) % n) + n) % n : 0;
       const ox = (s.u + RIM) * cell, oy = (s.v + RIM) * cell, w = OUT * cell, len = w / slope;
+      if (hover) {
+        // A floating piece is round, and so is its shadow: it lies away from the sun, further the lower the sun is.
+        const r = hover.radius[type], far = hover.height / slope;
+        m.setTransform(cell, 0, 0, cell, ox - d[0] * far * cell, oy - d[1] * far * cell);
+        const blot = m.createRadialGradient(0, 0, r * 0.55, 0, 0, r * 1.06);
+        blot.addColorStop(0, 'rgba(5,9,20,.82)');
+        blot.addColorStop(1, 'rgba(5,9,20,0)');
+        m.fillStyle = blot;
+        m.fillRect(-r * 1.1, -r * 1.1, r * 2.2, r * 2.2);
+        continue;
+      }
+      const { frames: n, step, cols } = this.outlines(type);
+      const i = step ? ((Math.round(faces / step) % n) + n) % n : 0;
       m.setTransform(right[0] * w, right[1] * w, d[0] * len, d[1] * len, ox, oy);
-      m.drawImage(this.pictures[sunUrl(`outline-${type}`)], (i % cols) * 128, Math.floor(i / cols) * 128, 128, 128, -0.5, -1, 1, 1);
+      m.drawImage(this.pictures[sunUrl(`outline-${type}`, this.sun.shapes?.id)], (i % cols) * 128, Math.floor(i / cols) * 128, 128, 128, -0.5, -1, 1, 1);
       m.setTransform(cell, 0, 0, cell, ox, oy);
       const foot = m.createRadialGradient(0, 0, 0.22, 0, 0, 0.4);
       foot.addColorStop(0, '#050914');
@@ -310,7 +334,7 @@ export class SunBoard extends Board {
     const p = gl.getAttribLocation(prog, 'p');
     gl.enableVertexAttribArray(p);
     gl.vertexAttribPointer(p, 2, gl.FLOAT, false, 0, 0);
-    this.at = Object.fromEntries(['base', 'facing', 'L', 'sun', 'paint', 'shade', 'fill'].map((n) => [n, gl.getUniformLocation(prog, n)]));
+    this.at = Object.fromEntries(['base', 'facing', 'L', 'sun', 'paint', 'shade', 'fill', 'own'].map((n) => [n, gl.getUniformLocation(prog, n)]));
     gl.uniform1i(this.at.base, 0);
     gl.uniform1i(this.at.facing, 1);
     this.textures = {};
@@ -320,7 +344,7 @@ export class SunBoard extends Board {
   /** The texture of one sheet, showing the view for the board's current turn. */
   texture(url, type) {
     const { gl } = this;
-    const { frames: n, step, cols } = views(type);
+    const { frames: n, step, cols } = this.views(type);
     const i = step ? ((Math.round(this.proj.yaw / step) % n) + n) % n : 0;
     const t = (this.textures[url] ||= { id: gl.createTexture(), i: -1 });
     gl.bindTexture(gl.TEXTURE_2D, t.id);
@@ -341,7 +365,7 @@ export class SunBoard extends Board {
       const x = t.u - s.u, y = t.v - s.v;
       const along = x * d[0] + y * d[1];
       if (along < 0.3) continue;
-      const h = TALL[o.dataset.code[1]] - (along - 0.2) * slope;
+      const h = (this.sun.shapes?.tall || TALL)[o.dataset.code[1]] - (along - 0.2) * slope;
       const hit = clamp01((0.5 - Math.abs(x * right[0] + y * right[1])) / 0.3) * 0.9;
       if (h > 0 && h * hit > best[0] * best[1]) best = [h, hit];
     }
@@ -363,12 +387,13 @@ export class SunBoard extends Board {
     const flat = Math.cos(h);
     gl.uniform3f(this.at.L, x * flat, y * Math.cos(e) - z * flat * Math.sin(e), y * Math.sin(e) + z * flat * Math.cos(e));
     gl.uniform3f(this.at.sun, ...sunColor(this.sunAt.height));
+    gl.uniform1f(this.at.own, art.own ? 1 : 0);
     const list = [...this.spots].sort((a, b) => (a[0].dataset.code < b[0].dataset.code ? -1 : 1));
     let last;
     list.forEach(([el, s], i) => {
       const code = el.dataset.code;
       if (code !== last) {
-        gl.activeTexture(gl.TEXTURE1); this.texture(sunUrl(`facing-${code[1]}`), code[1]);
+        gl.activeTexture(gl.TEXTURE1); this.texture(sunUrl(`facing-${code[1]}`, this.sun.shapes?.id), code[1]);
         gl.activeTexture(gl.TEXTURE0); this.texture(sunUrl(code, art.id), code[1]);
         gl.uniform3f(this.at.paint, ...(code[0] === 'w' ? art.white : art.black));
         gl.uniform1f(this.at.fill, code[0] === 'w' ? 0.72 : 0.95);

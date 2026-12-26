@@ -1,8 +1,9 @@
-// Models of the twelve chess pieces, used by render.mjs to draw the images in
-// themes/pieces/staunton3d/ and night3d/. Units: 1 = the side of one board square.
+// Models of the chess pieces, used by render.mjs to draw the images in
+// themes/pieces/staunton3d/, night3d/ and ships3d/. Units: 1 = the side of one board square.
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { Brush, Evaluator, SUBTRACTION } from 'three-bvh-csg';
+import { farmParts } from './farm.js';
 
 const { PI, sin, cos, hypot, max, min, exp, abs } = Math;
 
@@ -12,7 +13,7 @@ const { PI, sin, cos, hypot, max, min, exp, abs } = Math;
 // [r, y] or a curve [cr, cy, r, y] with one control point.
 function turned(steps) {
   const path = new THREE.Path();
-  path.moveTo(0.0001, 0);
+  path.moveTo(0.0001, steps[0].at(-1));
   for (const s of steps) s.length === 2 ? path.lineTo(...s) : path.quadraticCurveTo(...s);
   const pts = [];
   for (const c of path.curves) {
@@ -106,7 +107,7 @@ const HORSE = [
   [0.225, 0.42], [0.215, 0.3], [0.21, 0.2],
 ];
 
-function knight() {
+function horseHead() {
   const curve = new THREE.CatmullRomCurve3(HORSE.map(([x, y]) => new THREE.Vector3(x, y, 0)), true, 'centripetal');
   const poly = curve.getPoints(260).map((p) => [p.x, p.y]);
   // Signed distance to the outline, positive inside.
@@ -186,10 +187,116 @@ function knight() {
   head.setIndex(tri);
   head.computeVertexNormals();
   head.rotateY(0.42); // turn the face a little toward the viewer
-  return [turned([...foot(0.32), [0.24, 0.24], [0.23, 0.27, 0.0001, 0.27]]), head];
+  return head;
+}
+
+function knight() {
+  return [turned([...foot(0.32), [0.24, 0.24], [0.23, 0.27, 0.0001, 0.27]]), horseHead()];
 }
 
 export const BUILD = { K: king, Q: queen, R: rook, B: bishop, N: knight, P: pawn };
+
+// ---------- Alien ships: the top of each piece, riding on a hovering saucer ----------
+
+const HOVER = 0.32;         // from the board up to a ship's belly
+const DECK = HOVER + 0.2;   // where whatever rides on the saucer starts
+// Parts other than the hull are [geometry, name], and get that part's material (see materials() below).
+const part = (name, ...geos) => geos.map((g) => [g, name]);
+// Moves the steps of an outline up by dy.
+const lift = (steps, dy) => steps.map((s) => (s.length === 2 ? [s[0], s[1] + dy] : [s[0], s[1] + dy, s[2], s[3] + dy]));
+// Makes a part see-through by `alpha(x, y, z)` at each of its corners.
+function faded(geo, alpha) {
+  const p = geo.attributes.position, c = new Float32Array(p.count * 4);
+  for (let i = 0; i < p.count; i++) c.set([1, 1, 1, alpha(p.getX(i), p.getY(i), p.getZ(i))], i * 4);
+  geo.setAttribute('color', new THREE.BufferAttribute(c, 4));
+  return geo;
+}
+
+/** A saucer of radius r with lights around its rim, and the light it throws on the square below. */
+function saucer(r, lights) {
+  const y = HOVER;
+  const hull = turned([
+    [0.2 * r, y + 0.012], [0.36 * r, y], [0.78 * r, y + 0.012, r, y + 0.085], [r * 1.015, y + 0.1, r, y + 0.115],
+    [0.8 * r, y + 0.13, 0.52 * r, y + 0.182], [0.47 * r, DECK - 0.004], [0.46 * r, DECK], [0.0001, DECK],
+  ]);
+  const lamps = Array.from({ length: lights }, (_, i) => {
+    const a = ((i + 0.5) * 2 * PI) / lights;
+    return new THREE.SphereGeometry(0.024, 16, 12).translate(0.86 * r * sin(a), y + 0.129, 0.86 * r * cos(a));
+  });
+  const belly = new THREE.CylinderGeometry(0.3 * r, 0.22 * r, 0.02, 40).translate(0, y + 0.004, 0);
+  const cone = faded(new THREE.CylinderGeometry(0.3 * r, 0.74 * r, y, 48, 1, true).translate(0, y / 2, 0), (_, h) => 0.08 + 0.42 * (h / y));
+  const pool = faded(new THREE.CircleGeometry(0.92 * r, 64).rotateX(-PI / 2).translate(0, 0.002, 0), (x, _, z) => 1 - hypot(x, z) / (0.92 * r));
+  return [hull, ...part('light', ...lamps, belly), ...part('beam', cone, pool)];
+}
+
+function scoutShip() {  // pawn: a small saucer with its pilot under glass
+  const dome = new THREE.SphereGeometry(0.155, 48, 24, 0, 2 * PI, 0, PI / 2).translate(0, DECK, 0);
+  const head = new THREE.SphereGeometry(0.075, 32, 24).scale(1, 1.12, 0.95).translate(0, DECK + 0.07, 0);
+  const eyes = [-1, 1].map((s) => new THREE.SphereGeometry(0.03, 20, 16).scale(0.8, 1.2, 0.5).rotateZ(s * 0.45).translate(s * 0.033, DECK + 0.078, 0.06));
+  return [...saucer(0.27, 8), turned(lift(ring(0.17, -0.012, 0.03), DECK)), ...part('alien', head), ...part('eye', ...eyes), ...part('glass', dome)];
+}
+
+function towerShip() {  // rook
+  const dy = DECK + 0.16 - 0.72;
+  const tower = turned([
+    [0.2, DECK - 0.01], [0.175, DECK + 0.03], [0.17, DECK + 0.1], ...lift(ring(0.23, 0.66, 0.045), dy),
+    ...lift([[0.2, 0.72], [0.25, 0.74, 0.255, 0.78], [0.255, 0.96], [0.25, 0.97], [0.175, 0.97], [0.17, 0.965], [0.17, 0.84], [0.0001, 0.84]], dy),
+  ]);
+  const cuts = [0, 1, 2].map((i) => new THREE.BoxGeometry(0.8, 0.2, 0.085).translate(0, 0.98 + dy, 0).rotateY((i * PI) / 3 + PI / 6));
+  const band = new THREE.CylinderGeometry(0.176, 0.176, 0.028, 48, 1, true).translate(0, DECK + 0.062, 0);
+  const core = new THREE.CylinderGeometry(0.15, 0.15, 0.02, 40).translate(0, 0.85 + dy, 0);
+  return [...saucer(0.33, 10), subtract(tower, cuts), ...part('light', band, core)];
+}
+
+function steedShip() {  // knight
+  const s = 0.58;
+  const head = horseHead().scale(s, s, s).translate(0.02, DECK - 0.2 * s - 0.03, 0);
+  const eye = new THREE.SphereGeometry(0.02, 16, 12).translate(-0.137 * s, 0.845 * s, 0.118 * s).rotateY(0.42).translate(0.02, DECK - 0.2 * s - 0.03, 0);
+  const band = new THREE.TorusGeometry(0.168, 0.016, 12, 64).rotateX(PI / 2).translate(0, DECK + 0.012, 0);
+  return [...saucer(0.33, 10), head, ...part('light', eye, band)];
+}
+
+function mitreShip() {  // bishop
+  const dy = DECK + 0.02 - 0.745;
+  const body = turned([
+    [0.17, DECK - 0.01],
+    ...lift([...ring(0.165, 0.745, 0.04), [0.1, 0.79], [0.19, 0.84, 0.175, 0.95], [0.15, 1.08, 0.03, 1.17], [0.0001, 1.175]], dy),
+  ]);
+  const slit = new THREE.BoxGeometry(0.035, 0.24, 0.6).rotateZ(-0.6).translate(0.105, 1.07 + dy, 0);
+  const glow = new THREE.SphereGeometry(0.1, 32, 24).scale(1, 1.5, 1).translate(0, 1.0 + dy, 0);
+  return [...saucer(0.32, 10), subtract(body, [slit]), ...part('light', glow, ball(0.048, 1.2 + dy))];
+}
+
+function crownShip() {  // queen
+  const dy = DECK + 0.02 - 0.925;
+  const body = turned([
+    [0.19, DECK - 0.01],
+    ...lift([...ring(0.185, 0.925, 0.04), [0.115, 0.97],
+      [0.125, 1.1, 0.235, 1.25], [0.235, 1.265], [0.205, 1.265], [0.15, 1.2], [0.1, 1.27, 0.0001, 1.29]], dy),
+  ]);
+  const n = 9;
+  const cuts = Array.from({ length: n }, (_, i) =>
+    new THREE.CylinderGeometry(0.043, 0.043, 0.3, 24).rotateX(PI / 2).translate(0, 1.275 + dy, 0.2).rotateY((i * 2 * PI) / n));
+  const tips = Array.from({ length: n }, (_, i) => {
+    const a = ((i + 0.5) * 2 * PI) / n;
+    return new THREE.SphereGeometry(0.026, 16, 12).translate(0.222 * sin(a), 1.278 + dy, 0.222 * cos(a));
+  });
+  return [...saucer(0.38, 12), subtract(body, cuts), ...part('light', ...tips, ball(0.06, 1.325 + dy))];
+}
+
+function motherShip() {  // king
+  const dy = DECK + 0.02 - 0.99;
+  const body = turned([
+    [0.2, DECK - 0.01],
+    ...lift([...ring(0.2, 0.99, 0.045), [0.13, 1.04],
+      [0.14, 1.16, 0.215, 1.29], [0.22, 1.315, 0.19, 1.325], [0.1, 1.375, 0.05, 1.385], [0.0001, 1.39]], dy),
+  ]);
+  const cross = king()[1].translate(0, dy, 0);
+  const halo = new THREE.TorusGeometry(0.222, 0.014, 12, 64).rotateX(PI / 2).translate(0, 1.305 + dy, 0);
+  return [...saucer(0.4, 12), body, ...part('light', cross, halo)];
+}
+
+export const SHIPS = { K: motherShip, Q: crownShip, R: towerShip, B: mitreShip, N: steedShip, P: scoutShip };
 
 // Finishes: one folder of images in themes/pieces/ for each.
 export const FINISHES = {
@@ -201,7 +308,37 @@ export const FINISHES = {
     w: { color: 0xb9c6d6, roughness: 0.36, clearcoat: 0.6, clearcoatRoughness: 0.22, env: 0.42, key: 2.5, rim: 1.4 },
     b: { color: 0x2c354b, roughness: 0.4, clearcoat: 0.7, clearcoatRoughness: 0.25, env: 0.8, key: 2.7, rim: 4.2 },
   },
+  // Bright steel with blue lights against dark steel with orange ones. `build` gives a finish
+  // its own models. Ships look much the same from all sides, so they get no pictures from every
+  // side, and none for the sun either: js/sunboard.js draws their shadows itself.
+  ships3d: {
+    build: SHIPS,
+    w: { color: 0xd3dbe6, metalness: 0.55, roughness: 0.34, clearcoat: 0.4, clearcoatRoughness: 0.25, env: 0.75, key: 2.4, rim: 1.4,
+      light: 0x9be9ff, beam: 0.55, glass: 0xc9f2ff, glassOpacity: 0.3, alien: 0x9fd98f },
+    b: { color: 0x2b3347, metalness: 0.6, roughness: 0.38, clearcoat: 0.6, clearcoatRoughness: 0.25, env: 0.9, key: 2.7, rim: 4.2,
+      light: 0xffa126, beam: 0.42, glass: 0x4a3018, glassOpacity: 0.45, alien: 0x7fa372 },
+  },
+  // Painted farm figures (farm.js). `parts` gives each piece its own shapes and colors, so the set also
+  // needs its own shadows (`shapes`), and views from every side of all six pieces (`turns`).
+  farm3d: {
+    w: { roughness: 0.62, clearcoat: 0.25, clearcoatRoughness: 0.4, env: 0.5, key: 2.3, rim: 0.9 },
+    b: { roughness: 0.55, clearcoat: 0.35, clearcoatRoughness: 0.35, env: 0.95, key: 3.0, rim: 3.4 },
+    parts: farmParts,
+    shapes: true,
+    turns: { frames: 24, step: 15, cols: 8 },
+  },
 };
+
+const made = {};
+/**
+ * The meshes of a piece like "wN" in a finish. `material(color)` makes the material for a part:
+ * the color is the finish's own, or that of the part for finishes with `parts`.
+ */
+export function meshes(finish, code, material) {
+  const f = FINISHES[finish];
+  const parts = (made[f.parts ? finish + code : code[1]] ||= f.parts ? f.parts(code) : BUILD[code[1]]().map((geo) => ({ geo })));
+  return parts.map(({ geo, color }) => new THREE.Mesh(geo, material(color ?? f[code[0]].color)));
+}
 
 /**
  * Draws one piece and returns the canvas. `size` is the width of the image in
@@ -222,18 +359,28 @@ export function makeRenderer({ px, size, baseY, elevation }) {
   cam.position.set(0, 8 * sin(e), 8 * cos(e));
   cam.lookAt(0, 0, 0);
 
-  const built = {};
+  const built = {};  // the ships' models, made once
   return (finish, code, turn = 0) => {
     const m = FINISHES[finish][code[0]];
     const scene = new THREE.Scene();
     scene.environment = env;
     scene.environmentIntensity = m.env;
-    const mat = new THREE.MeshPhysicalMaterial({ ...pick(m), side: THREE.DoubleSide });
-    for (const g of (built[code[1]] ||= BUILD[code[1]]())) {
-      const mesh = new THREE.Mesh(g, mat);
+    const add = (mesh, solid) => {
       mesh.rotation.y = (-turn * PI) / 180;
-      mesh.castShadow = mesh.receiveShadow = true;
+      mesh.castShadow = mesh.receiveShadow = solid;
       scene.add(mesh);
+    };
+    const { build } = FINISHES[finish];
+    if (build) {
+      const mats = materials(m);
+      for (const entry of (built[finish + code[1]] ||= build[code[1]]())) {
+        const [g, name] = Array.isArray(entry) ? entry : [entry, 'body'];
+        add(new THREE.Mesh(g, mats[name]), name === 'body' || name === 'alien');
+      }
+    } else {
+      const mats = {};
+      const material = (color) => (mats[color] ||= new THREE.MeshPhysicalMaterial({ ...pick(m), color, side: THREE.DoubleSide }));
+      for (const mesh of meshes(finish, code, material)) add(mesh, true);
     }
     const key = new THREE.DirectionalLight(0xfff4e2, m.key);
     key.position.set(-2.6, 4.2, 2.6);
@@ -251,4 +398,18 @@ export function makeRenderer({ px, size, baseY, elevation }) {
   };
 }
 
-const pick = ({ color, roughness, clearcoat, clearcoatRoughness }) => ({ color, roughness, clearcoat, clearcoatRoughness });
+const pick = ({ color, metalness = 0, roughness, clearcoat, clearcoatRoughness }) => ({ color, metalness, roughness, clearcoat, clearcoatRoughness });
+
+/** What each part of a piece is made of. Only the ships have more than a body. */
+function materials(m) {
+  const body = new THREE.MeshPhysicalMaterial({ ...pick(m), side: THREE.DoubleSide });
+  if (!m.light) return { body };
+  return {
+    body,
+    light: new THREE.MeshBasicMaterial({ color: m.light, toneMapped: false }),
+    beam: new THREE.MeshBasicMaterial({ color: m.light, vertexColors: true, transparent: true, opacity: m.beam, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }),
+    glass: new THREE.MeshPhysicalMaterial({ color: m.glass, roughness: 0.06, clearcoat: 1, transparent: true, opacity: m.glassOpacity, depthWrite: false }),
+    alien: new THREE.MeshStandardMaterial({ color: m.alien, roughness: 0.55 }),
+    eye: new THREE.MeshStandardMaterial({ color: 0x06080c, roughness: 0.12 }),
+  };
+}

@@ -32,6 +32,9 @@ and can be added to the iPad Home Screen like a normal app.
   Settings can switch off the effects
 - A show for captures on the 3D board: an asteroid smashes the captured piece, and a flying saucer carries the capturing piece over to its square
   like an asteroid. Tap the board to skip it, or choose normal captures in Settings
+- A farm set: a floating island of grass where the farmer with his pitchfork is the king, his wife the queen, cows the rooks,
+  sheep the bishops, horses the knights and chickens the pawns. One side is pale and the other dark. With the UFO on, captured animals get beamed up.
+  Pick **Farm** pieces and the **Floating Farm** board in Settings
 - A 2D view with constellation pieces, stars joined by lines on a star map board. Switch between 3D and 2D at the top of Settings;
   each view remembers its own pieces and board
 - Live space backgrounds: Orion, the Milky Way, a flight through the stars, a ringed planet, or the real Moon in tonight's phase (Settings, App style)

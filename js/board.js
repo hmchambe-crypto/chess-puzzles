@@ -52,7 +52,7 @@ export class Board {
     this.drawing = null;
     this.tap = null;       // a press that counts when it lifts: { sq, from?, x, y }
     this.before = null;    // what was selected and drawn before the current press
-    this.view = { tilt: false, effects: true, standing: null, glow: null };
+    this.view = { tilt: false, effects: true, standing: null, glow: null, island: false };
     this.proj = new Projection(false);
     this.dropped = null;   // square a dragged piece was just dropped on
     this.pending = [];     // effects waiting for a piece to land
@@ -67,8 +67,10 @@ export class Board {
    * @param {object} view
    * @param {boolean} view.tilt      show the board tilted in 3D
    * @param {boolean} view.effects   hops, chips, rings
-   * @param {{size:number, baseY:number}|null} view.standing  set for piece art drawn standing up
+   * @param {{size:number, baseY:number, heights?:object}|null} view.standing  set for piece art drawn standing up.
+   *   `heights`: how high each piece reaches above its foot, in squares, if not as high as the usual pieces
    * @param {{white:string, black:string, check:string}|null} view.glow  light colors, for boards that glow
+   * @param {boolean} view.island  the board floats, with a clod of earth hanging under it
    */
   setView(view) {
     this.view = { ...this.view, ...view };
@@ -149,10 +151,34 @@ export class Board {
       const [x1, y1, s1] = p.project(...from);
       const [x2, y2, s2] = p.project(...to);
       const t = p.edge * p.side;
+      if (this.view.island) out += this.earth(from, to, i, facing);
       const quad = (h) => `${x1},${y1 - 1} ${x2},${y2 - 1} ${x2},${y2 + t * s2 * h} ${x1},${y1 + t * s1 * h}`;
       out += `<polygon points="${quad(1.5)}" fill="rgba(0,0,0,.35)"/><polygon points="${quad(1)}" style="fill:color-mix(in srgb, var(--rim) ${Math.round(10 + 70 * facing)}%, var(--rim-dark))"/>`;
     });
     this.sides.innerHTML = out;
+  }
+
+  /**
+   * The earth hanging under one side of a floating board: deepest in the middle of the side,
+   * with a ragged lower edge that stays the same from frame to frame.
+   */
+  earth(from, to, side, facing) {
+    const p = this.proj;
+    const N = 28;
+    const top = [], low = [], mid = [];
+    for (let i = 0; i <= N; i++) {
+      const k = i / N;
+      const [x, y, s] = p.project(from[0] + (to[0] - from[0]) * k, from[1] + (to[1] - from[1]) * k);
+      const rough = Math.sin(i * 12.9898 + side * 78.233) * 43758.5453;
+      const jag = rough - Math.floor(rough);  // 0 to 1, fixed for each point
+      const hang = (0.034 + (0.062 + 0.026 * jag) * Math.sin(Math.PI * k) ** 0.7 + (i % N ? 0.014 * jag : 0)) * p.lean * p.side * s;
+      top.push(`${x},${y - 1}`);
+      low.push(`${x},${y + hang}`);
+      mid.push(`${x},${y + hang * (0.34 + 0.12 * jag)}`);
+    }
+    const shade = Math.round(25 + 60 * facing);
+    return `<polygon points="${top.join(' ')} ${low.reverse().join(' ')}" style="fill:color-mix(in srgb, #7a5230 ${shade}%, #2c1b10)"/>`
+      + `<polygon points="${top.join(' ')} ${mid.reverse().join(' ')}" style="fill:color-mix(in srgb, #9a6b3f ${shade}%, #3a2415)"/>`;
   }
 
   buildSquares() {
@@ -628,7 +654,7 @@ export class Board {
       const [x, y] = this.cell(sq);
       const [fx, fy, s] = this.proj.project(...this.proj.nearer(x + 0.5, y + 0.5, this.art().foot - 0.5));
       const unit = this.proj.cell * s;
-      if (Math.abs(px - fx) < unit * 0.27 && py < fy && fy - py < unit * (this.view.standing ? HEIGHTS[code[1]] : 0.78) && usable(sq)
+      if (Math.abs(px - fx) < unit * 0.27 && py < fy && fy - py < unit * (this.view.standing ? this.view.standing.heights?.[code[1]] ?? HEIGHTS[code[1]] : 0.78) && usable(sq)
         && (!best || this.layer(sq) > this.layer(best))) best = sq;
     }
     return best || plain;

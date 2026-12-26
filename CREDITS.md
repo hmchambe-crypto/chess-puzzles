@@ -6,7 +6,8 @@
 - **Analysis engine** (`js/vendor/stockfish-19-lite-single.*`): [Stockfish](https://github.com/official-stockfish/Stockfish) by the Stockfish developers, in the unmodified [Stockfish.js](https://github.com/nmrugg/stockfish.js) 19.0.2 build by Nathan Rugg and Chess.com, GPLv3 (see `js/vendor/stockfish-LICENSE.txt`). Source: https://github.com/nmrugg/stockfish.js/tree/v19.0.2
 - **Accounts and online games:** [supabase-js](https://github.com/supabase/supabase-js), MIT license (see `js/vendor/supabase.js-LICENSE.txt`).
 - **Cburnett pieces** (`themes/pieces/cburnett/`): by [Colin M.L. Burnett](https://en.wikipedia.org/wiki/User:Cburnett), GPLv2 or later, taken from [Lichess](https://github.com/lichess-org/lila) (via the `@lichess-org/chessground` package). A `viewBox` was added to each file so it scales.
-- **3D pieces** (`themes/pieces/staunton3d/`, `themes/pieces/night3d/`) **and sounds:** made for this project. The pieces are drawn by `scripts/pieces3d/` with [three.js](https://threejs.org) (MIT).
+- **3D pieces** (`themes/pieces/staunton3d/`, `themes/pieces/night3d/`, `themes/pieces/ships3d/`) **and sounds:** made for this project. The pieces are drawn by `scripts/pieces3d/` with [three.js](https://threejs.org) (MIT).
+- **Farm pieces and board** (`themes/pieces/farm3d/`, `themes/boards/farm.webp`): made for this project, drawn by `scripts/pieces3d/farm.js` and `scripts/farm/board.mjs`. The farmer and his wife are original figures that nod to Grant Wood's painting *American Gothic*.
 - **Video files:** packed with [mp4-muxer](https://github.com/Vanilagy/mp4-muxer) by Vanilagy, MIT license (see `js/vendor/mp4-muxer-LICENSE.txt`).
 - **Caption font in videos** (`fonts/archivo-wide.woff2`): [Archivo](https://github.com/Omnibus-Type/Archivo) by Omnibus-Type, SIL Open Font License 1.1 (see `fonts/archivo-LICENSE.txt`), cut down to its widest, heaviest style.
 - **Music in videos:** made for this project, in code.
