@@ -30,7 +30,7 @@ and can be added to the iPad Home Screen like a normal app.
 - A 3D look: a tilted board with standing pieces that hop, knock each other off and topple the king at checkmate.
 - Turn the 3D board for a better view: hold one finger and drag another, twist two fingers, or drag an empty square. **Straighten** puts it back.
   Settings can switch off the effects
-- A UFO for captures on the 3D board: a flying saucer beams up the captured piece, and the capturing piece crashes down in its place
+- A show for captures on the 3D board: an asteroid smashes the captured piece, and a flying saucer carries the capturing piece over to its square
   like an asteroid. Tap the board to skip it, or choose normal captures in Settings
 - A farm set: a floating island of grass where the farmer with his pitchfork is the king, his wife the queen, cows the rooks,
   sheep the bishops, horses the knights and chickens the pawns. One side is pale and the other dark. With the UFO on, captured animals get beamed up.
@@ -118,7 +118,7 @@ Plain HTML, CSS and JavaScript with no build step, so GitHub Pages serves the fi
 | `js/star-arrows.js`, `js/speech.js`, `js/famous.js` | Constellation arrows, reading aloud, and the famous games |
 | `js/board.js`, `js/projection.js`, `js/orbit.js`, `js/effects.js` | The board: input and pieces, the 3D view, turning it, and move effects |
 | `js/sunboard.js` | The sun that goes around the 3D board, and the light and shadows it makes |
-| `js/ufo.js` | The UFO that comes for captured pieces on the 3D board |
+| `js/ufo.js` | The asteroid and the UFO that come for captures on the 3D board |
 | `js/video/` | Highlight videos: `director.js` picks the moments, `scene.js` draws them, `soundtrack.js` makes the music, `export.js` writes the file |
 | `js/sound.js` | Sounds, made in code (no audio files) |
 | `js/squares.js`, `js/voice.js` | The square trainer and voice moves |
@@ -138,7 +138,7 @@ Plain HTML, CSS and JavaScript with no build step, so GitHub Pages serves the fi
 | `sw.js`, `manifest.webmanifest`, `icons/` | Offline support and Home Screen install |
 | `scripts/pieces3d/` | 3D models of the pieces, and the scripts that draw them (`render.mjs`) and their light and shadows (`sun.mjs`) |
 | `scripts/constellation/` | Draws the flat constellation pieces |
-| `scripts/ufo/` | Draws the flying saucer (`themes/effects/ufo.webp`) |
+| `scripts/ufo/` | Draws the flying saucer and the asteroid (`themes/effects/`) |
 | `scripts/icon/` | Draws the app icon |
 | `scripts/build_openings.mjs` | Builds the opening book from Lichess's table of openings |
 | `scripts/build_puzzles.py` | Picks puzzles from the Lichess database |
