@@ -572,7 +572,7 @@ body:is(.coach-board, [data-mode="puzzles"], [data-mode="today"]) .material {
 .sound-list .btn::before { content: "▶"; font-size: 11px; margin-right: 8px; color: var(--accent); }
 
 /* ---------- Mode panels ---------- */
-#puzzle-panel, #coach-panel, #squares-panel, #friends-panel, #fr-body, #today-panel, #practice-panel, #drill-panel, #an-main, #an-picker { display: flex; flex-direction: column; gap: 12px; }
+#puzzle-panel, #coach-panel, #squares-panel, #ahead-panel, #friends-panel, #fr-body, #today-panel, #practice-panel, #drill-panel, #an-main, #an-picker { display: flex; flex-direction: column; gap: 12px; }
 .card { background: var(--surface); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
 .card h3 { margin: 4px 0 0; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
 .card .row { background: var(--bg); margin: 0; }
@@ -699,6 +699,33 @@ body:is(.coach-board, [data-mode="puzzles"], [data-mode="today"]) .material {
 .sq-result { text-align: center; display: grid; gap: 6px; }
 .sq-result .big { font-size: 48px; font-weight: 800; }
 .sq-result .missed b { display: inline-block; background: var(--bg); padding: 2px 8px; border-radius: 6px; margin: 2px; }
+
+/* Look ahead (js/ahead.js) */
+.ah-ladder { display: grid; gap: 6px; justify-items: center; text-align: center; }
+.ah-ladder small { color: var(--muted); font-size: 13px; }
+.ah-steps { display: flex; gap: 8px; align-items: center; }
+.ah-steps span {
+  position: relative; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--bg); color: var(--muted); font-weight: 700; font-variant-numeric: tabular-nums;
+}
+.ah-steps span.done { color: var(--text); box-shadow: inset 0 0 0 2px var(--muted); }
+.ah-steps span.now { width: 42px; height: 42px; background: var(--accent); color: var(--on-accent, #fff); font-size: 19px; box-shadow: none; }
+.ah-steps i { position: absolute; top: -9px; right: -7px; font-style: normal; font-size: 15px; color: var(--text); }
+.ah-line { display: grid; grid-template-columns: 1.4em 1fr 1fr; gap: 6px; align-items: center; }
+.ah-line:has(> small:empty) { grid-template-columns: 1.4em 1fr 0; }
+.ah-line small { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
+.ah-num { color: var(--muted); font-weight: 700; font-variant-numeric: tabular-nums; }
+.ah-move {
+  display: flex; align-items: center; gap: 6px; min-height: 40px; padding: 4px 8px; border-radius: 10px;
+  background: var(--bg); border: 2px solid transparent; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.ah-move img { width: 26px; height: 26px; flex: none; filter: drop-shadow(0 0 .6px var(--text)) drop-shadow(0 0 .6px var(--text)); }
+.ah-move.now { border-color: var(--accent); }
+.ah-move.now span { color: var(--muted); }
+.ah-move.bad { border-color: var(--text); border-style: dashed; }
+.ah-move .sign { margin-left: auto; }
+.ah-move.ok::after { content: '✓'; margin-left: auto; color: var(--muted); }
+.why.missed { border-left-color: var(--muted); }
 .tip { color: var(--muted); font-size: 14px; line-height: 1.45; }
 .tip p { margin: 6px 0; }
 .tip b { color: var(--text); }
@@ -1064,7 +1091,7 @@ body[data-mode="sky"] .panel { width: 100%; max-height: none; }
   .op-move.in .op-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }  /* the book icon says it */
   .op-name { font-size: 14px; }
   .op-moves { font-size: 13px; margin-top: 0; }
-  #puzzle-panel, #coach-panel, #squares-panel, #friends-panel, #fr-body, #today-panel, #practice-panel, #drill-panel, #an-main, #an-picker { gap: 8px; }
+  #puzzle-panel, #coach-panel, #squares-panel, #ahead-panel, #friends-panel, #fr-body, #today-panel, #practice-panel, #drill-panel, #an-main, #an-picker { gap: 8px; }
   .btn { min-height: 46px; padding: 10px 12px; font-size: 16px; }
   .actions, .actions.three { gap: 8px; }
   .actions.three .btn { padding: 10px 4px; font-size: 15px; }
@@ -1088,6 +1115,10 @@ body[data-mode="sky"] .panel { width: 100%; max-height: none; }
   /* The list and the start button come before the board's own details. */
   .why { padding: 12px 14px; }
   .sq-prompt { font-size: 44px; }
+  /* Look ahead: the buttons come right under the board, so a line can be entered and played without scrolling. */
+  #ah-entry, #ah-next { order: -2; }
+  #ah-result { order: -1; }
+  .ah-move { min-height: 36px; padding: 2px 6px; font-size: 15px; }
   .sheet-inner { padding: 16px 16px calc(24px + var(--safe-b)); }
   .sheet-head { top: -16px; }
 }
@@ -1122,7 +1153,7 @@ body[data-mode="sky"] .panel { width: 100%; max-height: none; }
   .layout:has(#coach-panel:not([hidden]), #friends-panel:not([hidden]), #analysis-panel:not([hidden])) .panel { margin-top: 96px; }
   body[data-mode="coach"] .panel:has(#coach-game[hidden]) .voice-bar { display: none; }
   .btn { min-height: 44px; padding: 8px 12px; font-size: 15px; }
-  #puzzle-panel, #coach-panel, #squares-panel, #friends-panel, #fr-body, #today-panel, #practice-panel, #drill-panel, #an-main, #an-picker { gap: 8px; }
+  #puzzle-panel, #coach-panel, #squares-panel, #ahead-panel, #friends-panel, #fr-body, #today-panel, #practice-panel, #drill-panel, #an-main, #an-picker { gap: 8px; }
 }
 
 /* For people who asked their device for less movement. */

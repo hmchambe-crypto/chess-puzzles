@@ -1,0 +1,46 @@
+# Downloads the Lichess puzzle database and rebuilds puzzles/ahead.json, the
+# checkmates of the "Look ahead" game. The whole database has many more deep
+# checkmates than the puzzles bundled with the app, so the game gets more
+# steps and more puzzles on each.
+# Run it any time from the Actions tab ("Build look-ahead puzzles" > "Run workflow").
+name: Build look-ahead puzzles
+
+on:
+  workflow_dispatch:
+  push:
+    branches-ignore: [main]
+    paths:
+      - scripts/build_ahead.mjs
+      - .github/workflows/build-ahead.yml
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install zstd
+        run: sudo apt-get update && sudo apt-get install -y zstd
+      - name: Download puzzles and work out the checkmates
+        run: |
+          curl -fsSL https://database.lichess.org/lichess_db_puzzle.csv.zst \
+            | zstdcat \
+            | node scripts/build_ahead.mjs --csv --cap-seconds 15 --step-minutes 8
+      - name: Commit puzzles
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add puzzles/ahead.json
+          if git diff --cached --quiet; then
+            echo "No changes"
+          else
+            git commit -m "Update look-ahead puzzles from the Lichess database"
+            git pull --rebase
+            git push
+          fi
