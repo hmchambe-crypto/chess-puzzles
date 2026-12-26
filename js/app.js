@@ -808,6 +808,7 @@ async function applyAllThemes() {
   state.settings.style = themes.resolveId('styles', state.settings.style);
   const [boardTheme] = await Promise.all([themes.applyBoard(state.settings.board), themes.applyStyle(state.settings.style)]);
   boardGlow = boardTheme.glow || null;
+  boardIsland = Boolean(boardTheme.island);
   realBoard.refreshPieceImages();
   applyView();
   if (puzzle) drawMaterial();
@@ -817,10 +818,12 @@ async function applyAllThemes() {
 }
 
 let boardGlow = null;
+let boardIsland = false;
 
 function applyView() {
   realBoard.setView({
     glow: boardGlow,
+    island: boardIsland,
     tilt: state.settings.tilt,
     effects: state.settings.effects,
     standing: themes.standingArt(state.settings.pieces),
@@ -840,7 +843,7 @@ function applySun() {
   const s = state.settings;
   const on = s.tilt && s.sun;
   document.body.classList.toggle('sun-on', on);  // leaves room for it around the board
-  realBoard.setSun(on ? { trip: s.sunTrip, path: s.sunPath, shadows: s.shadows, line: s.sunLine, art: themes.sunArt(s.pieces), hover: themes.hoverArt(s.pieces) } : null);
+  realBoard.setSun(on ? { trip: s.sunTrip, path: s.sunPath, shadows: s.shadows, line: s.sunLine, art: themes.sunArt(s.pieces), shapes: themes.sunShapes(s.pieces), hover: themes.hoverArt(s.pieces) } : null);
 }
 
 function miniBoardHtml(b, pieceSet, codes = ['bR', 'bN', 'wB', 'wQ']) {

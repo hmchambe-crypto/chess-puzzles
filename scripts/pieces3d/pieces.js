@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { Brush, Evaluator, SUBTRACTION } from 'three-bvh-csg';
+import { farmParts } from './farm.js';
 
 const { PI, sin, cos, hypot, max, min, exp, abs } = Math;
 
@@ -317,7 +318,27 @@ export const FINISHES = {
     b: { color: 0x2b3347, metalness: 0.6, roughness: 0.38, clearcoat: 0.6, clearcoatRoughness: 0.25, env: 0.9, key: 2.7, rim: 4.2,
       light: 0xffa126, beam: 0.42, glass: 0x4a3018, glassOpacity: 0.45, alien: 0x7fa372 },
   },
+  // Painted farm figures (farm.js). `parts` gives each piece its own shapes and colors, so the set also
+  // needs its own shadows (`shapes`), and views from every side of all six pieces (`turns`).
+  farm3d: {
+    w: { roughness: 0.62, clearcoat: 0.25, clearcoatRoughness: 0.4, env: 0.5, key: 2.3, rim: 0.9 },
+    b: { roughness: 0.55, clearcoat: 0.35, clearcoatRoughness: 0.35, env: 0.95, key: 3.0, rim: 3.4 },
+    parts: farmParts,
+    shapes: true,
+    turns: { frames: 24, step: 15, cols: 8 },
+  },
 };
+
+const made = {};
+/**
+ * The meshes of a piece like "wN" in a finish. `material(color)` makes the material for a part:
+ * the color is the finish's own, or that of the part for finishes with `parts`.
+ */
+export function meshes(finish, code, material) {
+  const f = FINISHES[finish];
+  const parts = (made[f.parts ? finish + code : code[1]] ||= f.parts ? f.parts(code) : BUILD[code[1]]().map((geo) => ({ geo })));
+  return parts.map(({ geo, color }) => new THREE.Mesh(geo, material(color ?? f[code[0]].color)));
+}
 
 /**
  * Draws one piece and returns the canvas. `size` is the width of the image in
@@ -338,20 +359,28 @@ export function makeRenderer({ px, size, baseY, elevation }) {
   cam.position.set(0, 8 * sin(e), 8 * cos(e));
   cam.lookAt(0, 0, 0);
 
-  const built = {};
+  const built = {};  // the ships' models, made once
   return (finish, code, turn = 0) => {
     const m = FINISHES[finish][code[0]];
     const scene = new THREE.Scene();
     scene.environment = env;
     scene.environmentIntensity = m.env;
-    const mats = materials(m);
-    const models = FINISHES[finish].build || BUILD;
-    for (const entry of (built[finish + code[1]] ||= models[code[1]]())) {
-      const [g, name] = Array.isArray(entry) ? entry : [entry, 'body'];
-      const mesh = new THREE.Mesh(g, mats[name]);
+    const add = (mesh, solid) => {
       mesh.rotation.y = (-turn * PI) / 180;
-      mesh.castShadow = mesh.receiveShadow = name === 'body' || name === 'alien';
+      mesh.castShadow = mesh.receiveShadow = solid;
       scene.add(mesh);
+    };
+    const { build } = FINISHES[finish];
+    if (build) {
+      const mats = materials(m);
+      for (const entry of (built[finish + code[1]] ||= build[code[1]]())) {
+        const [g, name] = Array.isArray(entry) ? entry : [entry, 'body'];
+        add(new THREE.Mesh(g, mats[name]), name === 'body' || name === 'alien');
+      }
+    } else {
+      const mats = {};
+      const material = (color) => (mats[color] ||= new THREE.MeshPhysicalMaterial({ ...pick(m), color, side: THREE.DoubleSide }));
+      for (const mesh of meshes(finish, code, material)) add(mesh, true);
     }
     const key = new THREE.DirectionalLight(0xfff4e2, m.key);
     key.position.set(-2.6, 4.2, 2.6);

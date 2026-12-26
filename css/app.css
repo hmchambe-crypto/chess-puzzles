@@ -429,6 +429,8 @@ body:is(.coach-board, [data-mode="puzzles"], [data-mode="today"]) .material {
 /* Room for the sun around the board. It passes behind what else is there. */
 .sun-on .board { width: 90%; height: 90%; left: 5%; top: 5%; }
 .sun-on { overflow-x: clip; }
+/* A floating board ("island" in its theme) needs room below for the earth that hangs under it. */
+.island body:not(.sun-on) .board.tilt { width: 88%; height: 88%; left: 6%; top: 0; }
 .tabs, .topbar .icon-btn { position: relative; z-index: 1; }
 .sun-on :is(.evalbar, .clocks, .material, .panel) { position: relative; z-index: 1; }
 

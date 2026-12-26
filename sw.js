@@ -3,7 +3,7 @@
 // so a new version shows up the next time the app is opened
 // (or right away, if nothing has been touched yet: see js/app.js).
 // Bump VERSION when you want every device to drop its old cache.
-const VERSION = 'v31';
+const VERSION = 'v32';
 const CACHE = `chess-puzzles-${VERSION}`;
 
 // Not js/vendor/supabase.js: it's large and only needed online, so it's saved the first time it's used.
@@ -91,7 +91,7 @@ async function themeFiles() {
     const files = ['themes/skies/moon.webp', 'themes/skies/moon-slopes.webp'];
     for (const p of reg.pieces || []) for (const c of PIECE_CODES) {
       files.push(`themes/pieces/${p.id}/${c}.${p.ext || 'svg'}`);
-      if (p.turns && c[1] !== 'P') files.push(`themes/pieces/${p.id}/turns/${c}.webp`);
+      if (p.turns && (c[1] !== 'P' || typeof p.turns === 'object')) files.push(`themes/pieces/${p.id}/turns/${c}.webp`);
     }
     for (const b of reg.boards || []) {
       const url = `themes/boards/${b.id}.json`;

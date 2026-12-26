@@ -2,7 +2,7 @@
 // The app itself doesn't need this; run it only to change how the pieces look:
 //
 //   cd some/empty/folder && npm i three@0.170 three-mesh-bvh@0.7.8 three-bvh-csg@0.0.16 playwright
-//   node <repo>/scripts/pieces3d/render.mjs "$PWD/node_modules"
+//   node <repo>/scripts/pieces3d/render.mjs "$PWD/node_modules" [folder for the images] [one finish]
 //
 // "standing" in themes/themes.json tells the app how to place the images: baseY is
 // the one below, size is the image width in squares (a bit under the model's 1.6,
@@ -21,6 +21,7 @@ const TURN_PX = 320;  // each view in the pictures from every side
 const here = path.dirname(fileURLToPath(import.meta.url));
 const modules = path.resolve(process.argv[2] || 'node_modules');
 const out = path.resolve(process.argv[3] || path.join(here, '../../themes/pieces'));
+const only = process.argv[4];  // one finish, like farm3d, to leave the others as they are
 let chromium;
 try {
   ({ chromium } = createRequire(path.join(modules, 'x.js'))('playwright'));
@@ -34,8 +35,8 @@ const page = `<!doctype html><script type="importmap">{"imports":{
 <script type="module">
   import { makeRenderer, FINISHES } from '/pieces.js';
   const draw = makeRenderer(${JSON.stringify(VIEW)});
-  window.finishes = Object.keys(FINISHES);
-  window.still = window.finishes.filter((f) => FINISHES[f].build);  // these have no pictures from every side
+  // For each finish: its own views from every side, if it has them, or false for ones with no such pictures (the ships).
+  window.finishes = Object.fromEntries(Object.entries(FINISHES).map(([id, f]) => [id, f.build ? false : f.turns || null]));
   const view = (finish, code, turn, px) => {
     let src = draw(finish, code, turn), w = src.width;
     // Halve in steps, which keeps edges smoother than one big jump.
@@ -62,7 +63,7 @@ const page = `<!doctype html><script type="importmap">{"imports":{
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x').pathname;
   try {
-    const file = url.startsWith('/m/') ? path.join(modules, url.slice(3)) : url === '/pieces.js' ? path.join(here, 'pieces.js') : null;
+    const file = url.startsWith('/m/') ? path.join(modules, url.slice(3)) : /^\/(pieces|farm)\.js$/.test(url) ? path.join(here, url.slice(1)) : null;
     res.setHeader('content-type', file ? 'text/javascript' : 'text/html');
     res.end(file ? await readFile(file) : page);
   } catch {
@@ -77,14 +78,15 @@ tab.on('pageerror', (e) => console.error(e));
 tab.on('console', (m) => m.type() === 'error' && console.error(m.text()));
 await tab.goto(`http://127.0.0.1:${server.address().port}/`);
 await tab.waitForFunction(() => window.shoot);
-const still = await tab.evaluate(() => window.still);
-for (const finish of await tab.evaluate(() => window.finishes)) {
-  await mkdir(path.join(out, finish, still.includes(finish) ? '' : 'turns'), { recursive: true });
+for (const [finish, own] of Object.entries(await tab.evaluate(() => window.finishes))) {
+  if (only && finish !== only) continue;
+  await mkdir(path.join(out, finish, own === false ? '' : 'turns'), { recursive: true });
   for (const color of 'wb') for (const type of 'KQRBNP') {
     const data = await tab.evaluate((c) => window.shoot(c), [finish, color + type]);
     await writeFile(path.join(out, finish, `${color}${type}.webp`), Buffer.from(data.split(',')[1], 'base64'));
-    if (!TURNS[type] || still.includes(finish)) continue;
-    const turns = await tab.evaluate((c) => window.shootTurns(c), [finish, color + type, TURNS[type]]);
+    const views = own === false ? null : own || TURNS[type];
+    if (!views) continue;
+    const turns = await tab.evaluate((c) => window.shootTurns(c), [finish, color + type, views]);
     await writeFile(path.join(out, finish, 'turns', `${color}${type}.webp`), Buffer.from(turns.split(',')[1], 'base64'));
   }
 }

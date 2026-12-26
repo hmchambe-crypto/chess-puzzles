@@ -1,0 +1,10 @@
+{
+  "name": "Floating Farm",
+  "light": "#a8d06c",
+  "dark": "#588e3e",
+  "image": "farm.webp",
+  "frame": "#4c8436",
+  "island": true,
+  "lastMove": "rgba(255, 240, 120, 0.5)",
+  "selected": "rgba(255, 255, 255, 0.45)"
+}
