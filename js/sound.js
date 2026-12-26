@@ -169,28 +169,49 @@ function whoosh(t, length) {
 }
 
 /**
- * A flying saucer: a wavering hum that climbs while its beam is on and zips away,
- * then the whoosh of what falls after it. `k` below 1 is a quicker visit.
+ * A flying saucer at work: a wavering hum that climbs while it lifts a piece and comes
+ * back down as it sets the piece on its new square. `k` below 1 is a quicker visit.
  */
 function saucer(t, k) {
-  const end = 1.2 * k;
+  const end = 1.74 * k;
   for (const [f, gain, type] of [[330, 0.2, 'sine'], [496, 0.09, 'triangle']]) {
-    const osc = ctx.createOscillator(), wobble = ctx.createOscillator(), depth = ctx.createGain();
+    const osc = ctx.createOscillator(), wobble = ctx.createOscillator(), depth = ctx.createGain(), level = ctx.createGain();
     osc.type = type;
     osc.frequency.setValueAtTime(f, t);
-    osc.frequency.setValueAtTime(f, t + 0.45 * k);
-    osc.frequency.exponentialRampToValueAtTime(f * 2.4, t + end);
-    osc.frequency.exponentialRampToValueAtTime(f * 6, t + end + 0.3 * k);
+    osc.frequency.setValueAtTime(f, t + 0.62 * k);
+    osc.frequency.exponentialRampToValueAtTime(f * 1.5, t + 1.02 * k);
+    osc.frequency.setValueAtTime(f * 1.5, t + 1.34 * k);
+    osc.frequency.exponentialRampToValueAtTime(f, t + end);
     wobble.frequency.value = 11;
     depth.gain.value = f * 0.06;
     wobble.connect(depth).connect(osc.frequency);
-    osc.connect(envelope(t, 0.3 * k, end + 0.32 * k, gain));
+    // It fades in as the saucer flies up, holds, and fades as the piece touches down.
+    level.gain.value = 0.0001;
+    level.gain.setValueAtTime(0.0001, t + 0.1 * k);
+    level.gain.exponentialRampToValueAtTime(gain, t + 0.55 * k);
+    level.gain.setValueAtTime(gain, t + end - 0.1);
+    level.gain.exponentialRampToValueAtTime(0.0001, t + end + 0.12);
+    osc.connect(level).connect(out);
     for (const o of [osc, wobble]) {
       o.start(t);
-      o.stop(t + end + 0.4 * k);
+      o.stop(t + end + 0.2);
     }
   }
-  whoosh(t + end, 0.52 * k);
+}
+
+/** The saucer shooting off: its hum races upward and thins out to nothing. */
+function zip(t) {
+  for (const [f, gain, type] of [[330, 0.2, 'sine'], [496, 0.08, 'triangle']]) {
+    const osc = ctx.createOscillator();
+    osc.type = type;
+    osc.frequency.setValueAtTime(f, t);
+    osc.frequency.setValueAtTime(f * 0.94, t + 0.16);
+    osc.frequency.exponentialRampToValueAtTime(f * 7, t + 0.85);
+    osc.connect(envelope(t, 0.12, 0.9, gain));
+    osc.start(t);
+    osc.stop(t + 0.95);
+  }
+  hiss(t + 0.2, 3200, 0.6, 0.1, 1.2);
 }
 
 const SOUNDS = {
@@ -232,9 +253,12 @@ const SOUNDS = {
   loss: (t) => [[392, 0], [330, 0.2], [262, 0.4]].forEach(([f, d]) => tone(t + d, f, 0.55, 0.24, { type: 'triangle', attack: 0.01 })),
   lowtime: (t) => [0, 0.16, 0.32].forEach((d) => tone(t + d, 1320, 0.09, 0.22, { type: 'triangle' })),
   draw: (t) => [[440, 0], [440, 0.2]].forEach(([f, d]) => bell(t + d, f, 0.4, 0.2)),
-  // Captures on the 3D board, when a UFO comes for them (js/ufo.js).
+  // Captures on the 3D board, when an asteroid and a UFO come for them (js/ufo.js).
+  rockfall: (t) => whoosh(t, 0.45),
+  rockfallQuick: (t) => whoosh(t, 0.27),
   saucer: (t) => saucer(t, 1),
   saucerQuick: (t) => saucer(t, 0.61),
+  zip,
   boom: (t) => boom(t, 0.95),
   boomBig: (t) => boom(t, 1.35),
 };
@@ -243,14 +267,14 @@ const SOUNDS = {
 export const SOUND_LIST = [
   ['move', 'Move'], ['capture', 'Capture'], ['castle', 'Castle'], ['check', 'Check'], ['promote', 'Promotion'],
   ['mate', 'Checkmate'], ['solved', 'Puzzle solved'], ['wrong', 'Wrong move'], ['win', 'Win'], ['loss', 'Loss'], ['draw', 'Draw'], ['lowtime', 'Low on time'],
-  ['saucer', 'UFO'], ['boom', 'Crash landing'],
+  ['boom', 'Asteroid'], ['saucer', 'UFO'],
 ];
 
 // How much to turn each sound up, so they are all about equally loud.
 const LEVELS = {
   move: 7, capture: 4, castle: 2.8, check: 1.7, promote: 2.4, mate: 1.7,
   solved: 2, wrong: 2.6, win: 1.8, loss: 2.4, draw: 2.5, lowtime: 5,
-  saucer: 1.1, saucerQuick: 1.1, boom: 2.2, boomBig: 3,
+  rockfall: 5, rockfallQuick: 5, saucer: 1.1, saucerQuick: 1.1, zip: 1.2, boom: 2.2, boomBig: 3,
 };
 
 const playing = new Map();  // name -> the volume of the last time it played, so that it can be cut short
@@ -325,21 +349,23 @@ export function playMove(enabled, move, delay = 0) {
 }
 
 /**
- * The sounds of a capture that a UFO comes for, played as each part happens (see js/ufo.js).
+ * The sounds of a capture that gets the show, played as each part happens (see js/ufo.js).
  * A 'cut' is a show that ended early, or didn't start after all: then the move sounds as usual.
  */
 export function playUfo(enabled, event, { move, quick, big }) {
   if (event === 'cut') {
-    stop('saucer');
-    stop('saucerQuick');
+    for (const name of ['rockfall', 'rockfallQuick', 'saucer', 'saucerQuick']) stop(name);
     playMove(enabled, move);
   } else if (!enabled) {
     return;
   } else if (event === 'start') {
+    play(quick ? 'rockfallQuick' : 'rockfall');
     play(quick ? 'saucerQuick' : 'saucer');
-  } else if (event === 'smash') {
-    play('capture');
+  } else if (event === 'crash') {
+    play(big ? 'boomBig' : 'boom');
   } else {
-    for (const name of soundsFor(move)) play(name === 'capture' ? (big ? 'boomBig' : 'boom') : name);
+    // Set down gently: the knock of a move, not of a capture.
+    for (const name of soundsFor(move)) play(name === 'capture' ? 'move' : name);
+    play('zip', 100);
   }
 }
