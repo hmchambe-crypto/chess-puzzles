@@ -14,6 +14,9 @@ and can be added to the iPad Home Screen like a normal app.
   one lesson, with "Try that move again". The clearest missed chances and mistakes come back as puzzles
 - **Practice:** your weak spots, worst first, from your own games and puzzles, plus every pattern to practice by itself
 - **My sky:** a star map of 18 skills. Stars get bigger and brighter as you get better (each says "3 of 5"), and fade when it's time to review
+- **Look ahead:** a mini game for seeing moves ahead. Step 1 is a checkmate in one move, step 2 in two, and so on. The pieces
+  stay still while you enter the whole line, your moves and the replies you expect, and then the board plays it out.
+  Right goes up a step, a miss goes down one, and your record shows on My sky. Any line that mates in time counts
 - **Drills:** *Is it safe?*, *Their threat* and *Count the trade* train you not to lose things
 - Every puzzle ends with its pattern's name, why the move worked, and how to spot it next time. Missed puzzles come back
   after 1, 3, 7 and 21 days, without changing your rating
@@ -116,6 +119,7 @@ Plain HTML, CSS and JavaScript with no build step, so GitHub Pages serves the fi
 | `js/video/` | Highlight videos: `director.js` picks the moments, `scene.js` draws them, `soundtrack.js` makes the music, `export.js` writes the file |
 | `js/sound.js` | Sounds, made in code (no audio files) |
 | `js/squares.js`, `js/voice.js` | The square trainer and voice moves |
+| `js/ahead.js`, `puzzles/ahead.json`, `scripts/build_ahead.mjs` | The look-ahead game, its checkmates with every line that mates in time, and the script that works those out |
 | `js/friends.js`, `js/online.js`, `js/online-config.js` | Games with friends: the screens, the connection, and which server to use |
 | `supabase/` | The server side of those games: database rules, and the function that checks moves and sends notifications |
 | `js/heads.js`, `js/statues/` | The statue heads: when they react and choosing one; `gods.js` holds the characters, `statue.js` the expressions, `carve.js` draws hair and leaves |

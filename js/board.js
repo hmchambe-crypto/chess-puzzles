@@ -685,7 +685,8 @@ export class Board {
     }
     if (!this.tapMode && (e.button === undefined || e.button === 0)) this.clearUserShapes();
     if (this.tapMode) {
-      const sq = this.squareAt(e.clientX, e.clientY);
+      // tapPiece says which standing pieces can be tapped by their top, like pieces that can move.
+      const sq = this.pickSquare(e.clientX, e.clientY, (s) => Boolean(this.opts.tapPiece?.(s)));
       // Counts when the finger lifts, because a drag turns the board instead.
       if (sq && (e.button === undefined || e.button === 0)) this.tap = { sq, x: e.clientX, y: e.clientY };
       return;

@@ -273,6 +273,32 @@
         <div id="fr-body"></div>
       </div>
 
+      <div id="ahead-panel" hidden>
+        <div class="card">
+          <div class="ah-ladder" id="ah-ladder"></div>
+          <div class="ah-line" id="ah-line" aria-label="Your line"></div>
+          <div class="actions three" id="ah-entry">
+            <button class="btn" id="ah-undo">Undo</button>
+            <button class="btn" id="ah-clear">Clear</button>
+            <button class="btn" id="ah-go">Play it out</button>
+          </div>
+          <div class="why" id="ah-result" hidden>
+            <b id="ah-result-title"></b>
+            <p id="ah-result-text"></p>
+          </div>
+          <button class="btn primary wide" id="ah-next" hidden>Next</button>
+          <button class="btn wide" id="ah-answer">Show the answer</button>
+        </div>
+        <div class="card">
+          <label class="row"><span>Show my line as arrows (easier)</span><input type="checkbox" id="ah-arrows"></label>
+          <div class="tip">
+            <p><b>How it works:</b> strong players see moves ahead without touching the pieces. Here the board stays still while you enter the whole line: your move, their reply, your next move, until it’s checkmate. Then the board plays it out.</p>
+            <p>Step 1 is a checkmate in one move, step 2 in two, and so on. Get it right and you go up a step. A miss, or <b>Show the answer</b>, takes you down one.</p>
+            <p>Any line that checkmates in time counts. For their replies, pick the move you expect: your line has to work against it.</p>
+          </div>
+        </div>
+      </div>
+
       <div id="squares-panel" hidden>
         <div class="card" id="sq-play" hidden>
           <div class="sq-head">
