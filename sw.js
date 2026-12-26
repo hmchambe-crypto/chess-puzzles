@@ -3,11 +3,12 @@
 // so a new version shows up the next time the app is opened
 // (or right away, if nothing has been touched yet: see js/app.js).
 // Bump VERSION when you want every device to drop its old cache.
-const VERSION = 'v29';
+const VERSION = 'v30';
 const CACHE = `chess-puzzles-${VERSION}`;
 
 // Not js/vendor/supabase.js: it's large and only needed online, so it's saved the first time it's used.
-// The big engine (js/vendor/stockfish*) is saved below, where a failed download doesn't stop the update.
+// The same goes for the big engine (js/vendor/stockfish*) and the sun's pictures (themes/sun, themes/pieces/*/sun):
+// several megabytes that only Analyze and the sun view need. The fetch handler below saves them on first use.
 const SHELL = [
   './',
   'index.html',
@@ -84,10 +85,10 @@ const PIECE_CODES = ['wK', 'wQ', 'wR', 'wB', 'wN', 'wP', 'bK', 'bQ', 'bR', 'bB',
 async function themeFiles() {
   try {
     const reg = await (await fetch('themes/themes.json', { cache: 'no-cache' })).json();
-    const files = [...'KQRBNP'].flatMap((t) => [`themes/sun/outline-${t}.webp`, `themes/sun/facing-${t}.webp`]);
+    // The Moon background's two pictures: without them it would fall back to plain stars offline.
+    const files = ['themes/skies/moon.webp', 'themes/skies/moon-slopes.webp'];
     for (const p of reg.pieces || []) for (const c of PIECE_CODES) {
       files.push(`themes/pieces/${p.id}/${c}.${p.ext || 'svg'}`);
-      if (p.sun) files.push(`themes/pieces/${p.id}/sun/${c}.webp`);
       if (p.turns && c[1] !== 'P') files.push(`themes/pieces/${p.id}/turns/${c}.webp`);
     }
     for (const b of reg.boards || []) {
@@ -113,7 +114,7 @@ self.addEventListener('install', (event) => {
     const cache = await caches.open(CACHE);
     await cache.addAll(SHELL.map((u) => new Request(u, { cache: 'no-cache' })));
     // Theme files are cached one by one so a single missing file doesn't break install.
-    const extra = [...await themeFiles(), 'js/vendor/stockfish-19-lite-single.js', 'js/vendor/stockfish-19-lite-single.wasm'];
+    const extra = await themeFiles();
     await Promise.all(extra.map((u) => cache.add(new Request(u, { cache: 'no-cache' })).catch(() => {})));
     await self.skipWaiting();
   })());
