@@ -21,6 +21,10 @@ and can be added to the iPad Home Screen like a normal app.
 - **Look ahead:** a mini game for seeing moves ahead. Step 1 is a checkmate in one move, step 2 in two, and so on. The pieces
   stay still while you enter the whole line, your moves and the replies you expect, and then the board plays it out.
   Right goes up a step, a miss goes down one, and your record shows on My sky. Any line that mates in time counts
+- **Openings:** 12 openings and defenses with their variations and traps, and a reason in plain words for every move.
+  Each line is learned in three steps: watch it, copy it with arrows, then play it from memory. Known lines come back after
+  1, 3, 7 and 21 days and join Today. Suggestions follow your game rating (under 800, 800 to 1200, 1200 and up), you can
+  play any opening against the coach, and after a game the app shows where you left your line. In Practice
 - **Drills:** *Is it safe?*, *Their threat* and *Count the trade* train you not to lose things
 - Every puzzle ends with its pattern's name, why the move worked, and how to spot it next time. Missed puzzles come back
   after 1, 3, 7 and 21 days, without changing your rating
@@ -114,6 +118,12 @@ add one line to `themes/themes.json`, and commit. The new design appears in Sett
 
 `puzzles/videos.json` lists the YouTube channels, their videos, and up to two picks for each skill. `start` is where in
 the video to begin, in seconds. Only use videos over 2 minutes long. To add a channel, add it under `channels`, its videos under `videos`, then use them under `skills`.
+
+## Change the opening lessons
+
+The lessons are in `js/opening-lessons.js`, written like games with a comment after each move. After a change, run
+`node scripts/check_lessons.mjs --engine`: it checks that every move is legal and has a reason, and asks Stockfish
+whether each move taught is sound.
 
 ## Refresh the puzzles
 

@@ -291,10 +291,16 @@ export class CoachMode {
 
   // ----- Game flow -----
 
-  newGame() {
+  /**
+   * Starts a game. book: the id of an opening to practice (js/opening-lessons.js): the player gets `side`,
+   * and the coach plays that opening's moves for as long as the game stays in its lines.
+   */
+  newGame({ book = null, side = null } = {}) {
     const s = this.s;
-    const color = s.color === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : s.color;
+    const color = side || (s.color === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : s.color);
     s.game = { id: crypto.randomUUID(), startFen: START, moves: [], color, level: s.level, result: null };
+    // The coach is steered, so the game isn't rated.
+    if (book) Object.assign(s.game, { book, helped: true });
     const tc = timeControl(s.time);
     if (tc.base) {
       s.game.tc = tc;
@@ -396,7 +402,8 @@ export class CoachMode {
     const started = performance.now();
     let reply;
     try {
-      reply = await this.player.request('play', {
+      const fromBook = g.book && this.ctx.bookReply(g.book, g.moves);
+      reply = fromBook ? { move: fromBook } : await this.player.request('play', {
         startFen: g.startFen, moves: g.moves.slice(), level: g.level, timeMs: g.tc ? think : undefined,
       });
     } catch (err) {

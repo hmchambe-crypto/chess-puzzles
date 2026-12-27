@@ -876,6 +876,54 @@ progress::-moz-progress-bar { background: var(--accent); }
 .lv-stars { display: flex; }
 .lv-stars .star { width: 15px; height: 15px; }
 
+/* ---------- Openings (js/opening-mode.js) ---------- */
+#openings-panel, #line-panel { display: flex; flex-direction: column; gap: 12px; }
+#openings-panel[hidden], #line-panel[hidden] { display: none; }
+.card.ol-next { border-left: 6px solid var(--accent); }
+.ol-rating input { width: 104px; flex: none; text-align: center; font-weight: 700; font-size: 18px; }
+.ol-tag {
+  flex: none; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; padding: 3px 8px; border-radius: 999px;
+  box-shadow: inset 0 0 0 2px var(--muted); color: var(--muted); white-space: nowrap;
+}
+.ol-tag.on { background: var(--good); color: var(--on-good); box-shadow: none; }
+.ol-tag.new { background: var(--accent); color: var(--on-accent); box-shadow: none; }
+.ol-tag.trap { box-shadow: inset 0 0 0 2px var(--minus); color: var(--text); vertical-align: 1px; }
+.skill-row.ol-later b { color: var(--muted); }
+.ol-mine { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0; }
+.ol-mine .link { background: none; border: 0; padding: 8px 0 8px 8px; cursor: pointer; }
+.ol-principles summary { cursor: pointer; font-weight: 700; min-height: 32px; display: flex; align-items: center; }
+.ol-principles summary::after { content: "+"; margin-left: auto; font-size: 22px; color: var(--muted); }
+.ol-principles[open] summary::after { content: "–"; }
+.ol-principles p { margin: 0; line-height: 1.45; }
+/* Three dots: watched, copied, known. Filled dots are also bigger, so it doesn't rest on color. */
+.ol-dots { display: flex; gap: 5px; align-items: center; flex: none; }
+.ol-dots i { width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--muted); }
+.ol-dots i.on { background: var(--good); box-shadow: none; transform: scale(1.2); }
+
+.ol-stages { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.ol-stages button {
+  display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 4px 6px; border: 0; border-radius: 10px;
+  background: var(--bg); color: var(--muted); font-size: 14px; font-weight: 600; cursor: pointer; white-space: nowrap;
+}
+.ol-stages button:disabled { cursor: default; }
+.ol-stages i {
+  flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 13px;
+  box-shadow: inset 0 0 0 2px var(--muted);
+}
+.ol-stages .done i { background: var(--good); color: var(--on-good); box-shadow: none; }
+.ol-stages .active { color: var(--text); box-shadow: inset 0 0 0 2px var(--accent); }
+.ol-moves { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; font-size: 16px; line-height: 1.5; }
+.ol-pair { display: inline-flex; gap: 3px; align-items: baseline; white-space: nowrap; }
+.ol-moves .num { color: var(--muted); font-size: 14px; }
+.ol-mv { padding: 0 4px; border-radius: 6px; font-weight: 600; }
+.ol-mv.ahead { color: var(--muted); font-weight: 400; }
+.ol-mv.current { background: var(--accent); color: var(--on-accent); }
+.ol-says { display: grid; gap: 8px; min-height: 84px; align-content: start; }
+.ol-says p { margin: 0; line-height: 1.45; font-size: 17px; }
+.ol-says .ol-ask { font-weight: 600; }
+.ol-says .ol-warn { border-left: 5px solid var(--minus); padding: 6px 10px; background: var(--bg); border-radius: 0 10px 10px 0; }
+.sky-openings { margin-top: 4px; }
+
 /* My sky is always a night sky, whatever the app's style. */
 body:is([data-mode="sky"], [data-mode="progress"]) :is(.board-area, .status, .straighten) { display: none; }
 body:is([data-mode="sky"], [data-mode="progress"]) .panel { width: 100%; max-height: none; }
@@ -1132,7 +1180,15 @@ button.tile.picked { box-shadow: inset 0 0 0 2px var(--text); }
   .op-move.in .op-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }  /* the book icon says it */
   .op-name { font-size: 14px; }
   .op-moves { font-size: 13px; margin-top: 0; }
-  #puzzle-panel, #coach-panel, #squares-panel, #ahead-panel, #friends-panel, #fr-body, #today-panel, #practice-panel, #drill-panel, #an-main, #an-picker { gap: 8px; }
+  #puzzle-panel, #coach-panel, #squares-panel, #ahead-panel, #friends-panel, #fr-body, #today-panel, #practice-panel, #drill-panel, #an-main, #an-picker, #openings-panel, #line-panel { gap: 8px; }
+  /* An opening line: the words and the buttons stay on the screen with the board. */
+  body[data-mode="line"] .board-area { --below: 300px; }
+  body[data-mode="line"] .status:not(.good, .bad) .status-sub, body[data-mode="line"] .ol-moves { display: none; }
+  .ol-says { min-height: 66px; }
+  .ol-says p { font-size: 16px; line-height: 1.35; }
+  .ol-stages button { font-size: 13px; min-height: 34px; }
+  .ol-stages i { width: 20px; height: 20px; }
+  .ol-stages:has(button:disabled) { display: none; }  /* in a session there's only one step, so the room goes to the words */
   .btn { min-height: 46px; padding: 10px 12px; font-size: 16px; }
   .actions, .actions.three { gap: 8px; }
   .actions.three .btn { padding: 10px 4px; font-size: 15px; }
