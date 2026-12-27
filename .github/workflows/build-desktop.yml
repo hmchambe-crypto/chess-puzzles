@@ -26,9 +26,9 @@ jobs:
       matrix:
         include:
           - os: macos-latest
-            file: Chess-Puzzles-mac.dmg
+            file: Knight-Sky-mac.dmg
           - os: windows-latest
-            file: Chess-Puzzles-windows.exe
+            file: Knight-Sky-windows.exe
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults:
@@ -47,11 +47,19 @@ jobs:
         run: npm run dist
       - name: Check that the Mac app is signed well enough to open
         if: runner.os == 'macOS'
-        run: codesign --verify --deep --strict --verbose=2 "dist/mac-arm64/Chess Puzzles.app"
+        run: codesign --verify --deep --strict --verbose=2 "dist/mac-arm64/Knight Sky.app"
+      - name: Check that the app still finds what it saved as Chess Puzzles
+        shell: bash
+        run: |
+          out=$(npx electron test/keep-data.js | grep '^{')
+          echo "$out"
+          node -e 'const o = JSON.parse(process.argv[1]); if (!/[\\/]Chess Puzzles$/.test(o.userData) || o.name !== "Knight Sky" || !o.encrypted) process.exit(1)' "$out"
+          # On a Mac the saved OpenAI key is unlocked by a keychain entry with the old name.
+          if [ "$RUNNER_OS" = "macOS" ]; then security find-generic-password -s "Chess Puzzles Safe Storage" >/dev/null; fi
       - name: Check that the app opens and stays open
         shell: bash
         run: |
-          if [ "$RUNNER_OS" = "macOS" ]; then app="dist/mac-arm64/Chess Puzzles.app/Contents/MacOS/Chess Puzzles"; else app="dist/win-unpacked/Chess Puzzles.exe"; fi
+          if [ "$RUNNER_OS" = "macOS" ]; then app="dist/mac-arm64/Knight Sky.app/Contents/MacOS/Knight Sky"; else app="dist/win-unpacked/Knight Sky.exe"; fi
           "$app" &
           pid=$!
           sleep 15
@@ -81,5 +89,8 @@ jobs:
           gh release view desktop >/dev/null 2>&1 || gh release create desktop \
             --target "$GITHUB_SHA" \
             --title "Desktop app" \
-            --notes "Chess Puzzles for Mac (Apple silicon) and Windows. See the README for how to open it the first time."
-          gh release upload desktop installers/Chess-Puzzles-mac.dmg installers/Chess-Puzzles-windows.exe --clobber
+            --notes "Knight Sky for Mac (Apple silicon) and Windows. See the README for how to open it the first time."
+          # The app was called Chess Puzzles up to 0.3.0. Copies installed then look for an update under the old file names, so those stay too.
+          cp installers/Knight-Sky-mac.dmg installers/Chess-Puzzles-mac.dmg
+          cp installers/Knight-Sky-windows.exe installers/Chess-Puzzles-windows.exe
+          gh release upload desktop installers/Knight-Sky-mac.dmg installers/Knight-Sky-windows.exe installers/Chess-Puzzles-mac.dmg installers/Chess-Puzzles-windows.exe --clobber

@@ -1,8 +1,8 @@
 {
   "name": "chess-puzzles-desktop",
-  "productName": "Chess Puzzles",
-  "version": "0.3.0",
-  "description": "Chess Puzzles as an app for Mac and Windows",
+  "productName": "Knight Sky",
+  "version": "0.4.0",
+  "description": "Knight Sky as an app for Mac and Windows",
   "private": true,
   "license": "GPL-3.0-or-later",
   "author": "hmchambe-crypto",
@@ -17,7 +17,7 @@
   },
   "build": {
     "appId": "io.github.hmchambe-crypto.chess-puzzles",
-    "files": ["main.js", "ai.js", "preload.js", "offline.html"],
+    "files": ["main.js", "keep-data.js", "ai.js", "preload.js", "offline.html"],
     "icon": "../icons/icon-512.png",
     "mac": {
       "category": "public.app-category.board-games",
@@ -25,13 +25,13 @@
       "identity": "-",
       "hardenedRuntime": false,
       "extendInfo": {
-        "NSMicrophoneUsageDescription": "Chess Puzzles listens to your questions and moves when you turn the coach's mic on."
+        "NSMicrophoneUsageDescription": "Knight Sky listens to your questions and moves when you turn the coach's mic on."
       },
-      "artifactName": "Chess-Puzzles-mac.${ext}"
+      "artifactName": "Knight-Sky-mac.${ext}"
     },
     "win": {
       "target": [{ "target": "nsis", "arch": ["x64"] }],
-      "artifactName": "Chess-Puzzles-windows.${ext}"
+      "artifactName": "Knight-Sky-windows.${ext}"
     },
     "nsis": {
       "oneClick": true,

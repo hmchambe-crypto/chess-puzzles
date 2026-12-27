@@ -54,7 +54,7 @@ export class OpenMic {
     try {
       this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
     } catch (err) {
-      throw new Error(err.name === 'NotFoundError' ? 'No microphone was found.' : 'The microphone is blocked. Allow it for Chess Puzzles in your computer’s privacy settings, then try again.');
+      throw new Error(err.name === 'NotFoundError' ? 'No microphone was found.' : 'The microphone is blocked. Allow it for Knight Sky in your computer’s privacy settings, then try again.');
     }
     this.audio = new AudioContext({ sampleRate: RATE });
     await this.audio.audioWorklet.addModule(new URL('./mic-worklet.js', import.meta.url));
