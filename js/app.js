@@ -22,6 +22,7 @@ import { SquaresMode } from './squares.js';
 import { AheadMode, loadAhead } from './ahead.js';
 import { OpeningMode, dueLines, leftLineHtml } from './opening-mode.js';
 import { openingById, replies } from './study.js';
+import { EndgameMode } from './endgame-mode.js';
 import { FriendsMode } from './friends.js';
 import { Heads } from './heads.js';
 import { AnalysisMode } from './analysis.js';
@@ -46,7 +47,7 @@ let run = 0;           // goes up on every start or reset, so older timers know 
 let busy = false;      // opponent or solution moves are playing
 let autoNextTimer = null;
 let playerColor = 'w';
-let mode = 'today';    // 'today' | 'practice' | 'puzzles' | 'drill' | 'squares' | 'ahead' | 'openings' | 'line' | 'coach' | 'friends' | 'analysis' | 'sky' | 'progress'
+let mode = 'today';    // 'today' | 'practice' | 'puzzles' | 'drill' | 'squares' | 'ahead' | 'openings' | 'line' | 'endgames' | 'endgame' | 'coach' | 'friends' | 'analysis' | 'sky' | 'progress'
 
 let session = null;    // the practice going on (js/session.js), or null when playing freely
 let freePlay = {};      // where the sun is while playing puzzles freely (see stepSun)
@@ -67,6 +68,7 @@ const realBoard = new SunbeamBoard($('board'), {
   destsFor: (sq) => {
     if (explorer.on) return explorer.destsFor(sq);
     if (mode === 'line') return openings.destsFor(sq);
+    if (mode === 'endgame') return endgames.destsFor(sq);
     if (gameMode()) return gameMode().destsFor(sq);
     if (!onPuzzle() || !puzzle || finished || busy) return [];
     const piece = chess.get(sq);
@@ -76,6 +78,7 @@ const realBoard = new SunbeamBoard($('board'), {
   onMove: (from, to) => {
     if (explorer.on) explorer.onMove(from, to);
     else if (mode === 'line') openings.onMove(from, to);
+    else if (mode === 'endgame') endgames.onMove(from, to);
     else if (gameMode()) gameMode().onMove(from, to);
     else if (onPuzzle()) onUserMove(from, to);
   },
@@ -254,6 +257,13 @@ const openings = new OpeningMode({
     coach.newGame({ book: o.id, side: o.side });
     return true;
   },
+});
+const endgames = new EndgameMode({
+  ...ctx,
+  gameRating,
+  openLesson: () => { session = null; stepBusy = false; setMode('endgame'); },
+  openPage: () => setMode('endgames'),
+  restBoard: () => showBoardAtRest(),
 });
 const games = new GameAnalyzer({
   getState: () => state,
@@ -775,6 +785,7 @@ function waitingGames() {
   const list = friends.waiting().map((g) => ({ ...g, act: 'friend-game' }));
   if (coach.playing()) list.push({ title: 'Your game with the coach', note: `Move ${Math.floor(state.coach.game.moves.length / 2) + 1}`, act: 'coach-game' });
   list.push({ title: 'Openings', note: openings.nextNote(), act: 'openings' });
+  list.push({ title: 'Endgames', note: endgames.nextNote(), act: 'endgames' });
   return list;
 }
 
@@ -815,6 +826,7 @@ function renderPractice() {
     learn, state, shown: practice.shown, note: practice.note,
     studying: waiting ? `Looking through ${waiting === 1 ? 'your last game' : `your last ${waiting} games`} for more…` : '',
     openings: openings.nextNote(),
+    endgames: endgames.nextNote(),
   });
   showStatus('Your weak spots', learn.weakSpots().length ? summary() : 'Nothing found yet. These are good ones to start with.', '');
   const example = list.find((w) => w.id === practice.shown)?.example;
@@ -855,6 +867,7 @@ const act = {
   ahead: () => { session = null; setMode('ahead'); },
   openings: () => { session = null; openings.show(null); setMode('openings'); },
   opening: (id) => { session = null; openings.show(id); setMode('openings'); },
+  endgames: () => { session = null; setMode('endgames'); },
   weak: (id) => { practice.shown = practice.shown === id ? '' : id; renderPractice(); },
   star: (id) => { skyShown = skyShown === id ? null : id; renderSky(); },
   'coach-game': () => setMode('coach'),
@@ -892,6 +905,14 @@ function bindPages() {
   document.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-line]');
     if (btn) { session = null; openings.start(btn.dataset.line); }
+  });
+  // A button anywhere that leads to endgame practice: data-endgame="queen" opens that lesson, and with no id, the list.
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-endgame]');
+    if (!btn) return;
+    session = null;
+    if (btn.dataset.endgame) endgames.start(btn.dataset.endgame);
+    else setMode('endgames');
   });
   $('toast').addEventListener('click', () => { $('toast').hidden = true; });
 }
@@ -1228,6 +1249,8 @@ const PAGES = {
   ahead: { tab: null, enter: () => ahead.enter(), leave: () => ahead.leave() },
   openings: { tab: 'practice', enter: () => openings.enterPage(), leave: () => openings.leavePage() },
   line: { tab: null, enter: () => openings.enterLine(), leave: () => openings.leaveLine() },
+  endgames: { tab: 'practice', enter: () => endgames.enterPage(), leave: () => endgames.leavePage() },
+  endgame: { tab: null, enter: () => endgames.enterLesson(), leave: () => endgames.leaveLesson() },
   coach: { tab: 'play', enter: () => coach.enter(), leave: () => coach.leave() },
   friends: { tab: 'play', enter: () => friends.enter(), leave: () => friends.leave() },
   analysis: { tab: 'play', enter: () => analysis.enter(), leave: () => analysis.leave() },
@@ -1235,7 +1258,7 @@ const PAGES = {
   progress: { tab: 'progress', enter: () => { $('progress-panel').hidden = false; renderProgress(); showStatus('Progress', '', ''); }, leave: () => { $('progress-panel').hidden = true; } },
 };
 /** Pages that need the room more than a phone needs an idle board. */
-const NO_BOARD = ['practice', 'openings'];
+const NO_BOARD = ['practice', 'openings', 'endgames'];
 
 /** The tab that is lit: for a puzzle or drill, the one it was started from. */
 function tabOf(m) {
