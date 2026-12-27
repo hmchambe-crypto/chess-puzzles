@@ -12,11 +12,14 @@ const LEVEL_POINTS = [1, 4, 8, 13, 20];    // skill points needed for levels 1 t
 const FADE_AFTER = [3, 5, 7, 14, 21];      // days without practice before a skill at each level fades
 const REST_DAYS = 2;                       // a week can skip this many days without breaking the streak
 const RECENT = 60 * DAY;                   // how far back weak spots look
-const LIMITS = { back: 300, log: 500, games: 80, days: 500 };
+const LIMITS = { back: 300, log: 500, games: 80, days: 500, landed: 500 };
 /** Practiced first by someone the app knows nothing about yet. */
 const FIRST = ['loose', 'safe', 'fork', 'mate1', 'threat', 'pin', 'backrank'];
 
 export const LEVEL_MAX = 5;
+/** Tactics landed in real games that earn a skill, and the skills that can be earned that way. */
+export const LAND_GOAL = 10;
+export const LANDABLE = ['fork', 'pin', 'skewer', 'discovered', 'loose', 'combo', 'passed', 'mate1', 'backrank', 'mate2', 'mate3'];
 const SQUARE_KNOWN = 3;  // right answers in a row, roughly
 
 const FRESH = {
@@ -30,6 +33,8 @@ const FRESH = {
   // Opening lessons (js/opening-mode.js). mine: ids of the openings being learned. rating: the game rating typed in, or null.
   // lines: line id -> { st: 1 watched, 2 copied, 3 known from memory, step: place in BACK_AFTER, due, n: times tried from memory, at }
   openings: { mine: [], rating: null, at: 0, lines: {} },
+  landed: {},   // game id -> { at, t: { fork: 2, pin: 1 } }: tactics the player landed in that game (js/review.js)
+  earned: {},   // skill id -> when its tactic had been landed LAND_GOAL times in games
   trend: {},    // '2026-12-25' -> { at, puzzle: 1450, blitz: 480, … }: each rating at the end of that day (js/trends.js)
 };
 
@@ -68,6 +73,7 @@ export class Learn {
     if (d.log.length > LIMITS.log) d.log.splice(0, d.log.length - LIMITS.log);
     trim(d.games, LIMITS.games, (g) => g.at);
     trim(d.back, LIMITS.back, (b) => (b.done ? 0 : 1e15) + b.at);
+    if (d.landed) trim(d.landed, LIMITS.landed, (g) => g.at);
     this.saveState();
     this.onChange();
     this.sendSoon();
@@ -383,6 +389,43 @@ export class Learn {
     for (const key of Object.keys(d.back)) if (d.back[key].p?.own?.game === id) d.back[key] = { done: true, gone: true, at: Date.now() };
   }
 
+  // ---------- Tactics landed in games ----------
+
+  /** How often each tactic has been landed in games: { fork: 3, … }. */
+  landedCounts() {
+    const out = {};
+    for (const g of Object.values(this.d.landed || {})) for (const [id, n] of Object.entries(g.t || {})) out[id] = (out[id] || 0) + n;
+    return out;
+  }
+
+  /** One row per skill that can be earned in games: [{ id, name, n, goal, earned: when, or 0 }]. */
+  landed() {
+    const counts = this.landedCounts();
+    return LANDABLE.map((id) => ({ id, name: skill(id).name, n: counts[id] || 0, goal: LAND_GOAL, earned: this.d.earned?.[id] || 0 }));
+  }
+
+  /**
+   * Saves the tactics landed in one reviewed game, replacing an earlier review of the same game, so nothing counts twice.
+   * counts: { fork: 2, … }. Returns the skills this earned: [{ id, name, n }].
+   */
+  landedIn(gameId, counts, now = Date.now()) {
+    const { d } = this;
+    d.landed ||= {};
+    d.earned ||= {};
+    const t = Object.fromEntries(Object.entries(counts).filter(([id, n]) => LANDABLE.includes(id) && n > 0));
+    const old = d.landed[gameId];
+    if (JSON.stringify(old?.t || {}) === JSON.stringify(t)) return [];
+    // An empty entry stays, so the other device learns that the earlier count is gone.
+    d.landed[gameId] = { at: now, t };
+    const total = this.landedCounts();
+    const won = LANDABLE.filter((id) => !d.earned[id] && (total[id] || 0) >= LAND_GOAL).map((id) => ({ id, name: skill(id).name, n: total[id] }));
+    for (const w of won) d.earned[w.id] = now;
+    this.save();
+    // The badges listen for this (js/badges.js).
+    for (const w of won) document.dispatchEvent(new CustomEvent('skill-earned', { detail: w }));
+    return won;
+  }
+
   // ---------- Account ----------
 
   start() {
@@ -447,7 +490,7 @@ export class Learn {
 /** Puts two copies together: the newest of each part, and everything that only one has. */
 export function merge(a, b) {
   const out = structuredClone({ ...FRESH, ...a });
-  for (const key of ['skills', 'back', 'games', 'squares']) {
+  for (const key of ['skills', 'back', 'games', 'squares', 'landed']) {
     for (const [id, v] of Object.entries(b[key] || {})) if (!out[key][id] || v.at > out[key][id].at) out[key][id] = v;
   }
   for (const [day, n] of Object.entries(b.days || {})) out.days[day] = Math.max(out.days[day] || 0, n);
@@ -456,6 +499,8 @@ export function merge(a, b) {
     const mine = (out.trend ||= {})[day];
     out.trend[day] = !mine ? r : r.at > mine.at ? { ...mine, ...r } : { ...r, ...mine };
   }
+  // A skill earned on either device stays earned, from the first time.
+  for (const [id, at] of Object.entries(b.earned || {})) out.earned[id] = Math.min(out.earned[id] || at, at);
   // The ladder carries on from the device that played last, and the record is the best of both.
   const best = Math.max(out.ahead?.best || 0, b.ahead?.best || 0);
   if (b.ahead && !(out.ahead?.at >= b.ahead.at)) out.ahead = structuredClone(b.ahead);

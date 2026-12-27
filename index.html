@@ -222,6 +222,14 @@
             <button class="btn" id="an-flip" aria-label="Turn the board around">⇅</button>
           </div>
 
+          <div id="an-rev">
+            <div class="an-row an-big" id="an-big" hidden>
+              <button class="btn" id="an-big-prev" aria-label="Back to the big moment before"><span aria-hidden="true">⏪</span> Big moment</button>
+              <button class="btn" id="an-big-next" aria-label="On to the next big moment">Big moment <span aria-hidden="true">⏩</span></button>
+            </div>
+            <div class="card an-move" id="an-move" hidden></div>
+          </div>
+
           <div class="card" id="an-ask-card">
             <div class="an-head"><h3>Ask the coach</h3><div class="an-head-btns"><button class="btn" id="an-mic" aria-pressed="false" hidden>🎙 Mic off</button><button class="btn" id="an-voice" aria-pressed="true">🔊 Voice on</button></div></div>
             <div class="an-ask" id="an-ask"></div>
@@ -240,7 +248,7 @@
           <div class="card">
             <h3 id="an-title"></h3>
             <div class="moves" id="an-moves" aria-label="Moves"></div>
-            <button class="btn wide" id="an-check">Find the mistakes</button>
+            <button class="btn primary wide" id="an-check">Review this game</button>
             <div class="review" id="an-report" hidden></div>
             <div class="an-puzzles" id="an-puzzles" hidden></div>
             <button class="btn wide" id="an-clear" hidden>Remove my tries</button>
