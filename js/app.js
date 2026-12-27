@@ -1344,7 +1344,7 @@ async function init() {
   bindSettings();
   bindRating();
   bindKeys();
-  coachAI.bindSettings((connected) => analysis.setAI(connected));
+  coachAI.bindSettings((connected) => { analysis.setAI(connected); coach.live.setAI(connected); });
   checkForUpdate();
   bindLinks();
   bindPages();

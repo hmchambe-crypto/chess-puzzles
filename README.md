@@ -56,6 +56,9 @@ and can be added to the iPad Home Screen like a normal app.
   - Captured pieces and the points difference under the board, and a bar showing who's winning (can be switched off)
   - **Openings:** under the status you see the opening or defense being played, and whether each side's last move was a book move.
     Book moves have a small book in the move list. It works in games with friends too
+  - **Live coach:** switched on with one tap before or during a game. After your move it says what the move did, what it allowed and what was better; after the
+    coach's reply it says what that move is up to, warns you when a piece can be taken, and nudges you when there is a chance, tying it to your
+    weak spots. It reads aloud and needs no microphone. A timed game with the live coach on is practice and doesn't change your rating.
   - **The idea:** for any move, yours or the coach's, plays out on the board why it was bad,
     the threat it stopped, what it threatens, or the likely next moves
   - **Review game:** marks every move (book, ★ best, ✓ good, ?! inaccuracy, ? mistake, ?? blunder), draws a graph of the game
@@ -100,6 +103,8 @@ The desktop app is a window that shows this same app, so it always has the newes
 - **Ask the coach anything.** In Settings, under Coach AI, connect your own OpenAI API key. The Analyze screen then gets a box for typing any question.
   The chess facts still come from the engine: the AI is given them, can ask the engine for more, and its answer is checked against the board before it is shown.
   The key is saved encrypted on your computer, is sent only to OpenAI, and OpenAI bills your account for each question. The web app never talks to an AI.
+- **The live coach in your AI's words.** With an AI connected, the live coach's comments in coach games are put in the AI's words, using the same engine facts
+  and your training plan, and you can type or say a question during the game. A comment that names a square or move the engine didn't give is thrown away.
 - **Talk to the coach.** With an AI connected, the Analyze screen has a mic button. Turn it on and just talk: say a move ("knight f3") and it is played,
   ask anything else and the coach answers aloud. Only what you say is sent to OpenAI to be turned into text, never the silence in between,
   and the mic stops listening while the coach is talking.

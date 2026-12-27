@@ -147,6 +147,16 @@
 
       <div id="coach-panel" hidden>
         <div class="card lesson" id="coach-lesson" hidden></div>
+        <div class="card live" id="coach-live-card">
+          <div class="an-head"><h3>🎓 Live coach</h3><div class="an-head-btns"><button class="btn" id="live-mic" aria-pressed="false" hidden>🎙 Mic off</button><button class="btn" id="live-voice" aria-pressed="true" hidden>🔊 Voice on</button><button class="btn" id="live-toggle" aria-pressed="true" aria-label="Live coach">On</button></div></div>
+          <div class="live-says" id="live-says" aria-live="polite"></div>
+          <p class="note" id="live-rated" hidden>Practice game: with the live coach on, it won’t change your rating.</p>
+          <form class="ai-row" id="live-ask" hidden>
+            <input class="field" id="live-q" aria-label="Ask the coach anything" placeholder="Ask the coach about this position" autocomplete="off" maxlength="300" required>
+            <button class="btn primary" id="live-send">Ask</button>
+          </form>
+          <p class="note" id="live-note" hidden></p>
+        </div>
         <div class="card" id="coach-game" hidden>
           <div class="actions three">
             <button class="btn" id="coach-hint">Hint</button>
@@ -201,7 +211,9 @@
           <h3>Time</h3>
           <div class="times" id="coach-time"></div>
           <p class="note" id="coach-time-note"></p>
-          <label class="row"><span>Coach tips after each move</span><input type="checkbox" id="coach-tips"></label>
+          <label class="row"><span>🎓 Live coach</span><input type="checkbox" id="coach-live"></label>
+          <p class="note" id="coach-live-note"></p>
+          <label class="row"><span>Short tips after each move</span><input type="checkbox" id="coach-tips"></label>
           <button class="btn primary wide" id="coach-start">Start game</button>
         </div>
       </div>
