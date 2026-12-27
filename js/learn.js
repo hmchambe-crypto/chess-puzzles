@@ -504,6 +504,8 @@ export function merge(a, b) {
     for (const [k, v] of Object.entries(b.feats)) if (k !== 'keys') mine[k] = Math.max(mine[k] || 0, v);
     mine.keys = [...new Set([...(mine.keys || []), ...(b.feats.keys || [])])].slice(-400);
   }
+  // The league (js/leagues.js) carries on from the device that has seen the latest week.
+  if (b.league && !(out.league && (out.league.week > b.league.week || (out.league.week === b.league.week && out.league.at >= b.league.at)))) out.league = structuredClone(b.league);
   const have = new Set(out.log.map((e) => e.id));
   out.log = [...out.log, ...(b.log || []).filter((e) => !have.has(e.id))].sort((x, y) => x.at - y.at);
   return out;
