@@ -4,11 +4,13 @@
 // connection) needs a new download, and its version is desktop/package.json.
 
 const DOWNLOADS = 'https://github.com/hmchambe-crypto/chess-puzzles/releases/';
-const FILES = { darwin: 'download/desktop/Chess-Puzzles-mac.dmg', win32: 'download/desktop/Chess-Puzzles-windows.exe' };
+const FILES = { darwin: 'download/desktop/Knight-Sky-mac.dmg', win32: 'download/desktop/Knight-Sky-windows.exe' };
 const HOW = {
-  darwin: 'Open the download and drag Chess Puzzles to Applications, replacing the old one.',
-  win32: 'Close Chess Puzzles, then run the download.',
+  darwin: 'Open the download and drag Knight Sky to Applications, replacing the old one.',
+  win32: 'Close the app, then run the download.',
 };
+// Before 0.4.0 the app was called Chess Puzzles, so on a Mac the new one lands beside it.
+const RENAMED = 'Open the download and drag Knight Sky to Applications. It is a new app with your data kept, so delete the old Chess Puzzles app afterwards.';
 const LATER = 'desktop-update-later';  // the version someone asked not to be told about again
 
 const $ = (id) => document.getElementById(id);
@@ -34,7 +36,7 @@ export async function checkForUpdate() {
   }
   if (!newer(latest, mine) || localStorage.getItem(LATER) === latest) return;
   const { platform } = globalThis.desktop;
-  $('update-how').textContent = HOW[platform] || '';
+  $('update-how').textContent = platform === 'darwin' && newer('0.4.0', mine) ? RENAMED : HOW[platform] || '';
   $('update-get').href = DOWNLOADS + (FILES[platform] || 'tag/desktop');
   $('update-later').addEventListener('click', () => {
     localStorage.setItem(LATER, latest);
