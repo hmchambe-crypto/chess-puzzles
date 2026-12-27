@@ -128,18 +128,20 @@ function summaryHtml({ better, next, week }) {
 }
 
 /** The ratings there is something to show for, with where each stands: [{ kind, name, series, last, change }]. */
-function ratingRows(d, now) {
-  return RATING_KINDS.map(([kind, name]) => {
-    const series = ratingSeries(d, kind);
-    return { kind, name, series, last: series.at(-1)?.v ?? null, change: ratingChange(series, now, 30) };
-  }).filter((r) => r.series.length);
+function ratingRows(d, now, extra = []) {
+  const own = RATING_KINDS.map(([kind, name]) => ({ kind, name, series: ratingSeries(d, kind) }));
+  // Ratings brought over from Chess.com or Lichess (js/importer.js) come after the app's own.
+  return [...own, ...extra].filter((r) => r.series.length)
+    .map((r) => ({ ...r, last: r.series.at(-1).v, change: ratingChange(r.series, now, 30) }));
 }
 
 function ratingChart(W, row, goal, now) {
   const today = new Date(now).setHours(12, 0, 0, 0);
   const first = row.series[0].t;
-  const start = Math.max(Math.min(first, today - (MIN_DAYS - 1) * DAY), today - (SHOWN_DAYS - 1) * DAY);
-  const shown = row.series.filter((p) => p.t >= start);
+  let start = Math.max(Math.min(first, today - (MIN_DAYS - 1) * DAY), today - (SHOWN_DAYS - 1) * DAY);
+  let shown = row.series.filter((p) => p.t >= start);
+  // Nothing that recent (imported games from a while ago): show where the line ended.
+  if (!shown.length) { shown = row.series.slice(-30); start = shown[0].t; }
   const values = [...shown.map((p) => p.v), ...(goal ? [goal] : [])];
   const lo = Math.min(...values), hi = Math.max(...values);
   const pad = Math.max(20, (hi - lo) * 0.12);
@@ -153,7 +155,7 @@ function ratingChart(W, row, goal, now) {
 }
 
 function ratingsHtml(rows, kind, goal) {
-  if (!rows.length) return '<div class="card"><h3>Ratings</h3><p class="note">Your ratings show up here once you’ve chosen a puzzle rating or played a timed game.</p></div>';
+  if (!rows.length) return '<div class="card"><h3>Ratings</h3><p class="note">Your ratings show up here once you’ve chosen a puzzle rating, played a timed game, or brought your games over from Chess.com or Lichess.</p></div>';
   const row = rows.find((r) => r.kind === kind);
   const game = kind !== 'puzzle';
   const toGo = goal - row.last;
@@ -209,13 +211,14 @@ function fill(panel, name, html) {
 
 /** Draws the page. `kind` is the rating whose chart is open; returns the one that was shown. */
 /** badges: the Badges card (cardHtml in js/badges.js). */
-export function renderProgress({ learn, state, kind, badges = '', now = Date.now() }) {
+export function renderProgress({ learn, state, kind, extra = [], imported = '', badges = '', now = Date.now() }) {
   const panel = $('progress-panel');
   const d = learn.d;
   const words = summary(learn, now);
-  const rows = ratingRows(d, now);
-  // Rapid and blitz are what the goal is about, so they come first when they're followed.
-  const shown = rows.find((r) => r.kind === kind)?.kind || ['rapid', 'blitz'].find((k) => rows.some((r) => r.kind === k)) || rows[0]?.kind;
+  const rows = ratingRows(d, now, extra);
+  // Rapid and blitz are what the goal is about, so they come first when they're followed: where most games are played, then here.
+  const first = [...extra.map((r) => r.kind).filter((k) => /:(rapid|blitz)$/.test(k)), 'rapid', 'blitz'];
+  const shown = rows.find((r) => r.kind === kind)?.kind || first.find((k) => rows.some((r) => r.kind === k)) || rows[0]?.kind;
   const goal = state.settings.goal;
   const weeks = weekly(d, now);
   const games = recentGames(d);
@@ -227,6 +230,8 @@ export function renderProgress({ learn, state, kind, badges = '', now = Date.now
       <p class="note">Next to the 7 days before. “Costly moves” are the ones in your games that gave something away or missed a clear chance.</p></div>
     ${ratingsHtml(rows, shown, goal)}
     ${badges}
+    <div class="card today-game"><span><b>Games from Chess.com or Lichess</b><small>${esc(imported || 'Bring your games and ratings over with your username')}</small></span>
+      <button class="btn" data-act="import">Open</button></div>
     <div class="card"><h3>Puzzles finished each week</h3><div class="chart" data-chart="weeks"></div>
       <h3>Right first try</h3><div class="chart" data-chart="right"></div>
       ${weeks.some((w) => w.tries) ? '' : '<p class="note">How often you get puzzles right first try shows up here, week by week.</p>'}</div>

@@ -12,6 +12,9 @@ import * as sessions from './session.js';
 import * as pages from './pages.js';
 import * as report from './report.js';
 import { Badges } from './badges.js';
+import * as gameStore from './game-store.js';
+import { ImportPage } from './import-page.js';
+import { SITES, ratingLines, importedRating } from './importer.js';
 import { DrillMode } from './drills.js';
 import { Explorer } from './explorer.js';
 import { GameAnalyzer } from './games.js';
@@ -26,6 +29,7 @@ import { openingById, replies } from './study.js';
 import { FriendsMode } from './friends.js';
 import { Heads } from './heads.js';
 import { AnalysisMode } from './analysis.js';
+import { HistoryMode } from './history.js';
 import * as coachAI from './coach-ai.js';
 import { checkForUpdate } from './desktop-update.js';
 import * as online from './online.js';
@@ -48,7 +52,7 @@ let run = 0;           // goes up on every start or reset, so older timers know 
 let busy = false;      // opponent or solution moves are playing
 let autoNextTimer = null;
 let playerColor = 'w';
-let mode = 'today';    // 'today' | 'practice' | 'puzzles' | 'drill' | 'squares' | 'ahead' | 'openings' | 'line' | 'coach' | 'friends' | 'analysis' | 'sky' | 'progress' | 'badges'
+let mode = 'today';    // 'today' | 'practice' | 'puzzles' | 'drill' | 'squares' | 'ahead' | 'openings' | 'line' | 'coach' | 'friends' | 'analysis' | 'sky' | 'progress' | 'badges' | 'import'
 
 let session = null;    // the practice going on (js/session.js), or null when playing freely
 let freePlay = {};      // where the sun is while playing puzzles freely (see stepSun)
@@ -62,6 +66,8 @@ const onPuzzle = () => mode === 'puzzles' || mode === 'today';
 
 /** The mode that plays whole games, if one is showing. */
 const gameMode = () => ({ coach, friends, analysis })[mode];
+/** Is this one of the screens under Play? */
+const playPage = () => PAGES[mode].tab === 'play';
 
 const realBoard = new SunbeamBoard($('board'), {
   pieceUrl: (code) => themes.pieceUrl(state.settings.pieces, code),
@@ -194,9 +200,21 @@ const ctx = {
   },
   // Finished games
   gameOver: (game) => { keepGame(game); games.add(game); badges.gameOver(game); },
-  gameReopened: (id) => { state.library = (state.library || []).filter((g) => g.id !== id); games.remove(id); },
+  gameReopened: (id) => { state.library = (state.library || []).filter((g) => g.id !== id); games.remove(id); gameStore.removeGame(id).catch(() => {}); },
   finishedGames,
-  analyze: (game) => { analysis.open(game); setMode('analysis'); if (game?.id && game.result) learn.feat('reviewed', game.id); },
+  analyze: (game) => {
+    analysis.open(game);
+    if (game.flip) { analysis.flipped = true; analysis.save(); }  // someone else's game, seen from their side
+    setMode('analysis');
+    if (game?.id && game.result && !game.flip) learn.feat('reviewed', game.id);
+  },
+  // The Games screen
+  gameList,
+  openGames: () => setMode('history'),
+  openFriends: () => setMode('friends'),
+  restBoard: () => showBoardAtRest(),
+  signedIn: async () => online.available && online.remembered() && Boolean(await online.userId().catch(() => null)),
+  friendsList: async () => { if (!friends.data) await friends.refresh({ quiet: true }); return friends.data?.friends || []; },
   lesson: (id) => ({ found: games.summary(id), progress: games.waiting(id) ? games.progress.get(id) || 0 : null, opening: openingNote(id) }),
   // A coach game that practices an opening: the coach's next move from its lines, or null once the game has left them.
   bookReply: (id, moves) => {
@@ -207,9 +225,30 @@ const ctx = {
   tryAgain: (id, home) => tryAgain(id, home),
 };
 
-/** Finished games are kept on the device, newest first, for the analysis board. */
+/** Games that weren't played here: brought over from another site, or pasted on the analysis board. */
+const imported = (id) => Object.values(SITES).some((s) => String(id).startsWith(s.prefix));
+const played = (g) => g.result && !imported(g.id) && !String(g.id).startsWith('pasted-');
+
+/** A finished game as the game store keeps it (js/game-store.js). Games with friends have ids from the server. */
+const storeRecord = ({ id, startFen, moves, color, vs, result, at }) => ({
+  id, at, src: vs === 'the coach' ? 'coach' : 'friend', moves, color, vs, result,
+  ...(startFen && startFen !== new Chess().fen() ? { startFen } : {}),
+});
+
+/** Finished games are kept on the device, newest first: the latest 60 for the analysis board, and all of them in the game store. */
 function keepGame({ id, startFen, moves, color, vs, result }) {
-  state.library = [{ id, startFen, moves, color, vs, result, at: Date.now() }, ...(state.library || []).filter((g) => g.id !== id)].slice(0, 60);
+  if (imported(id)) return;  // already in the game store, with more about it
+  const game = { id, startFen, moves, color, vs, result, at: Date.now() };
+  state.library = [game, ...(state.library || []).filter((g) => g.id !== id)].slice(0, 60);
+  store.save(state);
+  if (played(game)) gameStore.putGames([storeRecord(game)]).catch(() => {});
+}
+
+/** Games finished before the game store existed are copied into it, once. */
+async function fillGameStore() {
+  if (state.stored || !(await gameStore.available())) return;
+  await gameStore.putGames((state.library || []).filter(played).map(storeRecord));
+  state.stored = true;
   store.save(state);
 }
 
@@ -224,6 +263,26 @@ function finishedGames() {
   }));
 }
 
+/**
+ * This device's finished games for the Games screen, newest first: { games, more }.
+ * A game is { id, at, src: 'coach' | 'friend' | …, startFen, moves, color, vs, result }.
+ * src narrows it to one kind, before to games that ended earlier than that time.
+ */
+async function gameList({ src, limit = 30, before } = {}) {
+  const all = new Map();
+  // The game store has every finished game, also the ones brought over from Chess.com or Lichess.
+  const kept = await gameStore.listGames({ src, before, limit: limit + 1 }).catch(() => []);
+  for (const g of kept) all.set(g.id, g);
+  // Games the store may not have yet: finished on another device, or before the store existed.
+  for (const g of [coach.forAnalysis(), ...friends.finished(), ...(state.library || [])]) {
+    if (!g?.result || all.has(g.id)) continue;
+    const game = { ...g, src: g.src || (g.vs === 'the coach' ? 'coach' : 'friend') };
+    if ((!src || game.src === src) && (!before || game.at < before)) all.set(g.id, game);
+  }
+  const games = [...all.values()].sort((a, b) => b.at - a.at);
+  return { games: games.slice(0, limit), more: games.length > limit };
+}
+
 /** For the card after a game: where it left an opening the player is learning. */
 function openingNote(id) {
   const g = [coach.forAnalysis(), ...friends.finished(), ...(state.library || [])].find((x) => x?.id === id);
@@ -236,7 +295,8 @@ function gameRating() {
   const typed = learn.openings.rating;
   if (typed) return { rating: typed, here: null };
   const here = ['rapid', 'blitz', 'classical', 'daily', 'bullet'].find((k) => friends.rating(k) !== null);
-  return { rating: here ? friends.rating(here) : null, here: here || null };
+  // Failing that, the rating from games brought over from Chess.com or Lichess.
+  return { rating: here ? friends.rating(here) : importedRating(state.imports), here: here || null };
 }
 
 const coach = new CoachMode(ctx);
@@ -246,11 +306,14 @@ const friends = new FriendsMode(ctx);
 badges = new Badges({
   learn,
   getState: () => state,
-  gameRating: () => Math.max(0, ...['daily', 'bullet', 'blitz', 'rapid', 'classical'].map((k) => friends.rating(k) || 0)),
+  // The best of the ratings earned here and the ones brought over from Chess.com or Lichess.
+  gameRating: () => Math.max(0, ...['daily', 'bullet', 'blitz', 'rapid', 'classical'].map((k) => friends.rating(k) || 0),
+    ...Object.values(state.imports || {}).flatMap((sum) => Object.values(sum?.now || {})).filter(Number.isFinite)),
   open: () => { session = null; stepBusy = false; setMode('badges'); },
   sound: () => eventSound('win'),
 });
 const analysis = new AnalysisMode(ctx);
+const pastGames = new HistoryMode(ctx);
 const explorer = new Explorer({ board: realBoard, playSound: moveSound });
 const drills = new DrillMode({ ...ctx, explorer });
 const ahead = new AheadMode({ ...ctx, explorer });
@@ -267,6 +330,20 @@ const openings = new OpeningMode({
     coach.newGame({ book: o.id, side: o.side });
     return true;
   },
+});
+const importPage = new ImportPage({
+  get state() { return state; },
+  save: () => store.save(state),
+  setStatus: showStatus,
+  study: (game) => games.add({ id: game.id, startFen: game.startFen, moves: game.moves, color: game.color, vs: game.vs, result: game.result, at: game.at }),
+  waiting: (id) => games.waiting(id),
+  analyze: (g) => {
+    const won = g.result === 'draw' ? '1/2-1/2' : (g.result === 'win') === (g.color === 'w') ? '1-0' : '0-1';
+    analysis.open({ title: `You against ${g.vs}`, startFen: g.startFen, moves: g.moves, me: g.color, id: g.id, pasted: { white: g.white?.name || '', black: g.black?.name || '', result: won } });
+    setMode('analysis');
+  },
+  openGames: () => setMode('history'),
+  changed: () => { ratingShown = null; },  // the Progress page opens on the rating that just came over
 });
 const games = new GameAnalyzer({
   getState: () => state,
@@ -853,7 +930,11 @@ function noteRatings() {
 
 function renderProgress() {
   noteRatings();
-  ratingShown = report.renderProgress({ learn, state, kind: ratingShown, badges: badges.cardHtml() });
+  const sums = Object.entries(state.imports || {}).filter(([site]) => SITES[site]);
+  ratingShown = report.renderProgress({
+    learn, state, kind: ratingShown, extra: ratingLines(state.imports), badges: badges.cardHtml(),
+    imported: sums.map(([site, sum]) => `${SITES[site].name}: ${sum.count.toLocaleString()} game${sum.count === 1 ? '' : 's'}`).join(' · '),
+  });
 }
 
 /** What the buttons on these pages do, by their data-act. */
@@ -873,6 +954,7 @@ const act = {
   badges: () => setMode('badges'),
   progress: () => setMode('progress'),
   'coach-game': () => setMode('coach'),
+  import: () => { session = null; setMode('import'); },
   'friend-game': (id) => { friends.openLink({ game: id }); setMode('friends'); },
 };
 
@@ -1247,12 +1329,14 @@ const PAGES = {
   coach: { tab: 'play', enter: () => coach.enter(), leave: () => coach.leave() },
   friends: { tab: 'play', enter: () => friends.enter(), leave: () => friends.leave() },
   analysis: { tab: 'play', enter: () => analysis.enter(), leave: () => analysis.leave() },
+  history: { tab: 'play', enter: () => pastGames.enter(), leave: () => pastGames.leave() },
   sky: { tab: 'sky', enter: () => { $('sky-panel').hidden = false; renderSky(); showStatus('My sky', '', ''); }, leave: () => { $('sky-panel').hidden = true; } },
   progress: { tab: 'progress', enter: () => { $('progress-panel').hidden = false; renderProgress(); showStatus('Progress', '', ''); }, leave: () => { $('progress-panel').hidden = true; } },
   badges: { tab: 'progress', enter: () => { $('badges-panel').hidden = false; badges.render(); showStatus('Badges', '', ''); }, leave: () => { $('badges-panel').hidden = true; } },
+  import: { tab: 'progress', enter: () => importPage.enter(), leave: () => importPage.leave() },
 };
 /** Pages that need the room more than a phone needs an idle board. */
-const NO_BOARD = ['practice', 'openings'];
+const NO_BOARD = ['practice', 'openings', 'history'];
 
 /** The tab that is lit: for a puzzle or drill, the one it was started from. */
 function tabOf(m) {
@@ -1283,10 +1367,10 @@ function setMode(next) {
   if (gameMode()) state.settings.play = next;
   store.save(state);
   for (const btn of document.querySelectorAll('#mode-tabs button')) btn.setAttribute('aria-selected', String(btn.dataset.tab === tab));
-  $('play-switch').hidden = !gameMode();
+  $('play-switch').hidden = !playPage();
   document.querySelector('#play-switch [data-mode="friends"]').hidden = !online.available;
   for (const btn of document.querySelectorAll('#play-switch button')) btn.classList.toggle('active', btn.dataset.mode === next);
-  $('puzzle-stats').hidden = Boolean(gameMode());
+  $('puzzle-stats').hidden = playPage();
   if (next !== 'practice' && next !== 'sky') practice.note = null;
   applyCoords();
   PAGES[next].enter();
@@ -1364,6 +1448,8 @@ async function init() {
   checkForUpdate();
   bindLinks();
   bindPages();
+  $('an-import').addEventListener('click', () => act.import());
+  fillGameStore().catch((err) => console.warn('No game store', err));
   $('mode-tabs').addEventListener('click', (e) => {
     const btn = e.target.closest('button');
     if (btn) openTab(btn.dataset.tab);
