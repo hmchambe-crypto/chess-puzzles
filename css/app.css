@@ -577,7 +577,7 @@ body:is(.coach-board, [data-mode="puzzles"], [data-mode="today"]) .material {
 .sound-list .btn::before { content: "▶"; font-size: 11px; margin-right: 8px; color: var(--accent); }
 
 /* ---------- Mode panels ---------- */
-#puzzle-panel, #coach-panel, #squares-panel, #ahead-panel, #friends-panel, #fr-body, #today-panel, #practice-panel, #drill-panel, #an-main, #an-picker { display: flex; flex-direction: column; gap: 12px; }
+#puzzle-panel, #coach-panel, #squares-panel, #ahead-panel, #friends-panel, #fr-body, #today-panel, #practice-panel, #drill-panel, #an-main, #an-picker, #history-panel { display: flex; flex-direction: column; gap: 12px; }
 .card { background: var(--surface); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
 .card h3 { margin: 4px 0 0; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
 .card .row { background: var(--bg); margin: 0; }
@@ -772,6 +772,20 @@ body:is(.coach-board, [data-mode="puzzles"], [data-mode="today"]) .material {
 .fr-code { user-select: all; -webkit-user-select: all; letter-spacing: .08em; color: var(--text); }
 .fr-offer { margin: 0; font-weight: 600; }
 #fr-body summary { cursor: pointer; padding: 10px 0; color: var(--muted); }
+/* The Games screen. Won is blue and lost is yellow, as everywhere else, and the words say it too. */
+.hi-row.win { border-left-color: var(--good); }
+.hi-row.loss { border-left-color: var(--bad); }
+.hi-row.draw { border-left-color: var(--muted); }
+.hi-row b { overflow-wrap: anywhere; }
+.hi-row .hi-result { color: var(--text); font-weight: 600; }
+.hi-row .hi-tags { font-size: 13px; }
+.hi-kinds { flex-wrap: wrap; }
+.hi-kinds button { flex: 1 0 auto; padding: 8px 12px; }
+.hi-ratings { grid-template-columns: repeat(auto-fit, minmax(60px, 1fr)); }
+.hi-record { margin: 0; }
+.hi-record .won { color: var(--good); }
+.hi-record .lost { color: var(--bad); }
+
 /* With no game open, a phone or upright iPad has better uses for the space than an idle board. */
 @media (orientation: portrait), (max-width: 760px) {
   body.no-game .board-area { display: none; }
@@ -966,6 +980,15 @@ body:is([data-mode="sky"], [data-mode="progress"]) .panel { width: 100%; max-hei
 .sky-card .watch { flex-basis: 100%; }
 .sky-note { margin: 0; }
 
+.update-bar {
+  position: fixed; z-index: 45; right: 14px; bottom: calc(var(--safe-b, 0px) + 14px); max-width: min(520px, calc(100vw - 28px));
+  display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 14px;
+  background: var(--surface); border: 2px solid var(--accent); box-shadow: 0 8px 30px rgba(0, 0, 0, .5);
+}
+.update-bar[hidden] { display: none; }
+.update-bar div { display: grid; gap: 2px; font-size: 14px; color: var(--muted); }
+.update-bar strong { font-size: 16px; color: var(--text); }
+.update-bar .btn { flex: none; min-height: 44px; padding: 8px 14px; text-decoration: none; display: grid; place-items: center; }
 .toast {
   position: fixed; z-index: 60; top: calc(var(--safe-t) + 14px); left: 50%; transform: translateX(-50%);
   display: flex; align-items: center; gap: 12px; padding: 12px 20px; border-radius: 16px; cursor: pointer; width: max-content; max-width: calc(100vw - 24px);
@@ -1186,7 +1209,7 @@ button.tile.picked { box-shadow: inset 0 0 0 2px var(--text); }
   .op-move.in .op-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }  /* the book icon says it */
   .op-name { font-size: 14px; }
   .op-moves { font-size: 13px; margin-top: 0; }
-  #puzzle-panel, #coach-panel, #squares-panel, #ahead-panel, #friends-panel, #fr-body, #today-panel, #practice-panel, #drill-panel, #an-main, #an-picker, #openings-panel, #line-panel { gap: 8px; }
+  #puzzle-panel, #coach-panel, #squares-panel, #ahead-panel, #friends-panel, #fr-body, #today-panel, #practice-panel, #drill-panel, #an-main, #an-picker, #openings-panel, #line-panel, #history-panel { gap: 8px; }
   /* An opening line: the words and the buttons stay on the screen with the board. */
   body[data-mode="line"] .board-area { --below: 300px; }
   body[data-mode="line"] .status:not(.good, .bad) .status-sub, body[data-mode="line"] .ol-moves { display: none; }
@@ -1252,12 +1275,23 @@ button.tile.picked { box-shadow: inset 0 0 0 2px var(--text); }
   .topbar:has(#play-switch:not([hidden])) .tabs button { padding: 4px 2px; }
   body.no-game .panel { flex: 1; }
   #play-switch { position: absolute; top: 48px; left: 0; right: 0; }
-  .layout:has(#coach-panel:not([hidden]), #friends-panel:not([hidden]), #analysis-panel:not([hidden])) .panel { margin-top: 96px; }
+  .layout:has(#coach-panel:not([hidden]), #friends-panel:not([hidden]), #analysis-panel:not([hidden]), #history-panel:not([hidden])) .panel { margin-top: 96px; }
   .btn { min-height: 44px; padding: 8px 12px; font-size: 15px; }
-  #puzzle-panel, #coach-panel, #squares-panel, #ahead-panel, #friends-panel, #fr-body, #today-panel, #practice-panel, #drill-panel, #an-main, #an-picker { gap: 8px; }
+  #puzzle-panel, #coach-panel, #squares-panel, #ahead-panel, #friends-panel, #fr-body, #today-panel, #practice-panel, #drill-panel, #an-main, #an-picker, #history-panel { gap: 8px; }
 }
 
 /* For people who asked their device for less movement. */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* ---------- Live coach (coach games) ---------- */
+.card.live { border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); }
+.live-says { display: flex; flex-direction: column; gap: 8px; }
+.live-line { background: var(--bg); border-radius: 12px; padding: 10px 12px; line-height: 1.45; font-size: 16px; border-left: 4px solid var(--muted); }
+.live-line b { display: block; font-size: 14px; }
+.live-line.good { border-left-color: #4fa8ff; }
+.live-line.bad { border-left-color: #f2c94c; }
+.live-line.muted { color: var(--muted); }
+#live-toggle[aria-pressed="true"], #live-mic[aria-pressed="true"] { background: var(--accent); color: var(--on-accent, #fff); }
+#live-mic.talking { animation: pulse 1.2s ease-in-out infinite; }
