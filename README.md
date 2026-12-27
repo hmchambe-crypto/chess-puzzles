@@ -111,6 +111,9 @@ The desktop app is a window that shows this same app, so it always has the newes
 
 It needs internet the first time it opens. The code is in `desktop/`, and the installers are built by the **Build desktop app** GitHub Action.
 
+Most updates arrive by themselves, because the window shows this website. When the desktop part itself changes, the app shows an **Update available** bar with a download button.
+For that to work, raise `version` in `desktop/package.json` (and run `npm install --package-lock-only` there) every time something in `desktop/` changes.
+
 ## Add your own designs
 
 See [themes/README.md](themes/README.md). In short: add a folder or file under `themes/`,

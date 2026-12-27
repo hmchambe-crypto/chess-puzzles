@@ -16,6 +16,12 @@
   <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
+  <div class="update-bar" id="update-bar" role="status" hidden>
+    <div><strong>Update available</strong><span id="update-how"></span></div>
+    <a class="btn primary" id="update-get" target="_blank" rel="noopener">Download</a>
+    <button class="btn" id="update-later">Later</button>
+  </div>
+
   <header class="topbar">
     <img class="brand" src="icons/logo.png" alt="" width="52" height="52">
     <nav class="tabs" id="mode-tabs" role="tablist">

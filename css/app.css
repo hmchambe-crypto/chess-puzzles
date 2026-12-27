@@ -963,6 +963,15 @@ body:is([data-mode="sky"], [data-mode="progress"]) .panel { width: 100%; max-hei
 .sky-card .watch { flex-basis: 100%; }
 .sky-note { margin: 0; }
 
+.update-bar {
+  position: fixed; z-index: 45; right: 14px; bottom: calc(var(--safe-b, 0px) + 14px); max-width: min(520px, calc(100vw - 28px));
+  display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 14px;
+  background: var(--surface); border: 2px solid var(--accent); box-shadow: 0 8px 30px rgba(0, 0, 0, .5);
+}
+.update-bar[hidden] { display: none; }
+.update-bar div { display: grid; gap: 2px; font-size: 14px; color: var(--muted); }
+.update-bar strong { font-size: 16px; color: var(--text); }
+.update-bar .btn { flex: none; min-height: 44px; padding: 8px 14px; text-decoration: none; display: grid; place-items: center; }
 .toast {
   position: fixed; z-index: 60; top: calc(var(--safe-t) + 14px); left: 50%; transform: translateX(-50%);
   display: flex; align-items: center; gap: 12px; padding: 12px 20px; border-radius: 16px; cursor: pointer; width: max-content; max-width: calc(100vw - 24px);
