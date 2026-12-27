@@ -79,15 +79,6 @@
         <div class="opening" id="opening" hidden></div>
       </div>
 
-      <div class="voice-bar" id="voice-bar" hidden>
-        <button class="btn mic" id="mic-btn" aria-label="Say a move">
-          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2Z"/></svg>
-          <span id="mic-label">Say a move</span>
-        </button>
-        <div class="voice-help" id="voice-help">Say the square, like “e4” or “knight f3”. With a keyboard, hold space while you talk.</div>
-        <div class="voice-choices" id="voice-choices"></div>
-      </div>
-
       <div class="explore" id="explore" hidden>
         <div class="explore-text" id="explore-text" aria-live="polite"></div>
         <div class="explore-row">
@@ -308,10 +299,6 @@
           </div>
           <div class="timebar"><div id="sq-bar"></div></div>
           <div class="sq-options" id="sq-options"></div>
-          <button class="btn mic wide" id="sq-mic" hidden>
-            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2Z"/></svg>
-            Say it
-          </button>
           <div class="sq-result" id="sq-result" hidden></div>
           <button class="btn primary wide" id="sq-next" hidden>Next</button>
           <button class="btn wide" id="sq-stop">Stop</button>
@@ -423,10 +410,6 @@
       <label class="row"><span>Play sounds</span><input type="checkbox" id="sound-toggle"></label>
       <div class="sound-list" id="sound-list" aria-label="Hear each sound"></div>
       <p class="note" id="sound-note">Tap a sound to hear it. Sounds also play in silent mode, and may pause music from other apps.</p>
-
-      <h3>Voice</h3>
-      <label class="row"><span>Show the “Say a move” button</span><input type="checkbox" id="voice-toggle"></label>
-      <p class="note" id="voice-note">Tap the mic and say where a piece should go, like “e4”, “knight f3” or “castle”. If two pieces can reach that square, you pick which one.</p>
 
       <h3>Progress</h3>
       <button class="btn danger" id="reset-btn">Reset rating and history</button>

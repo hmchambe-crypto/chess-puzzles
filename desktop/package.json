@@ -1,0 +1,37 @@
+{
+  "name": "chess-puzzles-desktop",
+  "productName": "Chess Puzzles",
+  "version": "0.1.0",
+  "description": "Chess Puzzles as an app for Mac and Windows",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "author": "hmchambe-crypto",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --publish never"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "io.github.hmchambe-crypto.chess-puzzles",
+    "files": ["main.js", "preload.js", "offline.html"],
+    "icon": "../icons/icon-512.png",
+    "mac": {
+      "category": "public.app-category.board-games",
+      "target": [{ "target": "dmg", "arch": ["arm64"] }],
+      "identity": "-",
+      "artifactName": "Chess-Puzzles-mac.${ext}"
+    },
+    "win": {
+      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "artifactName": "Chess-Puzzles-windows.${ext}"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false
+    }
+  }
+}

@@ -6,7 +6,6 @@ let out = null;    // everything goes through one volume + limiter chain
 let noise = null;
 
 let enabled = true;
-let listening = false;  // the microphone is in use
 
 function setup() {
   if (ctx) return;
@@ -15,22 +14,15 @@ function setup() {
 
 /**
  * By default iPadOS treats web sounds as background noise: silent mode mutes
- * them. "playback" makes them count like a video or a song. The microphone
- * doesn't work with that, so it goes back to "auto" while listening.
+ * them. "playback" makes them count like a video or a song.
  */
 function setSession() {
   if (!navigator.audioSession) return;
   try {
-    navigator.audioSession.type = enabled && !listening ? 'playback' : 'auto';
+    navigator.audioSession.type = enabled ? 'playback' : 'auto';
   } catch {
     // Not supported here.
   }
-}
-
-/** Tells the sounds that voice input is starting or has ended. */
-export function setListening(on) {
-  listening = on;
-  setSession();
 }
 
 /** Follows the "Play sounds" setting. When off, the app leaves other apps' music alone. */
