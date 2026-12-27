@@ -859,6 +859,13 @@ progress::-moz-progress-bar { background: var(--accent); }
 .example .btn.wide { background: var(--surface); margin-top: 4px; }
 .watch:empty { display: none; }
 .card.result { border-left: 6px solid var(--good); }
+.summary.due { grid-template-columns: repeat(5, 1fr); background: var(--bg); padding: 12px 6px; gap: 4px; }
+.summary.due .learned strong, .lv small.learned { color: var(--good); }
+.summary.due .stat-label { font-size: 12px; }
+.own-list summary { cursor: pointer; color: var(--accent); font-weight: 600; padding: 6px 0; }
+.own-list .skill-row { width: 100%; margin-top: 8px; }
+.an-puzzles { display: grid; gap: 10px; }
+.an-puzzles h3 { margin: 0; }
 .skill-row {
   display: flex; align-items: center; gap: 10px; text-align: left; background: var(--bg); border: 0; border-radius: 10px;
   padding: 8px 12px; min-height: 52px; cursor: pointer;

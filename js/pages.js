@@ -111,7 +111,8 @@ export function renderPractice({ learn, state, shown, note, studying }) {
     ${studying ? `<p class="note" id="studying">${studying}</p>` : ''}
     ${list.map(card).join('')}
     ${list[0].start ? '<p class="note">Play a game or solve some puzzles, and what costs you the most shows up here.</p>' : ''}
-    ${due ? `<div class="card today-game"><span><b>Comebacks</b><small>${due} puzzle${due === 1 ? '' : 's'} to try again</small></span><button class="btn" data-act="comebacks">Start</button></div>` : ''}
+    ${ownHtml(learn)}
+    ${comebackHtml(learn, due)}
     <div class="card">
       <h3>Puzzles at your level</h3>
       <label class="row"><span>Focus on</span><select id="focus-select">${FOCUS_OPTIONS.map(([id, label]) => {
@@ -129,6 +130,40 @@ export function renderPractice({ learn, state, shown, note, studying }) {
         <span class="lv">${levelStars(learn.level(s.id))}<small>${levelText(learn.level(s.id))}</small></span></button>`).join('')}
       ${g.id === 'board' ? '<button class="btn wide" data-act="squares">Open the squares trainer</button>' : ''}</div>`).join('')}`;
   fillWatch($('practice-panel'));
+}
+
+const puzzles = (n) => `${n} puzzle${n === 1 ? '' : 's'}`;
+
+/** The puzzles the coach made from the player's own games. */
+function ownHtml(learn) {
+  const list = learn.fromGames();
+  if (!list.length) {
+    return `<div class="card"><h3>From your games</h3>
+      <p class="note">After a game with the coach or a friend, the coach turns the chances you missed and the moves that cost you into puzzles. For a game played somewhere else, paste it under Play, Analyze.</p></div>`;
+  }
+  const due = list.filter((b) => !b.done && b.due <= Date.now()).length;
+  const row = (b) => {
+    const { own, skill: s, id } = b.p;
+    const { title } = lessonText({ kind: own.kind, s, ply: own.ply, played: own.played }, skill(s).name);
+    const when = b.done ? 'Learned' : learn.comesBack(id).replace(/^./, (c) => c.toUpperCase());
+    return `<button class="skill-row" data-act="own" data-id="${esc(id)}"><span><b>${esc(title)}</b><small>Move ${Math.floor(own.ply / 2) + 1} against ${esc(own.vs)}</small></span>
+      <span class="lv"><small class="${b.done ? 'learned' : ''}">${when}</small></span></button>`;
+  };
+  return `<div class="card"><h3>From your games</h3>
+    <p class="lead">The coach has made ${puzzles(list.length)} from your games.${due ? ` ${due === list.length ? (due === 1 ? 'It’s' : 'They’re all') : due} ready to play now.` : ''}</p>
+    <button class="btn ${due ? 'primary' : ''} wide" data-act="owns">${due ? `Play ${due === 1 ? 'it' : `the ${Math.min(10, due)} that are ready`}` : 'Play them again'}</button>
+    <details class="own-list"><summary>See ${list.length === 1 ? 'it' : `all ${list.length}`}</summary>${list.slice(0, 40).map(row).join('')}</details></div>`;
+}
+
+/** When missed puzzles come back. */
+function comebackHtml(learn, due) {
+  const s = learn.schedule();
+  if (!Object.values(s).some(Boolean)) return '';
+  const cell = (n, label, cls = '') => `<div class="${cls}"><strong>${n}</strong><span class="stat-label">${label}</span></div>`;
+  return `<div class="card"><h3>Comebacks</h3>
+    <div class="summary due">${cell(s.today, 'Today', s.today ? 'now' : '')}${cell(s.tomorrow, 'Tomorrow')}${cell(s.week, 'This week')}${cell(s.later, 'Later')}${cell(s.learned, 'Learned', 'learned')}</div>
+    <p class="note">A puzzle you miss comes back after 1, 3, 7 and 21 days. Solve it each time and it’s learned.</p>
+    ${due ? `<button class="btn wide" data-act="comebacks">Try the ${puzzles(Math.min(10, due))} for today</button>` : ''}</div>`;
 }
 
 function exampleHtml(e, learn) {

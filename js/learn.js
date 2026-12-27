@@ -21,7 +21,7 @@ const SQUARE_KNOWN = 3;  // right answers in a row, roughly
 
 const FRESH = {
   skills: {},   // id -> { p: points, n: times practiced, at }
-  back: {},     // puzzle id -> { p: the puzzle, step, due, at, src: 'missed' | 'game' }, or { done, at }
+  back: {},     // puzzle id -> { p: the puzzle, step, due, at, src: 'missed' | 'game' }, or { done, at } once it's learned (gone: its game was taken back)
   log: [],      // what happened: { id, s: skill, ok, src: 'puzzle' | 'drill' | 'game', at, … }
   games: {},    // game id -> summary of an analyzed game
   squares: {},  // 'e4' -> { b: 0 to 4, at }
@@ -121,9 +121,11 @@ export class Learn {
     if (result !== 'win') {
       const { id, fen, moves, rating, themes, ok, skill: s, own } = puzzle;
       back[id] = { p: { id, fen, moves, rating, themes, ok, skill: s, own }, step: 0, due: startOfDay(dayFrom(now, BACK_AFTER[0])), at: now, src: waiting?.src || 'missed' };
-    } else if (waiting && !waiting.done) {
+    } else if (waiting && !waiting.done && waiting.due <= now) {
+      // Solving it before it's due is extra practice, and leaves the plan as it is.
       const step = waiting.step + 1;
-      if (step >= BACK_AFTER.length) back[puzzle.id] = { done: true, at: now };
+      // Learned. Puzzles from the player's own games are kept, to look at again.
+      if (step >= BACK_AFTER.length) back[puzzle.id] = { done: true, at: now, ...(waiting.p?.own ? { p: waiting.p, src: waiting.src } : {}) };
       else Object.assign(waiting, { step, due: startOfDay(dayFrom(now, BACK_AFTER[step])), at: now });
     }
     return this.practice(skillOf(puzzle), result, { src: 'puzzle' }, now);
@@ -142,6 +144,24 @@ export class Learn {
     return Object.values(this.d.back)
       .filter((b) => !b.done && b.due <= now)
       .sort((a, b) => (b.src === 'game') - (a.src === 'game') || a.due - b.due);
+  }
+
+  /** Puzzles the coach made from the player's games: the ones due first, then those still to come back, then the learned ones. */
+  fromGames(now = Date.now()) {
+    const turn = (b) => (b.done ? 2 : b.due <= now ? 0 : 1);
+    return Object.values(this.d.back).filter((b) => b.p?.own)
+      .sort((a, b) => turn(a) - turn(b) || (a.done ? b.at - a.at : a.due - b.due));
+  }
+
+  /** How many puzzles come back when, and how many are learned: { today, tomorrow, week, later, learned }. */
+  schedule(now = Date.now()) {
+    const out = { today: 0, tomorrow: 0, week: 0, later: 0, learned: 0 };
+    for (const b of Object.values(this.d.back)) {
+      if (b.done) { if (!b.gone) out.learned += 1; continue; }
+      const days = Math.round((dayFrom(b.due, 0) - dayFrom(now, 0)) / DAY);
+      out[days <= 0 ? 'today' : days === 1 ? 'tomorrow' : days <= 7 ? 'week' : 'later'] += 1;
+    }
+    return out;
   }
 
   // ---------- Look ahead ----------
@@ -300,7 +320,7 @@ export class Learn {
     if (!d.games[id]) return;
     delete d.games[id];
     d.log = d.log.filter((e) => e.game !== id);
-    for (const key of Object.keys(d.back)) if (d.back[key].p?.own?.game === id) d.back[key] = { done: true, at: Date.now() };
+    for (const key of Object.keys(d.back)) if (d.back[key].p?.own?.game === id) d.back[key] = { done: true, gone: true, at: Date.now() };
   }
 
   // ---------- Account ----------
