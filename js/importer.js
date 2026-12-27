@@ -176,7 +176,8 @@ async function chessCom({ user, since, onGames, onProgress, signal }) {
   for (const [i, url] of months.entries()) {
     const [, y, m] = url.match(/(\d{4})\/(\d{2})$/);
     onProgress({ ...tally, done: i, total: months.length, note: new Date(Date.UTC(y, m - 1, 15)).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) });
-    const { games = [] } = await (await ask(url, { signal })).json();
+    // A month the site can't find is passed over; the others still come.
+    const { games = [] } = await ask(url, { signal }).then((res) => res.json(), (err) => { if (err.message === 'NOT_FOUND') return {}; throw err; });
     const fresh = games.filter((g) => (g.end_time || 0) * 1000 > since).reverse();
     await convert(fresh, (g) => fromChessCom(g, who), tally, onGames);
   }
@@ -190,7 +191,10 @@ async function lichess({ user, since, onGames, onProgress, signal }) {
   const who = profile.username || user;
   const total = since ? 0 : profile.count?.all || 0;
   const url = `https://lichess.org/api/games/user/${encodeURIComponent(who)}?moves=true&tags=false&clocks=false&evals=false&opening=false${since ? `&since=${since + 1}` : ''}`;
-  const res = await ask(url, { signal, headers: { Accept: 'application/x-ndjson' } });
+  const res = await ask(url, { signal, headers: { Accept: 'application/x-ndjson' } }).catch((err) => {
+    // The player exists, so this isn't a misspelled name.
+    throw err.message === 'NOT_FOUND' ? new ImportError('Lichess didn’t hand over the games this time. Try again in a few minutes.') : err;
+  });
   const tally = { found: 0, skipped: 0 };
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
