@@ -138,7 +138,9 @@ export class GameAnalyzer {
     const misses = found.map(({ puzzle, ...m }) => ({ ...m, puzzle: puzzles.includes(puzzle) ? puzzle.id : undefined }));
     const lesson = misses.find((m) => m.puzzle) || misses[0] || null;
     const { id, vs, result } = game;
-    return [{ id, vs, color, result, misses: misses.length, puzzles: puzzles.length, lesson }, puzzles, misses];
+    // How far behind the player was at their worst, for the badge for winning from there (js/badges.js).
+    const low = Math.min(0, ...quick.map((q, ply) => (q?.best && mine(ply) ? clamp(q.score) : 0)));
+    return [{ id, vs, color, result, misses: misses.length, puzzles: puzzles.length, lesson, low }, puzzles, misses];
   }
 
   /** One of the player's moves, closely: what it cost, which skill would have helped, and a puzzle if it makes a clear one. */

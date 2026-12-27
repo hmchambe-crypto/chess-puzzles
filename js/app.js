@@ -11,6 +11,7 @@ import { explain, skillOf } from './skills.js';
 import * as sessions from './session.js';
 import * as pages from './pages.js';
 import * as report from './report.js';
+import { Badges } from './badges.js';
 import { DrillMode } from './drills.js';
 import { Explorer } from './explorer.js';
 import { GameAnalyzer } from './games.js';
@@ -46,7 +47,7 @@ let run = 0;           // goes up on every start or reset, so older timers know 
 let busy = false;      // opponent or solution moves are playing
 let autoNextTimer = null;
 let playerColor = 'w';
-let mode = 'today';    // 'today' | 'practice' | 'puzzles' | 'drill' | 'squares' | 'ahead' | 'openings' | 'line' | 'coach' | 'friends' | 'analysis' | 'sky' | 'progress'
+let mode = 'today';    // 'today' | 'practice' | 'puzzles' | 'drill' | 'squares' | 'ahead' | 'openings' | 'line' | 'coach' | 'friends' | 'analysis' | 'sky' | 'progress' | 'badges'
 
 let session = null;    // the practice going on (js/session.js), or null when playing freely
 let freePlay = {};      // where the sun is while playing puzzles freely (see stepSun)
@@ -132,8 +133,11 @@ function showStatus(title, sub = '', tone = '') {
 const learn = new Learn({
   getState: () => state,
   save: () => store.save(state),
-  onChange: () => { $('day-streak').textContent = learn.streak(); },
+  onChange: () => { $('day-streak').textContent = learn.streak(); badges?.checkSoon(); },
 });
+
+/** Badges (js/badges.js): looked at again after anything about the player's learning changes. */
+let badges = null;
 
 function levelUp(id, level) {
   if (!level) return;
@@ -188,10 +192,10 @@ const ctx = {
     stepDone(ok);
   },
   // Finished games
-  gameOver: (game) => { keepGame(game); games.add(game); },
+  gameOver: (game) => { keepGame(game); games.add(game); badges.gameOver(game); },
   gameReopened: (id) => { state.library = (state.library || []).filter((g) => g.id !== id); games.remove(id); },
   finishedGames,
-  analyze: (game) => { analysis.open(game); setMode('analysis'); },
+  analyze: (game) => { analysis.open(game); setMode('analysis'); if (game?.id && game.result) learn.feat('reviewed', game.id); },
   lesson: (id) => ({ found: games.summary(id), progress: games.waiting(id) ? games.progress.get(id) || 0 : null, opening: openingNote(id) }),
   // A coach game that practices an opening: the coach's next move from its lines, or null once the game has left them.
   bookReply: (id, moves) => {
@@ -237,6 +241,14 @@ function gameRating() {
 const coach = new CoachMode(ctx);
 const squares = new SquaresMode(ctx);
 const friends = new FriendsMode(ctx);
+
+badges = new Badges({
+  learn,
+  getState: () => state,
+  gameRating: () => Math.max(0, ...['daily', 'bullet', 'blitz', 'rapid', 'classical'].map((k) => friends.rating(k) || 0)),
+  open: () => { session = null; stepBusy = false; setMode('badges'); },
+  sound: () => eventSound('win'),
+});
 const analysis = new AnalysisMode(ctx);
 const explorer = new Explorer({ board: realBoard, playSound: moveSound });
 const drills = new DrillMode({ ...ctx, explorer });
@@ -840,7 +852,7 @@ function noteRatings() {
 
 function renderProgress() {
   noteRatings();
-  ratingShown = report.renderProgress({ learn, state, kind: ratingShown });
+  ratingShown = report.renderProgress({ learn, state, kind: ratingShown, badges: badges.cardHtml() });
 }
 
 /** What the buttons on these pages do, by their data-act. */
@@ -857,12 +869,14 @@ const act = {
   opening: (id) => { session = null; openings.show(id); setMode('openings'); },
   weak: (id) => { practice.shown = practice.shown === id ? '' : id; renderPractice(); },
   star: (id) => { skyShown = skyShown === id ? null : id; renderSky(); },
+  badges: () => setMode('badges'),
+  progress: () => setMode('progress'),
   'coach-game': () => setMode('coach'),
   'friend-game': (id) => { friends.openLink({ game: id }); setMode('friends'); },
 };
 
 function bindPages() {
-  for (const id of ['today-panel', 'practice-panel', 'sky-panel', 'progress-panel']) {
+  for (const id of ['today-panel', 'practice-panel', 'sky-panel', 'progress-panel', 'badges-panel']) {
     $(id).addEventListener('click', (e) => {
       const btn = e.target.closest('[data-act]');
       if (btn) act[btn.dataset.act](btn.dataset.id);
@@ -894,6 +908,7 @@ function bindPages() {
     if (btn) { session = null; openings.start(btn.dataset.line); }
   });
   $('toast').addEventListener('click', () => { $('toast').hidden = true; });
+  badges.bind();
 }
 
 // ---------- Settings ----------
@@ -1233,6 +1248,7 @@ const PAGES = {
   analysis: { tab: 'play', enter: () => analysis.enter(), leave: () => analysis.leave() },
   sky: { tab: 'sky', enter: () => { $('sky-panel').hidden = false; renderSky(); showStatus('My sky', '', ''); }, leave: () => { $('sky-panel').hidden = true; } },
   progress: { tab: 'progress', enter: () => { $('progress-panel').hidden = false; renderProgress(); showStatus('Progress', '', ''); }, leave: () => { $('progress-panel').hidden = true; } },
+  badges: { tab: 'progress', enter: () => { $('badges-panel').hidden = false; badges.render(); showStatus('Badges', '', ''); }, leave: () => { $('badges-panel').hidden = true; } },
 };
 /** Pages that need the room more than a phone needs an idle board. */
 const NO_BOARD = ['practice', 'openings'];
