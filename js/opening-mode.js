@@ -54,7 +54,7 @@ export function leftLineHtml(moves, color, learn) {
 export class OpeningMode {
   /**
    * ctx also has: gameRating() -> { rating, here: kind of in-app rating used, or null }, openLine(), openPage(),
-   * restBoard(), playOpening(opening) -> false if a coach game is already going.
+   * restBoard(), explore({ title, moves, me }) opens the board that shows what masters play, playOpening(opening) -> false if a coach game is already going.
    */
   constructor(ctx) {
     this.ctx = ctx;
@@ -183,6 +183,7 @@ export class OpeningMode {
       </div>
       ${SLOTS.map((slot) => `<div class="card"><h3>${slot.name}</h3>
         ${OPENINGS.filter((o) => o.slot === slot.id).sort((a, b) => order(a) - order(b)).map(row).join('')}</div>`).join('')}
+      <div class="card today-game"><span><b>Opening explorer</b><small>See what masters play, and how often each move wins</small></span><button class="btn" data-do="explore">Open</button></div>
       <p class="note">You need three: one opening as White, and an answer as Black to each of White’s two main first moves. Suggestions are added as your rating goes up, and nothing you have learned is taken away.</p>
       <details class="card ol-principles"><summary>The four opening principles</summary>
         ${PRINCIPLES.map(([name, text]) => `<p><b>${name}.</b> ${text}</p>`).join('')}
@@ -226,7 +227,8 @@ export class OpeningMode {
         <p class="note">The coach plays into this opening, choosing among the replies in these lines, then plays on by itself. You play ${colorName(o.side)}. The game doesn’t count for a rating.</p>
         <button class="btn wide" data-do="play">Play it against the coach</button>
         <p class="note" id="ol-play-note" role="status"></p>
-      </div>`;
+      </div>
+      <div class="card today-game"><span><b>What masters play</b><small>How often each move is played here, and who wins</small></span><button class="btn" data-do="explore">Open</button></div>`;
   }
 
   // ---------- A line on the board ----------
@@ -551,6 +553,7 @@ export class OpeningMode {
         case 'add': this.learn.setOpenings({ mine: [...this.mine, o.id] }); this.renderPage(); break;
         case 'drop': this.learn.setOpenings({ mine: this.mine.filter((x) => x !== o.id) }); this.renderPage(); break;
         case 'line': this.start(id); break;
+        case 'explore': this.ctx.explore(o ? { title: o.name, me: o.side, moves: readLine(o, o.lines[0]).map((m) => m.uci) } : {}); break;
         case 'review': this.start(dueLines(this.learn)[0], 'memory'); break;
         case 'play':
           if (!this.ctx.playOpening(o)) $('ol-play-note').textContent = 'You have a game with the coach going. Finish it first, or resign it.';

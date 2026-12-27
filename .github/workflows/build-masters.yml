@@ -1,0 +1,51 @@
+# Downloads Lichess's broadcast database (over-the-board master games, CC BY-SA 4.0)
+# and rebuilds openings/masters.json, which "What masters play" on the Analyze screen reads.
+# Run it any time from the Actions tab ("Build master games" > "Run workflow") to add newer games.
+name: Build master games
+
+on:
+  workflow_dispatch:
+  push:
+    branches-ignore: [main]
+    paths:
+      - scripts/build_masters.mjs
+      - .github/workflows/build-masters.yml
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install zstd
+        run: sudo apt-get update && sudo apt-get install -y zstd
+      - name: Download the games and count the moves
+        run: |
+          # One file a month. Months that aren't there (before the broadcasts began, or not out yet) are skipped.
+          months() {
+            for y in $(seq 2015 "$(date +%Y)"); do
+              for m in 01 02 03 04 05 06 07 08 09 10 11 12; do echo "$y-$m"; done
+            done
+          }
+          months | while read -r month; do
+            curl -fsSL --retry 3 "https://database.lichess.org/broadcast/lichess_db_broadcast_$month.pgn.zst" 2>/dev/null \
+              || echo "no file for $month" >&2
+          done | zstdcat | node --max-old-space-size=12000 scripts/build_masters.mjs
+      - name: Commit the file
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add openings/masters.json
+          if git diff --cached --quiet; then
+            echo "No changes"
+          else
+            git commit -m "Update master games from the Lichess broadcast database"
+            git pull --rebase
+            git push
+          fi

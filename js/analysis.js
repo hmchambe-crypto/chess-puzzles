@@ -11,6 +11,7 @@ import * as insight from './insight.js';
 import * as speech from './speech.js';
 import * as coachAI from './coach-ai.js';
 import { loadOpenings, bookMark, openingHtml, readOpening } from './openings.js';
+import { loadMasters, mastersHtml, mastersLoaded } from './masters.js';
 import { applyUci, drawGame, pieceName, showBoard, tryMove, uci, wait } from './chess-util.js';
 import { rate, ratingIcon, ratingMark, tacticShort, tacticWords, tactics, tally } from './review.js';
 import { skill } from './skills.js';
@@ -60,6 +61,7 @@ export class AnalysisMode {
   get s() {
     const s = (this.ctx.state.analysis ||= {});
     s.lines ??= true;
+    s.masters ??= true;
     s.voice ??= true;
     s.pace ??= 'normal';
     return s;
@@ -747,6 +749,7 @@ export class AnalysisMode {
     this.renderCheck();
     this.renderMove();
     this.renderSeen();
+    this.renderMasters();
     const { me } = this.info;
     $('an-title').textContent = this.info.title;
     for (const b of $('an-side').children) b.classList.toggle('active', b.dataset.v === (me || ''));
@@ -876,6 +879,29 @@ export class AnalysisMode {
     }).join('') || '<p class="note">The game is over here.</p>';
     const last = seen.lines.length && `<p class="note">${seen.weak ? 'The coach’s own engine' : 'Stockfish'}, ${seen.depth} moves deep. Tap a move to play it.</p>`;
     if (last) box.insertAdjacentHTML('beforeend', last.replace(/(\d+) moves deep/, '$1 half-moves deep'));
+  }
+
+  /** What masters play here (js/masters.js). The numbers are fetched the first time they're wanted. */
+  renderMasters() {
+    const box = $('an-masters');
+    $('an-masters-on').checked = this.s.masters;
+    box.hidden = !this.s.masters;
+    if (!this.s.masters) return;
+    if (!mastersLoaded()) {
+      box.innerHTML = '<p class="note">Loading the master games…</p>';
+      loadMasters().then((ok) => {
+        if (ok) { if (this.active && !this.picker) this.renderMasters(); } else box.innerHTML = '<p class="note">Couldn’t load the master games. Check your connection, then switch this off and on.</p>';
+      });
+      return;
+    }
+    const html = mastersHtml(this.node.fen, this.info.me);
+    if (box.innerHTML !== html) box.innerHTML = html;
+  }
+
+  /** Opens a board for looking at what masters play. moves: UCI moves to start from, me: the side to look from. */
+  explore({ title = 'Opening explorer', moves = [], me = null } = {}) {
+    this.s.masters = true;
+    this.open({ title, moves, me, ply: moves.length });
   }
 
   renderMoves() {
@@ -1167,6 +1193,15 @@ export class AnalysisMode {
       this.s.pace = v;
       this.ctx.save();
       this.renderAll();
+    });
+    on('an-masters', (e) => {
+      const move = e.target.closest('[data-move]')?.dataset.move;
+      if (move) this.go(this.add(this.node, move), { sound: true });
+    });
+    $('an-masters-on').addEventListener('change', (e) => {
+      this.s.masters = e.target.checked;
+      this.ctx.save();
+      this.renderMasters();
     });
     $('an-lines-on').addEventListener('change', (e) => {
       this.s.lines = e.target.checked;

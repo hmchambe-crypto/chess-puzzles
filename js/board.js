@@ -753,8 +753,11 @@ export class Board {
     }
     if (!this.interactive || this.promoEl || (e.button !== undefined && e.button !== 0)) return;
     const isDest = (s) => Boolean(this.selected) && this.dests.includes(s);
-    const sq = this.pickSquare(e.clientX, e.clientY, (s) => isDest(s) || this.opts.destsFor(s).length > 0);
+    let sq = this.pickSquare(e.clientX, e.clientY, (s) => isDest(s) || this.opts.destsFor(s).length > 0);
     if (!sq) return;
+    // The picked piece's own head can cover a square it may go to (a king stepping straight ahead): the tap means that square.
+    const under = this.squareAt(e.clientX, e.clientY);
+    if (sq === this.selected && isDest(under)) sq = under;
     // Tap on a highlighted destination completes a tap-tap move.
     if (this.selected && this.dests.includes(sq)) {
       const from = this.selected;

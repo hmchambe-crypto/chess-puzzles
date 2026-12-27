@@ -82,7 +82,7 @@ export function weakList(learn) {
 /** How deep the look-ahead record is, for the pages that link to the game. */
 const aheadNote = (learn) => (learn.ahead.best ? `Your record: ${learn.ahead.best} move${learn.ahead.best === 1 ? '' : 's'} ahead` : 'Checkmates on a board that doesn’t move');
 
-export function renderPractice({ learn, state, shown, note, studying, openings }) {
+export function renderPractice({ learn, state, shown, note, studying, openings, basics }) {
   const list = weakList(learn);
   const most = Math.max(4, ...list.map((w) => w.score));
   const due = learn.comebacks().length;
@@ -110,6 +110,7 @@ export function renderPractice({ learn, state, shown, note, studying, openings }
       ${note.again ? `<button class="btn" data-act="skill" data-id="${note.again}">Do ${skill(note.again).kind === 'squares' ? 'another round' : '6 more'}</button>` : ''}</div>` : ''}
     ${studying ? `<p class="note" id="studying">${studying}</p>` : ''}
     <div class="card today-game"><span><b>Openings</b><small>${esc(openings)}</small></span><button class="btn" data-act="openings">Open</button></div>
+    <div class="card today-game"><span><b>Chess basics</b><small>${esc(basics)}</small></span><button class="btn" data-act="basics">Open</button></div>
     ${list.map(card).join('')}
     ${list[0].start ? '<p class="note">Play a game or solve some puzzles, and what costs you the most shows up here.</p>' : ''}
     ${ownHtml(learn)}
