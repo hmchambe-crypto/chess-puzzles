@@ -576,6 +576,9 @@ export function merge(a, b) {
     for (const [k, v] of Object.entries(b.feats)) if (k !== 'keys') mine[k] = Math.max(mine[k] || 0, v);
     mine.keys = [...new Set([...(mine.keys || []), ...(b.feats.keys || [])])].slice(-400);
   }
+  // Starlight (js/leagues.js): each day's number only goes up. The level that was last announced: the higher one.
+  for (const [day, n] of Object.entries(b.star || {})) (out.star ||= {})[day] = Math.max(out.star[day] || 0, n);
+  if (b.xp && !(out.xp?.level >= b.xp.level)) out.xp = structuredClone(b.xp);
   // The league (js/leagues.js) carries on from the device that has seen the latest week.
   if (b.league && !(out.league && (out.league.week > b.league.week || (out.league.week === b.league.week && out.league.at >= b.league.at)))) out.league = structuredClone(b.league);
   const have = new Set(out.log.map((e) => e.id));
