@@ -6,6 +6,7 @@
 // Only the chess app's own pages open in this window. Every other link (a
 // video, GitHub) opens in the computer's browser.
 
+require('./keep-data');  // first, so that the app finds what it saved under its old name
 const { app, BrowserWindow, Menu, session, shell, systemPreferences } = require('electron');
 const path = require('node:path');
 const ai = require('./ai');

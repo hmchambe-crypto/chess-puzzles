@@ -1,7 +1,7 @@
 {
-  "name": "Chess Puzzles",
-  "short_name": "Puzzles",
-  "description": "Chess puzzles that adapt to your rating. Works offline.",
+  "name": "Knight Sky",
+  "short_name": "Knight Sky",
+  "description": "Chess puzzles that teach, games against a coach or friends, and lessons from your own games. Works offline.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

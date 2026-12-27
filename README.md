@@ -1,4 +1,4 @@
-# Chess Puzzles
+# Knight Sky
 
 A chess puzzle and practice app for iPad (and any browser). It runs entirely in the browser, works offline,
 and can be added to the iPad Home Screen like a normal app.
@@ -111,9 +111,9 @@ The desktop app is a window that shows this same app, so it always has the newes
   and the mic stops listening while the coach is talking.
 
 1. Open the [Desktop app downloads](https://github.com/hmchambe-crypto/chess-puzzles/releases/tag/desktop).
-2. **Mac** (Apple silicon): download `Chess-Puzzles-mac.dmg`, open it and drag Chess Puzzles to Applications.
+2. **Mac** (Apple silicon): download `Knight-Sky-mac.dmg`, open it and drag Knight Sky to Applications.
    The first time, macOS stops it because the app isn't registered with Apple: open **System Settings, Privacy & Security**, scroll down and click **Open Anyway**.
-3. **Windows:** download `Chess-Puzzles-windows.exe` and run it. If a blue "Windows protected your PC" box shows, click **More info**, then **Run anyway**.
+3. **Windows:** download `Knight-Sky-windows.exe` and run it. If a blue "Windows protected your PC" box shows, click **More info**, then **Run anyway**.
 
 It needs internet the first time it opens. The code is in `desktop/`, and the installers are built by the **Build desktop app** GitHub Action.
 
