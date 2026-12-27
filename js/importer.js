@@ -28,6 +28,10 @@ export class ImportError extends Error {}
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// What the two sites send is shown on the page later, so only the expected kind of value is kept.
+const rating = (v) => (Number.isFinite(v) ? v : undefined);
+const text = (v, max = 60) => (typeof v === 'string' ? v.slice(0, max) : undefined);
+
 /** The username as typed, tidied up, or null if it can't be one. A pasted profile link works too. */
 export function cleanUser(text) {
   const name = String(text || '').trim().replace(/^https?:\/\/[^/]+\/(?:member\/|@\/)?/i, '').replace(/[/?#].*$/, '').replace(/^@/, '');
@@ -95,10 +99,10 @@ export function fromChessCom(g, who) {
   const tc = String(g.time_control || '');
   return {
     id: `cc-${g.uuid || g.url?.split('/').pop()}`, at: (g.end_time || 0) * 1000, src: 'chesscom', who,
-    moves: read.moves, color: me, vs: theirs.username, result,
-    white: { name: g.white.username, rating: g.white.rating }, black: { name: g.black.username, rating: g.black.rating },
-    speed: g.time_class, tc: tc.includes('/') ? tc : tc.includes('+') ? tc : `${tc}+0`, rated: Boolean(g.rated),
-    url: g.url, opening: read.opening, end: result === 'draw' ? 'draw' : CC_END[loser] || (CC_DRAW.includes(loser) ? 'draw' : undefined),
+    moves: read.moves, color: me, vs: text(theirs.username), result,
+    white: { name: text(g.white.username), rating: rating(g.white.rating) }, black: { name: text(g.black.username), rating: rating(g.black.rating) },
+    speed: text(g.time_class, 20), tc: tc.includes('/') ? tc : tc.includes('+') ? tc : `${tc}+0`, rated: Boolean(g.rated),
+    url: /^https:\/\/(www\.)?chess\.com\//.test(g.url) ? g.url : undefined, opening: read.opening, end: result === 'draw' ? 'draw' : CC_END[loser] || (CC_DRAW.includes(loser) ? 'draw' : undefined),
     myRating: g.rated && Number.isFinite(mine.rating) ? mine.rating : undefined,
   };
 }
@@ -110,7 +114,7 @@ const LI_SKIP = ['created', 'started', 'aborted', 'noStart', 'unknownFinish'];
 /** One game from Lichess's export as a record for the store, or null (a variant, a game that never started). */
 export function fromLichess(g, who) {
   if (g.variant !== 'standard' || !g.moves || LI_SKIP.includes(g.status) || g.initialFen) return null;
-  const name = (p) => p?.user?.name || (p?.aiLevel ? `Stockfish level ${p.aiLevel}` : 'Anonymous');
+  const name = (p) => text(p?.user?.name) || (Number.isFinite(p?.aiLevel) ? `Stockfish level ${p.aiLevel}` : 'Anonymous');
   const { white, black } = g.players || {};
   const me = white?.user?.name?.toLowerCase() === who.toLowerCase() ? 'w' : black?.user?.name?.toLowerCase() === who.toLowerCase() ? 'b' : null;
   if (!me) return null;
@@ -122,8 +126,8 @@ export function fromLichess(g, who) {
   return {
     id: `li-${g.id}`, at: g.lastMoveAt || g.createdAt || 0, src: 'lichess', who,
     moves: read.moves, color: me, vs: name(theirs), result,
-    white: { name: name(white), rating: white?.rating }, black: { name: name(black), rating: black?.rating },
-    speed: LI_SPEED[g.speed] || g.speed, tc: g.clock ? `${g.clock.initial}+${g.clock.increment}` : g.daysPerTurn ? `1/${g.daysPerTurn * 86400}` : undefined,
+    white: { name: name(white), rating: rating(white?.rating) }, black: { name: name(black), rating: rating(black?.rating) },
+    speed: LI_SPEED[g.speed] || text(g.speed, 20), tc: g.clock ? `${g.clock.initial}+${g.clock.increment}` : g.daysPerTurn ? `1/${g.daysPerTurn * 86400}` : undefined,
     rated: Boolean(g.rated), url: `https://lichess.org/${g.id}`, opening: read.opening,
     end: result === 'draw' ? 'draw' : LI_END[g.status], myRating: after,
   };

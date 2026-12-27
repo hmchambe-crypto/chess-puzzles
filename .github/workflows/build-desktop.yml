@@ -12,8 +12,9 @@ on:
       - icons/icon-512.png
       - .github/workflows/build-desktop.yml
 
+# The build only reads the code. Only the last job, which puts the installers on the release, may write.
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: build-desktop-${{ github.ref }}
@@ -36,6 +37,9 @@ jobs:
         working-directory: desktop
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The packages installed below run their own scripts, so no GitHub login is left lying in the folder.
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -76,6 +80,8 @@ jobs:
     needs: build
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:
