@@ -1,0 +1,74 @@
+# Builds the desktop app (desktop/) for Mac and Windows and puts the two
+# installers on the "Desktop app" release, where they can be downloaded:
+# https://github.com/hmchambe-crypto/chess-puzzles/releases/tag/desktop
+# Run it any time from the Actions tab ("Build desktop app" > "Run workflow").
+name: Build desktop app
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - desktop/**
+      - icons/icon-512.png
+      - .github/workflows/build-desktop.yml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            file: Chess-Puzzles-mac.dmg
+          - os: windows-latest
+            file: Chess-Puzzles-windows.exe
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci
+      - name: Build the installer
+        # No Apple or Windows certificate: the Mac app is signed "ad hoc" (see desktop/package.json) so that it can run at all.
+        run: npm run dist
+      - name: Check that the Mac app is signed well enough to open
+        if: runner.os == 'macOS'
+        run: codesign --verify --deep --strict --verbose=2 "dist/mac-arm64/Chess Puzzles.app"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.file }}
+          path: desktop/dist/${{ matrix.file }}
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: installers
+          merge-multiple: true
+      - name: Put the installers on the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release view desktop >/dev/null 2>&1 || gh release create desktop \
+            --target "$GITHUB_SHA" \
+            --title "Desktop app" \
+            --notes "Chess Puzzles for Mac (Apple silicon) and Windows. See the README for how to open it the first time."
+          gh release upload desktop installers/Chess-Puzzles-mac.dmg installers/Chess-Puzzles-windows.exe --clobber

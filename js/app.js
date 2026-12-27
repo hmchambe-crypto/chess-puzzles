@@ -10,11 +10,11 @@ import { Learn } from './learn.js';
 import { explain, skillOf } from './skills.js';
 import * as sessions from './session.js';
 import * as pages from './pages.js';
+import * as report from './report.js';
 import { DrillMode } from './drills.js';
 import { Explorer } from './explorer.js';
 import { GameAnalyzer } from './games.js';
 import { play, playMove, playUfo, setEnabled as setSoundEnabled, SOUND_LIST } from './sound.js';
-import * as voice from './voice.js';
 import { CoachMode } from './coach.js';
 import { loadOpenings } from './openings.js';
 import { SquaresMode } from './squares.js';
@@ -24,9 +24,10 @@ import { openingById, replies } from './study.js';
 import { FriendsMode } from './friends.js';
 import { Heads } from './heads.js';
 import { AnalysisMode } from './analysis.js';
+import * as coachAI from './coach-ai.js';
 import * as online from './online.js';
 import { materialHtml } from './insight.js';
-import { drawPosition as drawPositionOn, positionMap, kingInCheckSquare, tryMove as tryMoveOn, uci, pieceName } from './chess-util.js';
+import { drawPosition as drawPositionOn, positionMap, kingInCheckSquare, tryMove as tryMoveOn, uci } from './chess-util.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -44,13 +45,14 @@ let run = 0;           // goes up on every start or reset, so older timers know 
 let busy = false;      // opponent or solution moves are playing
 let autoNextTimer = null;
 let playerColor = 'w';
-let mode = 'today';    // 'today' | 'practice' | 'puzzles' | 'drill' | 'squares' | 'ahead' | 'openings' | 'line' | 'coach' | 'friends' | 'analysis' | 'sky'
+let mode = 'today';    // 'today' | 'practice' | 'puzzles' | 'drill' | 'squares' | 'ahead' | 'openings' | 'line' | 'coach' | 'friends' | 'analysis' | 'sky' | 'progress'
 
 let session = null;    // the practice going on (js/session.js), or null when playing freely
 let freePlay = {};      // where the sun is while playing puzzles freely (see stepSun)
 let stepBusy = false;  // the current step hasn't been answered yet
 let practice = { shown: null, note: null };  // the open weak spot, and how the last session went
 let skyShown = null;   // the star whose card is open
+let ratingShown = null;  // the rating whose chart is open on the Progress page
 
 /** Today shows its first puzzle ready to play, so the puzzle code runs there too. */
 const onPuzzle = () => mode === 'puzzles' || mode === 'today';
@@ -71,7 +73,6 @@ const realBoard = new UfoBoard($('board'), {
     return chess.moves({ square: sq, verbose: true }).map((m) => m.to);
   },
   onMove: (from, to) => {
-    clearVoiceChoices();
     if (explorer.on) explorer.onMove(from, to);
     else if (mode === 'line') openings.onMove(from, to);
     else if (gameMode()) gameMode().onMove(from, to);
@@ -164,11 +165,12 @@ const ctx = {
   setOpening: showOpening,
   playSound: moveSound,
   playEvent: eventSound,
-  refreshVoice: () => updateVoiceBar(),
-  ratings: { get: (kind) => friends.rating(kind), coachGame: (game) => friends.coachGame(game) },
+  ratings: { get: (kind) => friends.rating(kind), coachGame: (game) => friends.coachGame(game).then((done) => { noteRatings(); return done; }) },
   ratingsLoaded: () => {
+    noteRatings();
     if (mode === 'coach') coach.renderSetup();
     else if (mode === 'today' && puzzlesReady) renderToday();  // games with friends waiting for a move
+    else if (mode === 'progress') renderProgress();
   },
   accountDeleted: () => { progress.forgetAccount(); learn.forgetAccount(); },
   iconUrl: (code) => themes.iconUrl(state.settings.pieces, code),
@@ -263,7 +265,7 @@ loadOpenings().then((ok) => ok && gameMode()?.openingsLoaded());
 const progress = new Progress({
   getState: () => state,
   save: () => store.save(state),
-  onChange: () => updateStats(),
+  onChange: () => { updateStats(); noteRatings(); },
 });
 
 // ---------- Rendering helpers ----------
@@ -452,7 +454,6 @@ function restartPuzzle() {
   busy = false;
   step = 1;
   hintLevel = 0;
-  clearVoiceChoices();
   board.cancelPromotion();
   chess = new Chess(puzzle.fen);
   applyUci(puzzle.moves[0]);
@@ -546,6 +547,7 @@ function grade(result) {
   if (!puzzleRated) return 0;
   const delta = ratingChange(state, puzzle, result);
   progress.record({ kind: 'result', id: puzzle.id, result, delta, rating: puzzle.rating });
+  noteRatings();
   updateStats(delta);
   return delta;
 }
@@ -823,6 +825,17 @@ function summary() {
 
 const renderSky = () => pages.renderSky({ learn, shown: skyShown, openings: openings.forSky() });
 
+/** Keeps today's ratings for the charts on the Progress page. The puzzle rating counts once it's the player's own. */
+function noteRatings() {
+  const kinds = ['daily', 'bullet', 'blitz', 'rapid', 'classical'];
+  learn.noteRatings({ puzzle: state.started || state.games ? state.rating : null, ...Object.fromEntries(kinds.map((k) => [k, friends.rating(k)])) });
+}
+
+function renderProgress() {
+  noteRatings();
+  ratingShown = report.renderProgress({ learn, state, kind: ratingShown });
+}
+
 /** What the buttons on these pages do, by their data-act. */
 const act = {
   today: () => { if (stepBusy && puzzle) setMode('puzzles'); else runStep(); },
@@ -841,7 +854,7 @@ const act = {
 };
 
 function bindPages() {
-  for (const id of ['today-panel', 'practice-panel', 'sky-panel']) {
+  for (const id of ['today-panel', 'practice-panel', 'sky-panel', 'progress-panel']) {
     $(id).addEventListener('click', (e) => {
       const btn = e.target.closest('[data-act]');
       if (btn) act[btn.dataset.act](btn.dataset.id);
@@ -852,6 +865,20 @@ function bindPages() {
     state.settings.focus = e.target.value;
     store.save(state);
   });
+  report.bindCharts($('progress-panel'));
+  $('progress-panel').addEventListener('click', (e) => {
+    const pick = e.target.closest('[data-rating]');
+    if (pick) { ratingShown = pick.dataset.rating; renderProgress(); }
+  });
+  $('progress-panel').addEventListener('change', (e) => {
+    if (e.target.id !== 'goal-input') return;
+    state.settings.goal = Math.min(3000, Math.max(400, Math.round(Number(e.target.value)) || 1000));
+    store.save(state);
+    renderProgress();
+  });
+  // The charts are drawn to fit, so they're drawn again when the room changes.
+  let fit = 0;
+  addEventListener('resize', () => { clearTimeout(fit); fit = setTimeout(() => mode === 'progress' && renderProgress(), 150); });
   $('session-stop').addEventListener('click', () => endSession({ stopped: true }));
   // "Practice that line", on the card after a game.
   document.addEventListener('click', (e) => {
@@ -969,9 +996,6 @@ async function renderSettings() {
   $('sound-toggle').checked = s.sound;
   $('autonext-toggle').checked = s.autoNext;
   $('heads-toggle').checked = s.heads;
-  $('voice-toggle').checked = s.voice && voice.supported;
-  $('voice-toggle').disabled = !voice.supported;
-  if (!voice.supported) $('voice-note').textContent = "Voice moves aren't available in this browser. They work in Safari on iPad and in Chrome.";
 }
 
 function renderSunSettings() {
@@ -1069,7 +1093,6 @@ function bindSettings() {
     });
   });
   toggle('coords-toggle', 'coords', applyCoords);
-  toggle('voice-toggle', 'voice', updateVoiceBar);
   toggle('heads-toggle', 'heads', () => { if (mode === 'coach' || mode === 'friends') gameMode().showHeads(); });
   $('statues-btn').addEventListener('click', () => { $('settings').hidden = true; heads.open('me'); });
   toggle('sound-toggle', 'sound', () => setSoundEnabled(state.settings.sound));
@@ -1201,6 +1224,7 @@ const PAGES = {
   friends: { tab: 'play', enter: () => friends.enter(), leave: () => friends.leave() },
   analysis: { tab: 'play', enter: () => analysis.enter(), leave: () => analysis.leave() },
   sky: { tab: 'sky', enter: () => { $('sky-panel').hidden = false; renderSky(); showStatus('My sky', '', ''); }, leave: () => { $('sky-panel').hidden = true; } },
+  progress: { tab: 'progress', enter: () => { $('progress-panel').hidden = false; renderProgress(); showStatus('Progress', '', ''); }, leave: () => { $('progress-panel').hidden = true; } },
 };
 /** Pages that need the room more than a phone needs an idle board. */
 const NO_BOARD = ['practice', 'openings'];
@@ -1219,8 +1243,6 @@ function setMode(next) {
     renderSession();
     return;
   }
-  voice.stop();
-  clearVoiceChoices();
   if (document.body.dataset.mode) PAGES[prev].leave();
   explorer.close();
   showOpening('');
@@ -1244,7 +1266,6 @@ function setMode(next) {
   applyCoords();
   PAGES[next].enter();
   renderSession();
-  updateVoiceBar();
 }
 
 function openTab(tab) {
@@ -1254,83 +1275,7 @@ function openTab(tab) {
   setMode(tab);
 }
 
-// ---------- Voice moves ----------
-
-function updateVoiceBar() {
-  $('voice-bar').hidden = !(voice.supported && state.settings.voice && (['puzzles', 'coach'].includes(mode) || (mode === 'friends' && friends.playing())));
-}
-
-function clearVoiceChoices() {
-  $('voice-choices').innerHTML = '';
-}
-
-function voiceLegalMoves() {
-  if (explorer.on) return explorer.legalMoves();
-  if (gameMode()) return gameMode().legalMoves();
-  if (onPuzzle() && puzzle && !finished && !busy) return chess.moves({ verbose: true });
-  return [];
-}
-
-function playVoiceMove(m) {
-  clearVoiceChoices();
-  realBoard.select(null);
-  if (explorer.on) explorer.onMove(m.from, m.to);
-  else if (gameMode()) gameMode().onMove(m.from, m.to);
-  else if (onPuzzle()) onUserMove(m.from, m.to);
-}
-
-let voiceChoices = [];
-
-async function onMic(e, { hold = false } = {}) {
-  if (voice.isListening()) {
-    voice.stop();
-    return;
-  }
-  clearVoiceChoices();
-  const help = $('voice-help');
-  if (!voiceLegalMoves().length) {
-    $('voice-bar').classList.add('used');
-    help.textContent = 'Wait until it is your move.';
-    return;
-  }
-  const startMode = mode;
-  $('voice-bar').classList.add('used');  // phones hide the help text until then
-  $('mic-btn').classList.add('listening');
-  $('mic-label').textContent = hold ? 'Listening… let go of space when done' : 'Listening…';
-  help.textContent = 'Say the square, like “e4” or “knight f3”.';
-  let heard;
-  try {
-    heard = await voice.listen({ hold });
-  } catch (err) {
-    if (err.message) help.textContent = err.message;
-    return;
-  } finally {
-    $('mic-btn').classList.remove('listening');
-    $('mic-label').textContent = 'Say a move';
-  }
-  if (mode !== startMode) return;
-  const legal = voiceLegalMoves();
-  const { moves, parsed, heard: phrase } = voice.matchMoves(legal, heard);
-  if (moves.length === 1) {
-    help.textContent = `Heard “${phrase}”: ${moves[0].san}`;
-    playVoiceMove(moves[0]);
-  } else if (moves.length > 1) {
-    help.textContent = `Heard “${phrase}”. More than one piece can go to ${moves[0].to}. Which one?`;
-    voiceChoices = moves;
-    $('voice-choices').innerHTML = moves
-      .map((m, i) => `<button class="btn" data-i="${i}">${cap(pieceName(m.piece))} on ${m.from}</button>`)
-      .join('');
-    realBoard.setMarks({ hint: moves.map((m) => m.from) });
-  } else if (parsed?.square) {
-    help.textContent = `Heard “${phrase}”. None of your pieces can move to ${parsed.square}.`;
-  } else if (parsed?.castle) {
-    help.textContent = `Heard “${phrase}”. You can't castle right now.`;
-  } else {
-    help.textContent = `Heard “${phrase}”. Say a square, like “e4”.`;
-  }
-}
-
-const cap = (w) => w[0].toUpperCase() + w.slice(1);
+// ---------- Keys ----------
 
 function isTyping(e) {
   const t = e.target;
@@ -1339,32 +1284,14 @@ function isTyping(e) {
 
 const sheetOpen = () => Boolean(document.querySelector('.sheet:not([hidden])'));
 
-function bindVoice() {
-  $('mic-btn').addEventListener('click', onMic);
-  // Push to talk: hold the space bar while you say the move.
+function bindKeys() {
   addEventListener('keydown', (e) => {
-    if (e.code !== 'Space' || isTyping(e) || sheetOpen()) return;
+    if (e.code !== 'Space' || isTyping(e) || sheetOpen() || mode !== 'analysis') return;
     e.preventDefault();
-    if (e.repeat || !voice.supported) return;
-    if (mode === 'squares') squares.listen({ hold: true });
-    else if (mode === 'analysis') analysis.toggleTalk();
-    else if (state.settings.voice) onMic(e, { hold: true });
+    if (!e.repeat) analysis.toggleTalk();
   });
   addEventListener('keydown', (e) => {
     if (!isTyping(e) && !sheetOpen()) (explorer.on ? explorer : gameMode())?.onKey(e);
-  });
-  addEventListener('keyup', (e) => {
-    if (e.code !== 'Space' || isTyping(e) || sheetOpen()) return;
-    e.preventDefault();
-    voice.release();
-  });
-  $('voice-choices').addEventListener('click', (e) => {
-    const btn = e.target.closest('button');
-    if (!btn) return;
-    const m = voiceChoices[Number(btn.dataset.i)];
-    const still = voiceLegalMoves().some((x) => x.from === m.from && x.to === m.to);
-    if (still) playVoiceMove(m);
-    else clearVoiceChoices();
   });
 }
 
@@ -1407,7 +1334,8 @@ async function init() {
 
   bindSettings();
   bindRating();
-  bindVoice();
+  bindKeys();
+  coachAI.bindSettings((connected) => analysis.setAI(connected));
   bindLinks();
   bindPages();
   $('mode-tabs').addEventListener('click', (e) => {

@@ -75,13 +75,10 @@ and can be added to the iPad Home Screen like a normal app.
 - **A rating for each type of game:** you enter your current ratings once, when you make an account. Games with friends move your
   daily rating; timed coach games move your bullet, blitz, rapid or classical one, unless you use a hint, a take-back, The idea or the analysis board
 - **Draw on the board:** arrows and circles with Apple Pencil, or by two-finger clicking and dragging on a trackpad
-- **Voice moves:** tap the mic (or hold the space bar on a keyboard) and say where a piece should go ("e4", "knight f3", "castle").
-  If two pieces can reach that square, you pick which one. Uses the browser's speech recognition
-  (Safari on iPad needs Dictation turned on, and an internet connection)
 - **Squares:** a game for learning square names, from the center 4 up to all 64. The ones you miss come up more often, and a 30-second timer is optional. *Find it* shows a name and you tap the
-  square; *Name it* lights a square and you pick or say its name. Play from White's side, Black's or both
+  square; *Name it* lights a square and you pick its name. Play from White's side, Black's or both
 - Fits phones too: the tabs sit at the bottom, and the board, captured pieces and main buttons share one screen
-- Works offline after the first visit (except voice input and games with friends)
+- Works offline after the first visit (except games with friends)
 
 ## Put it on your iPad
 
@@ -91,6 +88,22 @@ and can be added to the iPad Home Screen like a normal app.
 
 Without logging in, progress is saved only in the browser or Home Screen app you play in. Safari and the Home Screen icon
 each keep their own, and clearing website data resets it. Log in under Play, Friends to keep your puzzle rating and what you've learned in your account.
+
+## Put it on your Mac or Windows PC
+
+The desktop app is a window that shows this same app, so it always has the newest version. Two things are for the desktop app only:
+
+- **Ask the coach anything.** In Settings, under Coach AI, connect your own OpenAI API key. The Analyze screen then gets a box for typing any question.
+  The chess facts still come from the engine: the AI is given them, can ask the engine for more, and its answer is checked against the board before it is shown.
+  The key is saved encrypted on your computer, is sent only to OpenAI, and OpenAI bills your account for each question. The web app never talks to an AI.
+- **Voice** is being built on top of that.
+
+1. Open the [Desktop app downloads](https://github.com/hmchambe-crypto/chess-puzzles/releases/tag/desktop).
+2. **Mac** (Apple silicon): download `Chess-Puzzles-mac.dmg`, open it and drag Chess Puzzles to Applications.
+   The first time, macOS stops it because the app isn't registered with Apple: open **System Settings, Privacy & Security**, scroll down and click **Open Anyway**.
+3. **Windows:** download `Chess-Puzzles-windows.exe` and run it. If a blue "Windows protected your PC" box shows, click **More info**, then **Run anyway**.
+
+It needs internet the first time it opens. The code is in `desktop/`, and the installers are built by the **Build desktop app** GitHub Action.
 
 ## Add your own designs
 
@@ -131,7 +144,8 @@ Plain HTML, CSS and JavaScript with no build step, so GitHub Pages serves the fi
 | `js/ufo.js` | The asteroid and the UFO that come for captures on the 3D board |
 | `js/video/` | Highlight videos: `director.js` picks the moments, `scene.js` draws them, `soundtrack.js` makes the music, `export.js` writes the file |
 | `js/sound.js` | Sounds, made in code (no audio files) |
-| `js/squares.js`, `js/voice.js` | The square trainer and voice moves |
+| `js/squares.js` | The square trainer |
+| `js/coach-ai.js`, `desktop/ai.js` | Typed questions to the coach through the player's own AI (desktop app only) |
 | `js/ahead.js`, `puzzles/ahead.json`, `scripts/build_ahead.mjs` | The look-ahead game, its checkmates with every line that mates in time, and the script that works those out |
 | `js/friends.js`, `js/online.js`, `js/online-config.js` | Games with friends: the screens, the connection, and which server to use |
 | `supabase/` | The server side of those games: database rules, and the function that checks moves and sends notifications |
