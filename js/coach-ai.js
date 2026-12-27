@@ -328,6 +328,43 @@ export async function answer(question, q, history = []) {
   return FAILED;
 }
 
+// ---------- Live coaching ----------
+
+const LIVE_RULES = `You are a friendly chess coach sitting next to a learner while they play a game. You speak up for a moment after a move.
+
+- Say one or two short, plain sentences a beginner understands. Call the learner "you" and the other player "they".
+- Use only the chess facts in NOTES. Do not add moves, squares, threats or judgements of your own, because you cannot work out chess yourself.
+- Never give away a move for the learner's coming turn unless NOTES names it.
+- If TRAINING_PLAN lists something that fits what just happened, tie it in with a few words. Otherwise leave the plan out.
+- Don't repeat the wording of EARLIER. No greetings, no engine numbers, no jargon.
+- Answer with only the words you say aloud.`;
+
+const MOVE_WORD = /\b(?:[KQRBN][a-h]?[1-8]?x?[a-h][1-8]|[a-h]x[a-h][1-8]|O-O(?:-O)?)\b/g;
+const SQUARE_WORD = /\b[a-h][1-8]\b/g;
+
+/**
+ * Says a live comment in the AI's own words, or resolves to null when it can't be trusted or reached.
+ * notes: what the built-in coach worked out (sentences). fens: positions a named piece may stand in.
+ * plan: lines about the learner's training plan. earlier: the last few comments.
+ */
+export async function remark({ notes, fens, plan = [], earlier = [] }) {
+  if (!bridge) return null;
+  const content = `NOTES:\n${notes}\n\nTRAINING_PLAN:\n${plan.join('\n') || 'nothing yet'}\n\nEARLIER:\n${earlier.join('\n') || 'nothing yet'}`;
+  const r = await bridge.chat({ messages: [{ role: 'system', content: LIVE_RULES }, { role: 'user', content }] });
+  if (!r.ok) throw new CoachAIError(r.error);
+  const text = String(r.message.content ?? '').trim().replace(/^["“]|["”]$/g, '');
+  if (!text || text.length > 420) return null;
+  // Every square and move it names has to come from the notes, and every piece has to stand where it says.
+  const known = new Set(notes.match(SQUARE_WORD) || []);
+  if ((text.match(SQUARE_WORD) || []).some((sq) => !known.has(sq))) return null;
+  if ((text.match(MOVE_WORD) || []).some((mv) => !notes.includes(mv))) return null;
+  const boards = fens.map((f) => new Chess(f));
+  for (const [, name, sq] of text.matchAll(PIECE_ON)) {
+    if (!boards.some((c) => c.get(sq)?.type === LETTER[name.toLowerCase()])) return null;
+  }
+  return text;
+}
+
 // ---------- Listening ----------
 
 /** Turns a clip from the open mic (js/mic.js) into text. Resolves to '' when nothing clear was said. */
