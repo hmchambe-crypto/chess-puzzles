@@ -28,6 +28,7 @@ import { FriendsMode } from './friends.js';
 import { Heads } from './heads.js';
 import { AnalysisMode } from './analysis.js';
 import * as coachAI from './coach-ai.js';
+import { checkForUpdate } from './desktop-update.js';
 import * as online from './online.js';
 import { materialHtml } from './insight.js';
 import { drawPosition as drawPositionOn, positionMap, kingInCheckSquare, tryMove as tryMoveOn, uci } from './chess-util.js';
@@ -1362,7 +1363,8 @@ async function init() {
   bindSettings();
   bindRating();
   bindKeys();
-  coachAI.bindSettings((connected) => analysis.setAI(connected));
+  coachAI.bindSettings((connected) => { analysis.setAI(connected); coach.live.setAI(connected); });
+  checkForUpdate();
   bindLinks();
   bindPages();
   $('mode-tabs').addEventListener('click', (e) => {
