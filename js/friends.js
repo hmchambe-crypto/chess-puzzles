@@ -512,7 +512,6 @@ export class FriendsMode {
 
   update() {
     if (!this.active) return;
-    this.ctx.refreshVoice();
     this.showHeads();
     if (this.view === 'game') this.ctx.board.setInteractive(this.myTurn());
     // Don't wipe out what someone is typing when a live update comes in.
