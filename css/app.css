@@ -942,8 +942,8 @@ progress::-moz-progress-bar { background: var(--accent); }
 .sky-openings { margin-top: 4px; }
 
 /* My sky is always a night sky, whatever the app's style. */
-body:is([data-mode="sky"], [data-mode="progress"]) :is(.board-area, .status, .straighten) { display: none; }
-body:is([data-mode="sky"], [data-mode="progress"]) .panel { width: 100%; max-height: none; }
+body:is([data-mode="sky"], [data-mode="progress"], [data-mode="badges"], [data-mode="import"]) :is(.board-area, .status, .straighten) { display: none; }
+body:is([data-mode="sky"], [data-mode="progress"], [data-mode="badges"], [data-mode="import"]) .panel { width: 100%; max-height: none; }
 #sky-panel {
   --text: #eaf3ff; --muted: #9db0cf; --surface: #162036; --accent: #7cc4ff; --on-accent: #0b0d12;
   color: var(--text); background: radial-gradient(90% 70% at 50% 0, #15306b, transparent), #070b16;
@@ -1039,6 +1039,58 @@ button.sp-tile { cursor: pointer; min-height: 46px; }
 #speed-panel { display: flex; flex-direction: column; gap: 12px; }
 
 [hidden] { display: none !important; }
+
+/* ---------- Badges (js/badges.js) ---------- */
+.badge-defs { position: absolute; }
+.badge-art { display: block; width: 100%; height: 100%; }
+.badge-art.locked .badge-pic { filter: grayscale(1) brightness(.6); }
+.badge-pic-box { display: block; flex: none; width: var(--badge, 84px); aspect-ratio: 1; }
+#badges-panel {
+  --text: #eaf3ff; --muted: #aab6d3; --surface: #162036; --bg: #0b1226; --accent: #f6d77a; --on-accent: #0b0d12;
+  color: var(--text); background: radial-gradient(90% 50% at 30% 0, #1a2a66, transparent), #070b16;
+  border-radius: 18px; padding: 18px; min-height: 100%; display: flex; flex-direction: column; gap: 14px;
+  max-width: 1100px; width: 100%; margin: 0 auto;
+}
+.stars #badges-panel { background: none; padding: 0 4px; }
+.badge-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.badge-head h2 { margin: 0; font-size: 26px; flex: 1; }
+.badge-head span { color: var(--muted); }
+.badge-bar { width: 100%; --track: #1c2554; }
+.card.badge-spot { flex-direction: row; align-items: center; gap: 18px; border: 1px solid #2c376e; --badge: 132px; }
+.badge-spot > div { display: grid; gap: 4px; line-height: 1.4; min-width: 0; flex: 1; }
+.badge-spot b { font-size: 21px; }
+.badge-kind { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .1em; font-weight: 600; }
+.badge-state { font-weight: 600; margin-top: 4px; }
+.badge-state.earned { color: var(--accent); }
+.badge-family { display: grid; gap: 10px; }
+.badge-family-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; padding: 6px 4px 0; }
+.badge-family-head h3 { margin: 0; font-size: 20px; }
+.badge-family-head span { color: var(--muted); font-size: 14px; }
+.badge-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); gap: 14px 8px; }
+.badge-tile {
+  background: none; border: 0; padding: 6px 2px; border-radius: 14px; cursor: pointer; color: var(--text);
+  display: grid; justify-items: center; align-content: start; gap: 3px; text-align: center; line-height: 1.2;
+}
+.badge-tile b { font-size: 13.5px; margin-top: 4px; }
+.badge-tile small { font-size: 12.5px; color: var(--muted); }
+.badge-tile.earned small { color: var(--accent); }
+.badge-tile.picked { background: #162036; outline: 2px solid #f6d77a; }
+.skill-row.badge-next { --badge: 52px; width: 100%; }
+.skill-row.badge-next > span:first-child { flex: none; display: block; }
+.skill-row.badge-next > span:nth-child(2) { flex: 1; min-width: 0; display: grid; gap: 2px; text-align: left; }
+.badge-next progress { width: 100%; height: 6px; margin-top: 4px; }
+.badge-card .badge-strip { display: flex; gap: 8px; --badge: 60px; }
+.toast.badge-toast { top: calc(var(--safe-t) + 84px); border-color: #f6d77a; background: #141b42; color: #eaf3ff; font: inherit; text-align: left; --badge: 64px; padding: 12px 20px 12px 14px; }
+.badge-toast small:first-child { color: #f6d77a; font-weight: 600; text-transform: uppercase; letter-spacing: .1em; font-size: 12px; }
+.badge-toast b { font-size: 18px; }
+.skill-badge { display: inline-block; width: 36px; height: 36px; vertical-align: middle; }
+@media (max-width: 760px) {
+  #badges-panel { padding: 12px; }
+  .card.badge-spot { --badge: 96px; gap: 12px; }
+  .badge-spot b { font-size: 18px; }
+  .badge-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .badge-tile { --badge: 78px; }
+}
 
 /* ---------- Videos to watch for a skill (js/videos.js) ---------- */
 .watch-list { display: grid; gap: 8px; }
@@ -1151,6 +1203,20 @@ button.tile.picked { box-shadow: inset 0 0 0 2px var(--text); }
 #progress-panel .row span { flex: 1; }
 #goal-input { width: 92px; flex: none; font: inherit; color: inherit; background: var(--surface); border: 0; border-radius: 8px; padding: 8px 10px; text-align: right; }
 @media (max-width: 760px) { #progress-panel { grid-template-columns: minmax(0, 1fr); } }
+
+/* Bringing games over from Chess.com or Lichess (js/import-page.js). */
+#import-panel { display: grid; gap: 12px; max-width: 720px; width: 100%; margin: 0 auto; padding-top: 6px; }
+#import-panel .segmented button { flex: 1; }
+#import-panel .ai-row { margin-top: 0; }
+#import-panel .ai-row .field { flex: 1; min-width: 0; }
+.import-run { display: grid; gap: 6px; }
+.import-run progress { width: 100%; }
+.import-run span { font-variant-numeric: tabular-nums; }
+.import-msg { margin: 0; padding: 10px 12px; background: var(--bg); border-radius: 10px; border-left: 5px solid var(--good); line-height: 1.4; }
+.import-msg::before { content: "✓ "; font-weight: 700; }
+.import-msg.bad { border-left-color: var(--bad); }
+.import-msg.bad::before { content: "! "; }
+.import-list { margin: 0; padding-left: 20px; display: grid; gap: 6px; line-height: 1.4; }
 
 @media (orientation: portrait) and (max-width: 560px), (orientation: landscape) and (max-height: 480px) {
   body:is(.coach-board, [data-mode="puzzles"], [data-mode="today"]) .material { flex-direction: column; justify-content: flex-start; gap: 2px; width: 100%; height: 44px; margin-top: 6px; padding: 0 6px; }
@@ -1299,7 +1365,7 @@ button.tile.picked { box-shadow: inset 0 0 0 2px var(--text); }
   .status-title { font-size: 17px; }
   .status-sub { font-size: 14px; margin-top: 2px; }
   .pencil-note { display: none; }
-  body:is([data-mode="sky"], [data-mode="progress"]) .panel { margin-top: 0; padding-top: 48px; }
+  body:is([data-mode="sky"], [data-mode="progress"], [data-mode="badges"], [data-mode="import"]) .panel { margin-top: 0; padding-top: 48px; }
   .topbar:has(#play-switch:not([hidden])) .tabs button { padding: 4px 2px; }
   body.no-game .panel { flex: 1; }
   #play-switch { position: absolute; top: 48px; left: 0; right: 0; }
