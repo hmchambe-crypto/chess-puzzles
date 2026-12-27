@@ -368,7 +368,8 @@ export class Learn {
   /** Saves what the engine found in a finished game, replacing an earlier look at the same game. */
   gameDone(game, puzzles, misses, now = Date.now()) {
     this.forgetGame(game.id);
-    this.d.games[game.id] = { ...game, at: now };
+    const { played, ...rest } = game;
+    this.d.games[game.id] = { ...rest, at: played || now };
     for (const p of puzzles) this.d.back[p.id] = { p, step: 0, due: now, at: now, src: 'game' };
     for (const m of misses) this.d.log.push({ id: newId(), src: 'game', ok: false, at: now, game: game.id, ...m });
     this.save();
