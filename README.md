@@ -28,7 +28,7 @@ and can be added to the iPad Home Screen like a normal app.
 - **Daily puzzle:** one puzzle a day, the same for everyone who has the app. Monday's is the easiest and they get harder
   until Sunday. A star for solving it on the first try, and you can catch up on the last seven days. On Today and in Practice
 - **Against the clock:** as many puzzles as you can, each a little harder than the last, until the third miss.
-  *Meteor shower* gives you 3 or 5 minutes, and *Night watch* has no clock. The clock only runs while it's your move.
+  *Before dawn* gives you 3 or 5 minutes, and *Night watch* has no clock. The clock only runs while it's your move.
   Your best score of each is kept, and afterwards you can try the ones you missed again. In Practice
 - **Drills:** *Is it safe?*, *Their threat* and *Count the trade* train you not to lose things
 - Every puzzle ends with its pattern's name, why the move worked, and how to spot it next time. Missed puzzles come back

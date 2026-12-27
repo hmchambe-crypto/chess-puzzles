@@ -1,6 +1,6 @@
 // "Against the clock": puzzles one after another, as many as you can.
 //
-// Meteor shower: 3 or 5 minutes on the clock. Night watch: no clock.
+// Before dawn: 3 or 5 minutes on the clock. Night watch: no clock.
 // Every run starts with easy puzzles and each one is a little harder than the
 // last. One wrong move ends a puzzle, and the third miss ends the run.
 //
@@ -14,8 +14,8 @@ import { applyUci, colorName, drawPosition, lastMove, tryMove, uci, wait } from 
 import { formatClock } from './clock.js';
 
 export const SPEED_KINDS = [
-  { id: 'm3', name: 'Meteor shower', blurb: '3 minutes on the clock', ms: 180000 },
-  { id: 'm5', name: 'Meteor shower', blurb: '5 minutes on the clock', ms: 300000 },
+  { id: 'm3', name: 'Before dawn', blurb: '3 minutes on the clock', ms: 180000 },
+  { id: 'm5', name: 'Before dawn', blurb: '5 minutes on the clock', ms: 300000 },
   { id: 'watch', name: 'Night watch', blurb: 'No clock. Take your time', ms: 0 },
 ];
 const kindOf = (id) => SPEED_KINDS.find((k) => k.id === id) || SPEED_KINDS[0];
