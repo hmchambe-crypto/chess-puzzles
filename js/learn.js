@@ -30,6 +30,7 @@ const FRESH = {
   // Opening lessons (js/opening-mode.js). mine: ids of the openings being learned. rating: the game rating typed in, or null.
   // lines: line id -> { st: 1 watched, 2 copied, 3 known from memory, step: place in BACK_AFTER, due, n: times tried from memory, at }
   openings: { mine: [], rating: null, at: 0, lines: {} },
+  basics: { done: {}, at: 0 },  // lessons for new players (js/basics-mode.js). done: lesson id -> when it was finished
   // Endgame practice (js/endgame-mode.js): lesson id -> { st: 1 watched, 2 practiced, 3 passed the test, step: place in BACK_AFTER, due, n: tests taken, at }
   endgames: {},
   trend: {},    // '2026-12-25' -> { at, puzzle: 1450, blitz: 480, … }: each rating at the end of that day (js/trends.js)
@@ -186,6 +187,19 @@ export class Learn {
     a.at = now;
     this.countDay(now);
     return a;
+  }
+
+  // ---------- Chess basics ----------
+
+  /** The lessons for new players: { done: lesson id -> when, at }. */
+  get basics() {
+    return (this.d.basics ||= structuredClone(FRESH.basics));
+  }
+
+  basicsDone(id, now = Date.now()) {
+    this.basics.done[id] ||= now;
+    this.basics.at = now;
+    this.save();
   }
 
   // ---------- Openings ----------
@@ -545,6 +559,8 @@ export function merge(a, b) {
     for (const [id, v] of Object.entries(b.openings.lines || {})) if (!o.lines[id] || v.at > o.lines[id].at) o.lines[id] = v;
     if ((b.openings.at || 0) > (o.at || 0)) Object.assign(o, { mine: b.openings.mine || [], rating: b.openings.rating ?? null, at: b.openings.at });
   }
+  // A lesson for new players that either device finished is done.
+  if (b.basics) (out.basics ||= structuredClone(FRESH.basics)).done = { ...b.basics.done, ...out.basics.done };
   // Endgames: each one from the device that practiced it last.
   for (const [id, v] of Object.entries(b.endgames || {})) if (!(out.endgames ||= {})[id] || v.at > out.endgames[id].at) out.endgames[id] = v;
   // Badges stay earned, from the day the first device earned them. Counts toward them: the higher one.

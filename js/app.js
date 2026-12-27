@@ -26,6 +26,7 @@ import { SquaresMode } from './squares.js';
 import { AheadMode, loadAhead } from './ahead.js';
 import { OpeningMode, dueLines, leftLineHtml } from './opening-mode.js';
 import { openingById, replies } from './study.js';
+import { BasicsMode } from './basics-mode.js';
 import { EndgameMode } from './endgame-mode.js';
 import { FriendsMode } from './friends.js';
 import { Heads } from './heads.js';
@@ -53,7 +54,7 @@ let run = 0;           // goes up on every start or reset, so older timers know 
 let busy = false;      // opponent or solution moves are playing
 let autoNextTimer = null;
 let playerColor = 'w';
-let mode = 'today';    // 'today' | 'practice' | 'puzzles' | 'drill' | 'squares' | 'ahead' | 'openings' | 'line' | 'endgames' | 'endgame' | 'coach' | 'friends' | 'analysis' | 'sky' | 'progress' | 'badges' | 'import'
+let mode = 'today';    // 'today' | 'practice' | 'puzzles' | 'drill' | 'squares' | 'ahead' | 'openings' | 'line' | 'basics' | 'endgames' | 'endgame' | 'lesson' | 'coach' | 'friends' | 'analysis' | 'sky' | 'progress' | 'badges' | 'import'
 
 let session = null;    // the practice going on (js/session.js), or null when playing freely
 let freePlay = {};      // where the sun is while playing puzzles freely (see stepSun)
@@ -76,6 +77,7 @@ const realBoard = new SunbeamBoard($('board'), {
   destsFor: (sq) => {
     if (explorer.on) return explorer.destsFor(sq);
     if (mode === 'line') return openings.destsFor(sq);
+    if (mode === 'lesson') return basics.destsFor(sq);
     if (mode === 'endgame') return endgames.destsFor(sq);
     if (gameMode()) return gameMode().destsFor(sq);
     if (!onPuzzle() || !puzzle || finished || busy) return [];
@@ -86,6 +88,7 @@ const realBoard = new SunbeamBoard($('board'), {
   onMove: (from, to) => {
     if (explorer.on) explorer.onMove(from, to);
     else if (mode === 'line') openings.onMove(from, to);
+    else if (mode === 'lesson') basics.onMove(from, to);
     else if (mode === 'endgame') endgames.onMove(from, to);
     else if (gameMode()) gameMode().onMove(from, to);
     else if (onPuzzle()) onUserMove(from, to);
@@ -95,6 +98,7 @@ const realBoard = new SunbeamBoard($('board'), {
     else if (mode === 'ahead') ahead.onTap(sq);
     else if (mode === 'drill') drills.onTap(sq);
     else if (mode === 'analysis') analysis.onTap(sq);
+    else if (mode === 'lesson') basics.onTap(sq);
   },
   tapPiece: (sq) => mode === 'ahead' && ahead.stands(sq),
   // The show for captures (the sun's beam, or the UFO): quicker while a clock runs, and it makes its own sounds.
@@ -341,6 +345,15 @@ const endgames = new EndgameMode({
   openLesson: () => { session = null; stepBusy = false; setMode('endgame'); },
   openPage: () => setMode('endgames'),
   restBoard: () => showBoardAtRest(),
+});
+// The lessons for new players. `go` opens another part of the app by the name of its button (see `act`).
+const basics = new BasicsMode({
+  ...ctx,
+  openLesson: () => { session = null; stepBusy = false; setMode('lesson'); },
+  openPage: () => setMode('basics'),
+  restBoard: () => showBoardAtRest(),
+  can: (name) => name === 'coach' || Boolean(act[name]),
+  go: (name) => { session = null; if (name === 'coach') setMode('coach'); else act[name]?.(); },
 });
 const importPage = new ImportPage({
   get state() { return state; },
@@ -875,6 +888,8 @@ function todayStatus() {
 function waitingGames() {
   const list = friends.waiting().map((g) => ({ ...g, act: 'friend-game' }));
   if (coach.playing()) list.push({ title: 'Your game with the coach', note: `Move ${Math.floor(state.coach.game.moves.length / 2) + 1}`, act: 'coach-game' });
+  const start = basics.todayCard(!state.started && !state.games);
+  if (start) list.unshift(start);
   list.push({ title: 'Openings', note: openings.nextNote(), act: 'openings' });
   list.push({ title: 'Endgames', note: endgames.nextNote(), act: 'endgames' });
   return list;
@@ -917,6 +932,7 @@ function renderPractice() {
     learn, state, shown: practice.shown, note: practice.note,
     studying: waiting ? `Looking through ${waiting === 1 ? 'your last game' : `your last ${waiting} games`} for more…` : '',
     openings: openings.nextNote(),
+    basics: basics.note(),
     endgames: endgames.nextNote(),
   });
   showStatus('Your weak spots', learn.weakSpots().length ? summary() : 'Nothing found yet. These are good ones to start with.', '');
@@ -961,6 +977,7 @@ const act = {
   squares: () => { session = null; setMode('squares'); },
   ahead: () => { session = null; setMode('ahead'); },
   openings: () => { session = null; openings.show(null); setMode('openings'); },
+  basics: () => { session = null; setMode('basics'); },
   opening: (id) => { session = null; openings.show(id); setMode('openings'); },
   endgames: () => { session = null; setMode('endgames'); },
   weak: (id) => { practice.shown = practice.shown === id ? '' : id; renderPractice(); },
@@ -1348,6 +1365,8 @@ const PAGES = {
   ahead: { tab: null, enter: () => ahead.enter(), leave: () => ahead.leave() },
   openings: { tab: 'practice', enter: () => openings.enterPage(), leave: () => openings.leavePage() },
   line: { tab: null, enter: () => openings.enterLine(), leave: () => openings.leaveLine() },
+  basics: { tab: 'practice', enter: () => basics.enterPage(), leave: () => basics.leavePage() },
+  lesson: { tab: null, enter: () => basics.enterLesson(), leave: () => basics.leaveLesson() },
   endgames: { tab: 'practice', enter: () => endgames.enterPage(), leave: () => endgames.leavePage() },
   endgame: { tab: null, enter: () => endgames.enterLesson(), leave: () => endgames.leaveLesson() },
   coach: { tab: 'play', enter: () => coach.enter(), leave: () => coach.leave() },
@@ -1360,7 +1379,7 @@ const PAGES = {
   import: { tab: 'progress', enter: () => importPage.enter(), leave: () => importPage.leave() },
 };
 /** Pages that need the room more than a phone needs an idle board. */
-const NO_BOARD = ['practice', 'openings', 'endgames', 'history'];
+const NO_BOARD = ['practice', 'openings', 'basics', 'endgames', 'history'];
 
 /** The tab that is lit: for a puzzle or drill, the one it was started from. */
 function tabOf(m) {
