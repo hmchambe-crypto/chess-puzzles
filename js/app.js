@@ -19,6 +19,8 @@ import { CoachMode } from './coach.js';
 import { loadOpenings } from './openings.js';
 import { SquaresMode } from './squares.js';
 import { AheadMode, loadAhead } from './ahead.js';
+import { OpeningMode, dueLines, leftLineHtml } from './opening-mode.js';
+import { openingById, replies } from './study.js';
 import { FriendsMode } from './friends.js';
 import { Heads } from './heads.js';
 import { AnalysisMode } from './analysis.js';
@@ -42,7 +44,7 @@ let run = 0;           // goes up on every start or reset, so older timers know 
 let busy = false;      // opponent or solution moves are playing
 let autoNextTimer = null;
 let playerColor = 'w';
-let mode = 'today';    // 'today' | 'practice' | 'puzzles' | 'drill' | 'squares' | 'ahead' | 'coach' | 'friends' | 'analysis' | 'sky'
+let mode = 'today';    // 'today' | 'practice' | 'puzzles' | 'drill' | 'squares' | 'ahead' | 'openings' | 'line' | 'coach' | 'friends' | 'analysis' | 'sky'
 
 let session = null;    // the practice going on (js/session.js), or null when playing freely
 let freePlay = {};      // where the sun is while playing puzzles freely (see stepSun)
@@ -61,6 +63,7 @@ const realBoard = new UfoBoard($('board'), {
   pieceTurns: (code) => themes.pieceTurns(state.settings.pieces, code),
   destsFor: (sq) => {
     if (explorer.on) return explorer.destsFor(sq);
+    if (mode === 'line') return openings.destsFor(sq);
     if (gameMode()) return gameMode().destsFor(sq);
     if (!onPuzzle() || !puzzle || finished || busy) return [];
     const piece = chess.get(sq);
@@ -70,6 +73,7 @@ const realBoard = new UfoBoard($('board'), {
   onMove: (from, to) => {
     clearVoiceChoices();
     if (explorer.on) explorer.onMove(from, to);
+    else if (mode === 'line') openings.onMove(from, to);
     else if (gameMode()) gameMode().onMove(from, to);
     else if (onPuzzle()) onUserMove(from, to);
   },
@@ -181,7 +185,13 @@ const ctx = {
   gameReopened: (id) => { state.library = (state.library || []).filter((g) => g.id !== id); games.remove(id); },
   finishedGames,
   analyze: (game) => { analysis.open(game); setMode('analysis'); },
-  lesson: (id) => ({ found: games.summary(id), progress: games.waiting(id) ? games.progress.get(id) || 0 : null }),
+  lesson: (id) => ({ found: games.summary(id), progress: games.waiting(id) ? games.progress.get(id) || 0 : null, opening: openingNote(id) }),
+  // A coach game that practices an opening: the coach's next move from its lines, or null once the game has left them.
+  bookReply: (id, moves) => {
+    const o = openingById(id);
+    const list = o ? replies(o, moves) : [];
+    return list[Math.floor(Math.random() * list.length)] || null;
+  },
   tryAgain: (id, home) => tryAgain(id, home),
 };
 
@@ -202,6 +212,21 @@ function finishedGames() {
   }));
 }
 
+/** For the card after a game: where it left an opening the player is learning. */
+function openingNote(id) {
+  const g = [coach.forAnalysis(), ...friends.finished(), ...(state.library || [])].find((x) => x?.id === id);
+  if (!g || (g.startFen && g.startFen !== new Chess().fen())) return '';
+  return leftLineHtml(g.moves, g.color, learn);
+}
+
+/** The game rating that opening suggestions go by: the one typed in, or else a rating earned here. */
+function gameRating() {
+  const typed = learn.openings.rating;
+  if (typed) return { rating: typed, here: null };
+  const here = ['rapid', 'blitz', 'classical', 'daily', 'bullet'].find((k) => friends.rating(k) !== null);
+  return { rating: here ? friends.rating(here) : null, here: here || null };
+}
+
 const coach = new CoachMode(ctx);
 const squares = new SquaresMode(ctx);
 const friends = new FriendsMode(ctx);
@@ -209,6 +234,20 @@ const analysis = new AnalysisMode(ctx);
 const explorer = new Explorer({ board: realBoard, playSound: moveSound });
 const drills = new DrillMode({ ...ctx, explorer });
 const ahead = new AheadMode({ ...ctx, explorer });
+const openings = new OpeningMode({
+  ...ctx,
+  gameRating,
+  openLine: () => { session = null; stepBusy = false; setMode('line'); },
+  openPage: () => setMode('openings'),
+  restBoard: () => showBoardAtRest(),
+  playOpening: (o) => {
+    if (coach.playing()) return false;
+    session = null;
+    setMode('coach');
+    coach.newGame({ book: o.id, side: o.side });
+    return true;
+  },
+});
 const games = new GameAnalyzer({
   getState: () => state,
   save: () => store.save(state),
@@ -629,14 +668,26 @@ function puzzleFor(s) {
   return next?.p || null;
 }
 
+/** The opening line for a step: one that is due and hasn't come up in this session. peek: only look. */
+function lineFor(peek) {
+  session.linesTried ||= new Set();
+  const id = dueLines(learn).find((x) => !session.linesTried.has(x));
+  if (id && !peek) session.linesTried.add(id);
+  return id || null;
+}
+
 /** Gets the current step ready. preview: only puts a puzzle on the board, for the Today page. */
 function runStep({ preview = false } = {}) {
-  let s = sessions.stepOf(session);
-  let p = s && puzzleFor(s);
-  while (s && !p && s.k === 'back') {  // fewer left than planned
-    session.data.i += 1;
+  let s, p, line;
+  const ready = () => {
     s = sessions.stepOf(session);
     p = s && puzzleFor(s);
+    line = s?.k === 'line' ? lineFor(preview) : null;
+  };
+  ready();
+  while (s && ((s.k === 'back' && !p) || (s.k === 'line' && !line))) {  // fewer left than planned
+    session.data.i += 1;
+    ready();
   }
   if (!s) return preview ? undefined : endSession();
   stepBusy = true;
@@ -645,6 +696,8 @@ function runStep({ preview = false } = {}) {
   if (p) {
     startPuzzle(p, { rated: s.k === 'new' });
     if (!preview) setMode('puzzles');
+  } else if (line) {
+    if (!preview) { setMode('line'); openings.begin(line, { stage: 'memory', session: true }); }
   } else if (!preview) {
     setMode(s.k);
     if (s.k === 'drill') drills.ask(s.s);
@@ -686,7 +739,7 @@ function endSession({ stopped = false } = {}) {
 }
 
 function renderSession() {
-  const show = Boolean(session) && ['puzzles', 'drill', 'squares'].includes(mode);
+  const show = Boolean(session) && ['puzzles', 'drill', 'squares', 'line'].includes(mode);
   $('session-bar').hidden = !show;
   if (!show) return;
   const { i, steps } = session.data;
@@ -712,12 +765,13 @@ function todayStatus() {
 function waitingGames() {
   const list = friends.waiting().map((g) => ({ ...g, act: 'friend-game' }));
   if (coach.playing()) list.push({ title: 'Your game with the coach', note: `Move ${Math.floor(state.coach.game.moves.length / 2) + 1}`, act: 'coach-game' });
+  list.push({ title: 'Openings', note: openings.nextNote(), act: 'openings' });
   return list;
 }
 
 function enterToday() {
   $('today-panel').hidden = false;
-  const now = sessions.today(state, learn);
+  const now = sessions.today(state, learn, dueLines(learn).length);
   if (session?.kind !== 'today' || session.data !== now.data) { session = now; stepBusy = false; }
   if (!puzzlesReady) return showStatus('Today', 'Loading puzzles…', '');
   // The next step's puzzle is on the board already, unless the one there is still being solved.
@@ -751,6 +805,7 @@ function renderPractice() {
   pages.renderPractice({
     learn, state, shown: practice.shown, note: practice.note,
     studying: waiting ? `Looking through ${waiting === 1 ? 'your last game' : `your last ${waiting} games`} for more…` : '',
+    openings: openings.nextNote(),
   });
   showStatus('Your weak spots', learn.weakSpots().length ? summary() : 'Nothing found yet. These are good ones to start with.', '');
   const example = list.find((w) => w.id === practice.shown)?.example;
@@ -766,7 +821,7 @@ function summary() {
   return `From ${[n && of(n, 'game'), solved && of(solved, 'puzzle')].filter(Boolean).join(' and ')}, worst first.`;
 }
 
-const renderSky = () => pages.renderSky({ learn, shown: skyShown });
+const renderSky = () => pages.renderSky({ learn, shown: skyShown, openings: openings.forSky() });
 
 /** What the buttons on these pages do, by their data-act. */
 const act = {
@@ -777,6 +832,8 @@ const act = {
   own: (id) => tryAgain(id, 'practice'),
   squares: () => { session = null; setMode('squares'); },
   ahead: () => { session = null; setMode('ahead'); },
+  openings: () => { session = null; openings.show(null); setMode('openings'); },
+  opening: (id) => { session = null; openings.show(id); setMode('openings'); },
   weak: (id) => { practice.shown = practice.shown === id ? '' : id; renderPractice(); },
   star: (id) => { skyShown = skyShown === id ? null : id; renderSky(); },
   'coach-game': () => setMode('coach'),
@@ -796,6 +853,11 @@ function bindPages() {
     store.save(state);
   });
   $('session-stop').addEventListener('click', () => endSession({ stopped: true }));
+  // "Practice that line", on the card after a game.
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-line]');
+    if (btn) { session = null; openings.start(btn.dataset.line); }
+  });
   $('toast').addEventListener('click', () => { $('toast').hidden = true; });
 }
 
@@ -1133,13 +1195,15 @@ const PAGES = {
     squares.enter();
   }, leave: () => squares.leave() },
   ahead: { tab: null, enter: () => ahead.enter(), leave: () => ahead.leave() },
+  openings: { tab: 'practice', enter: () => openings.enterPage(), leave: () => openings.leavePage() },
+  line: { tab: null, enter: () => openings.enterLine(), leave: () => openings.leaveLine() },
   coach: { tab: 'play', enter: () => coach.enter(), leave: () => coach.leave() },
   friends: { tab: 'play', enter: () => friends.enter(), leave: () => friends.leave() },
   analysis: { tab: 'play', enter: () => analysis.enter(), leave: () => analysis.leave() },
   sky: { tab: 'sky', enter: () => { $('sky-panel').hidden = false; renderSky(); showStatus('My sky', '', ''); }, leave: () => { $('sky-panel').hidden = true; } },
 };
 /** Pages that need the room more than a phone needs an idle board. */
-const NO_BOARD = ['practice'];
+const NO_BOARD = ['practice', 'openings'];
 
 /** The tab that is lit: for a puzzle or drill, the one it was started from. */
 function tabOf(m) {

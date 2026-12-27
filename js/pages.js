@@ -82,7 +82,7 @@ export function weakList(learn) {
 /** How deep the look-ahead record is, for the pages that link to the game. */
 const aheadNote = (learn) => (learn.ahead.best ? `Your record: ${learn.ahead.best} move${learn.ahead.best === 1 ? '' : 's'} ahead` : 'Checkmates on a board that doesn’t move');
 
-export function renderPractice({ learn, state, shown, note, studying }) {
+export function renderPractice({ learn, state, shown, note, studying, openings }) {
   const list = weakList(learn);
   const most = Math.max(4, ...list.map((w) => w.score));
   const due = learn.comebacks().length;
@@ -109,6 +109,7 @@ export function renderPractice({ learn, state, shown, note, studying }) {
     ${note ? `<div class="card result"><b>${esc(note.title)}</b><span>${esc(note.text)}</span>
       ${note.again ? `<button class="btn" data-act="skill" data-id="${note.again}">Do ${skill(note.again).kind === 'squares' ? 'another round' : '6 more'}</button>` : ''}</div>` : ''}
     ${studying ? `<p class="note" id="studying">${studying}</p>` : ''}
+    <div class="card today-game"><span><b>Openings</b><small>${esc(openings)}</small></span><button class="btn" data-act="openings">Open</button></div>
     ${list.map(card).join('')}
     ${list[0].start ? '<p class="note">Play a game or solve some puzzles, and what costs you the most shows up here.</p>' : ''}
     ${due ? `<div class="card today-game"><span><b>Comebacks</b><small>${due} puzzle${due === 1 ? '' : 's'} to try again</small></span><button class="btn" data-act="comebacks">Start</button></div>` : ''}
@@ -140,8 +141,15 @@ function exampleHtml(e, learn) {
 
 // ---------- After a game ----------
 
-/** The lesson from a finished game. progress is 0 to 1 while the engine is still looking, or null. */
-export function lessonHtml({ found, progress }) {
+/**
+ * The lesson from a finished game. progress is 0 to 1 while the engine is still looking, or null.
+ * opening: a note on the opening that was played (see leftLineHtml in js/opening-mode.js).
+ */
+export function lessonHtml({ found, progress, opening = '' }) {
+  return gameLesson({ found, progress }) + opening;
+}
+
+function gameLesson({ found, progress }) {
   if (progress !== null) return `<h3>Lesson from this game</h3><p class="lead">Looking through your moves…</p><progress max="1" value="${progress}"></progress>`;
   if (!found) return '';
   const m = found.lesson;
@@ -163,7 +171,24 @@ const PLACES = {
   board: [[13, 16], [38, 50], [63, 18], [88, 50]],
 };
 
-export function renderSky({ learn, shown }) {
+/** Where the stars of the openings being learned sit, by how many there are. */
+const openingPlaces = (n) => Array.from({ length: n }, (_, i) => [n === 1 ? 50 : 12 + (76 * i) / (n - 1), i % 2 ? 14 : 48]);
+
+/** openings: the ones being learned, [{ id, name, level, text, due }] (see forSky in js/opening-mode.js). */
+function openingsSky(openings) {
+  if (!openings.length) {
+    return `<div class="card today-game"><span><b>Openings</b><small>Pick an opening to learn, and it gets a star here.</small></span>
+      <button class="btn" data-act="openings">Open</button></div>`;
+  }
+  const at = openingPlaces(openings.length);
+  return `<div class="sky-map sky-openings"><section class="sky-group"><h2>Openings</h2><div class="sky-patch">
+    <svg class="sky-lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${at.slice(1).map(([x, y], i) =>
+      `<line x1="${at[i][0]}" y1="${at[i][1] + 7}" x2="${x}" y2="${y + 7}" class="${openings[i].level && openings[i + 1].level ? 'lit' : ''}"/>`).join('')}</svg>
+    ${openings.map((o, i) => `<button class="sky-star l${o.level} ${o.due ? 'fading' : ''}" style="left:${at[i][0]}%;top:${at[i][1]}%" data-act="opening" data-id="${o.id}">
+      <span class="halo">${star()}</span><b>${esc(o.name)}</b><small>${o.due ? `${o.due} to play again` : esc(o.text)}</small></button>`).join('')}</div></section></div>`;
+}
+
+export function renderSky({ learn, shown, openings }) {
   const known = SKILLS.reduce((n, s) => n + learn.level(s.id), 0);
   $('sky-panel').innerHTML = `
     <div class="sky-map">${GROUPS.map((g) => {
@@ -179,6 +204,7 @@ export function renderSky({ learn, shown }) {
         }).join('')}</div></section>`;
     }).join('')}</div>
     <div class="card sky-card" id="sky-card">${skyCard(learn, shown)}</div>
+    ${openingsSky(openings)}
     <div class="card today-game"><span><b>Look ahead</b><small>${learn.ahead.best ? `You can see ${learn.ahead.best} move${learn.ahead.best === 1 ? '' : 's'} ahead. That’s your record.` : 'See how many moves ahead you can find a checkmate.'}</small></span>
       <button class="btn" data-act="ahead">Play</button></div>
     <p class="note sky-note">${known} of ${SKILLS.length * LEVEL_MAX} stars lit. Right answers light a star, and it fades if you leave it alone for a while. A quick review brings it back.</p>`;

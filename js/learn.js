@@ -27,6 +27,9 @@ const FRESH = {
   squares: {},  // 'e4' -> { b: 0 to 4, at }
   days: {},     // '2026-12-25' -> puzzles finished that day
   ahead: { step: 1, best: 0, n: 0, at: 0 },  // the look-ahead ladder (js/ahead.js): the step you're on, and the deepest one solved
+  // Opening lessons (js/opening-mode.js). mine: ids of the openings being learned. rating: the game rating typed in, or null.
+  // lines: line id -> { st: 1 watched, 2 copied, 3 known from memory, step: place in BACK_AFTER, due, n: times tried from memory, at }
+  openings: { mine: [], rating: null, at: 0, lines: {} },
 };
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -160,6 +163,63 @@ export class Learn {
     a.at = now;
     this.countDay(now);
     return a;
+  }
+
+  // ---------- Openings ----------
+
+  get openings() {
+    return (this.d.openings ||= structuredClone(FRESH.openings));
+  }
+
+  /** How far a line has been learned: { st, step, due, n, at }. */
+  line(id) {
+    return this.openings.lines[id] || { st: 0, step: 0, due: 0, n: 0, at: 0 };
+  }
+
+  /** A line has been watched (1) or copied (2). */
+  lineSeen(id, st, now = Date.now()) {
+    const l = (this.openings.lines[id] ||= this.line(id));
+    l.st = Math.max(l.st, st);
+    l.at = now;
+    this.save();
+  }
+
+  /**
+   * A line was played from memory. Without a mistake it is known, and comes back after 1, 3, 7 and 21 days.
+   * With one, a known line comes back tomorrow, and a new one isn't known yet.
+   */
+  lineRecalled(id, clean, now = Date.now()) {
+    const l = (this.openings.lines[id] ||= this.line(id));
+    if (clean) {
+      l.step = l.st === 3 ? Math.min(BACK_AFTER.length - 1, l.step + 1) : 0;
+      l.st = 3;
+    } else {
+      l.step = 0;
+      l.st = Math.max(l.st, 2);
+    }
+    l.due = startOfDay(dayFrom(now, BACK_AFTER[l.step]));
+    l.n += 1;
+    l.at = now;
+    this.countDay(now);
+  }
+
+  /** Ids of the known lines that are due to be played from memory again, longest overdue first. */
+  linesDue(now = Date.now()) {
+    return Object.entries(this.openings.lines).filter(([, l]) => l.st === 3 && l.due <= now).sort((a, b) => a[1].due - b[1].due).map(([id]) => id);
+  }
+
+  /** When a known line comes back, in words ("tomorrow"), or ''. */
+  lineComesBack(id, now = Date.now()) {
+    const l = this.line(id);
+    if (l.st !== 3) return '';
+    const days = Math.round((dayFrom(l.due, 0) - dayFrom(now, 0)) / DAY);
+    return days <= 0 ? 'today' : days === 1 ? 'tomorrow' : `in ${days} days`;
+  }
+
+  /** Changes the list of openings being learned, or the game rating. */
+  setOpenings(change, now = Date.now()) {
+    Object.assign(this.openings, change, { at: now });
+    this.save();
   }
 
   // ---------- Days ----------
@@ -361,6 +421,12 @@ export function merge(a, b) {
   const best = Math.max(out.ahead?.best || 0, b.ahead?.best || 0);
   if (b.ahead && !(out.ahead?.at >= b.ahead.at)) out.ahead = structuredClone(b.ahead);
   if (out.ahead) out.ahead.best = best;
+  // Openings: each line from the device that practiced it last, and the list and rating from the one that changed them last.
+  if (b.openings) {
+    const o = (out.openings ||= structuredClone(FRESH.openings));
+    for (const [id, v] of Object.entries(b.openings.lines || {})) if (!o.lines[id] || v.at > o.lines[id].at) o.lines[id] = v;
+    if ((b.openings.at || 0) > (o.at || 0)) Object.assign(o, { mine: b.openings.mine || [], rating: b.openings.rating ?? null, at: b.openings.at });
+  }
   const have = new Set(out.log.map((e) => e.id));
   out.log = [...out.log, ...(b.log || []).filter((e) => !have.has(e.id))].sort((x, y) => x.at - y.at);
   return out;
