@@ -30,6 +30,7 @@ const FRESH = {
   // Opening lessons (js/opening-mode.js). mine: ids of the openings being learned. rating: the game rating typed in, or null.
   // lines: line id -> { st: 1 watched, 2 copied, 3 known from memory, step: place in BACK_AFTER, due, n: times tried from memory, at }
   openings: { mine: [], rating: null, at: 0, lines: {} },
+  basics: { done: {}, at: 0 },  // lessons for new players (js/basics-mode.js). done: lesson id -> when it was finished
   trend: {},    // '2026-12-25' -> { at, puzzle: 1450, blitz: 480, … }: each rating at the end of that day (js/trends.js)
 };
 
@@ -184,6 +185,19 @@ export class Learn {
     a.at = now;
     this.countDay(now);
     return a;
+  }
+
+  // ---------- Chess basics ----------
+
+  /** The lessons for new players: { done: lesson id -> when, at }. */
+  get basics() {
+    return (this.d.basics ||= structuredClone(FRESH.basics));
+  }
+
+  basicsDone(id, now = Date.now()) {
+    this.basics.done[id] ||= now;
+    this.basics.at = now;
+    this.save();
   }
 
   // ---------- Openings ----------
@@ -384,6 +398,33 @@ export class Learn {
     for (const key of Object.keys(d.back)) if (d.back[key].p?.own?.game === id) d.back[key] = { done: true, gone: true, at: Date.now() };
   }
 
+  // ---------- Badges ----------
+
+  /** The badges that have been earned (js/badges.js): id -> when. */
+  get badges() { return (this.d.badges ||= {}); }
+
+  /** Things badges are given for that nothing else here counts: { asked, reviewed, games, wins, friends, upset, keys }. */
+  get feats() { return (this.d.feats ||= { keys: [] }); }
+
+  /** Counts one of them. With a `key` (a game's id, say) the same thing is only counted once. */
+  feat(name, key = null) {
+    const feats = this.feats;
+    if (key !== null) {
+      const k = `${name}:${key}`;
+      if (feats.keys.includes(k)) return;
+      feats.keys = [...feats.keys, k].slice(-400);
+    }
+    feats[name] = (feats[name] || 0) + 1;
+    this.save();
+  }
+
+  /** Marks badges as earned. */
+  award(ids, now = Date.now()) {
+    const had = this.d.badges;
+    for (const id of ids) this.badges[id] ||= now;
+    if (ids.length || !had) this.save();
+  }
+
   // ---------- Account ----------
 
   start() {
@@ -466,6 +507,18 @@ export function merge(a, b) {
     const o = (out.openings ||= structuredClone(FRESH.openings));
     for (const [id, v] of Object.entries(b.openings.lines || {})) if (!o.lines[id] || v.at > o.lines[id].at) o.lines[id] = v;
     if ((b.openings.at || 0) > (o.at || 0)) Object.assign(o, { mine: b.openings.mine || [], rating: b.openings.rating ?? null, at: b.openings.at });
+  }
+  // A lesson for new players that either device finished is done.
+  if (b.basics) (out.basics ||= structuredClone(FRESH.basics)).done = { ...b.basics.done, ...out.basics.done };
+  // Badges stay earned, from the day the first device earned them. Counts toward them: the higher one.
+  if (a.badges || b.badges) {
+    out.badges = { ...(out.badges || {}) };
+    for (const [id, at] of Object.entries(b.badges || {})) out.badges[id] = Math.min(out.badges[id] || at, at);
+  }
+  if (b.feats) {
+    const mine = (out.feats ||= { keys: [] });
+    for (const [k, v] of Object.entries(b.feats)) if (k !== 'keys') mine[k] = Math.max(mine[k] || 0, v);
+    mine.keys = [...new Set([...(mine.keys || []), ...(b.feats.keys || [])])].slice(-400);
   }
   const have = new Set(out.log.map((e) => e.id));
   out.log = [...out.log, ...(b.log || []).filter((e) => !have.has(e.id))].sort((x, y) => x.at - y.at);

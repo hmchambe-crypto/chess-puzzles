@@ -137,6 +137,7 @@
       <div id="openings-panel" hidden></div>
       <div id="line-panel" hidden></div>
       <div id="progress-panel" hidden></div>
+      <div id="badges-panel" hidden></div>
       <div id="import-panel" hidden></div>
 
       <div id="drill-panel" hidden>
@@ -256,6 +257,11 @@
           <div class="card">
             <label class="row"><span>Show the engine’s best moves</span><input type="checkbox" id="an-lines-on"></label>
             <div class="an-lines" id="an-lines"></div>
+          </div>
+
+          <div class="card" id="an-masters-card">
+            <label class="row"><span>Show what masters play</span><input type="checkbox" id="an-masters-on"></label>
+            <div class="an-masters" id="an-masters"></div>
           </div>
 
           <div class="card">
@@ -543,6 +549,7 @@
   </div>
 
   <div class="toast" id="toast" role="status" hidden></div>
+  <button class="toast badge-toast" id="badge-toast" aria-live="polite" hidden></button>
 
   <script type="module" src="js/app.js"></script>
 </body>

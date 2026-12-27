@@ -11,6 +11,7 @@ import { explain, skillOf } from './skills.js';
 import * as sessions from './session.js';
 import * as pages from './pages.js';
 import * as report from './report.js';
+import { Badges } from './badges.js';
 import * as gameStore from './game-store.js';
 import { ImportPage } from './import-page.js';
 import { SITES, ratingLines, importedRating } from './importer.js';
@@ -25,6 +26,7 @@ import { SquaresMode } from './squares.js';
 import { AheadMode, loadAhead } from './ahead.js';
 import { OpeningMode, dueLines, leftLineHtml } from './opening-mode.js';
 import { openingById, replies } from './study.js';
+import { BasicsMode } from './basics-mode.js';
 import { FriendsMode } from './friends.js';
 import { Heads } from './heads.js';
 import { AnalysisMode } from './analysis.js';
@@ -51,7 +53,7 @@ let run = 0;           // goes up on every start or reset, so older timers know 
 let busy = false;      // opponent or solution moves are playing
 let autoNextTimer = null;
 let playerColor = 'w';
-let mode = 'today';    // 'today' | 'practice' | 'puzzles' | 'drill' | 'squares' | 'ahead' | 'openings' | 'line' | 'coach' | 'friends' | 'analysis' | 'sky' | 'progress' | 'import'
+let mode = 'today';    // 'today' | 'practice' | 'puzzles' | 'drill' | 'squares' | 'ahead' | 'openings' | 'line' | 'basics' | 'lesson' | 'coach' | 'friends' | 'analysis' | 'sky' | 'progress' | 'badges' | 'import'
 
 let session = null;    // the practice going on (js/session.js), or null when playing freely
 let freePlay = {};      // where the sun is while playing puzzles freely (see stepSun)
@@ -74,6 +76,7 @@ const realBoard = new SunbeamBoard($('board'), {
   destsFor: (sq) => {
     if (explorer.on) return explorer.destsFor(sq);
     if (mode === 'line') return openings.destsFor(sq);
+    if (mode === 'lesson') return basics.destsFor(sq);
     if (gameMode()) return gameMode().destsFor(sq);
     if (!onPuzzle() || !puzzle || finished || busy) return [];
     const piece = chess.get(sq);
@@ -83,6 +86,7 @@ const realBoard = new SunbeamBoard($('board'), {
   onMove: (from, to) => {
     if (explorer.on) explorer.onMove(from, to);
     else if (mode === 'line') openings.onMove(from, to);
+    else if (mode === 'lesson') basics.onMove(from, to);
     else if (gameMode()) gameMode().onMove(from, to);
     else if (onPuzzle()) onUserMove(from, to);
   },
@@ -91,6 +95,7 @@ const realBoard = new SunbeamBoard($('board'), {
     else if (mode === 'ahead') ahead.onTap(sq);
     else if (mode === 'drill') drills.onTap(sq);
     else if (mode === 'analysis') analysis.onTap(sq);
+    else if (mode === 'lesson') basics.onTap(sq);
   },
   tapPiece: (sq) => mode === 'ahead' && ahead.stands(sq),
   // The show for captures (the sun's beam, or the UFO): quicker while a clock runs, and it makes its own sounds.
@@ -139,8 +144,11 @@ function showStatus(title, sub = '', tone = '') {
 const learn = new Learn({
   getState: () => state,
   save: () => store.save(state),
-  onChange: () => { $('day-streak').textContent = learn.streak(); },
+  onChange: () => { $('day-streak').textContent = learn.streak(); badges?.checkSoon(); },
 });
+
+/** Badges (js/badges.js): looked at again after anything about the player's learning changes. */
+let badges = null;
 
 function levelUp(id, level) {
   if (!level) return;
@@ -195,13 +203,14 @@ const ctx = {
     stepDone(ok);
   },
   // Finished games
-  gameOver: (game) => { keepGame(game); games.add(game); },
+  gameOver: (game) => { keepGame(game); games.add(game); badges.gameOver(game); },
   gameReopened: (id) => { state.library = (state.library || []).filter((g) => g.id !== id); games.remove(id); gameStore.removeGame(id).catch(() => {}); },
   finishedGames,
   analyze: (game) => {
     analysis.open(game);
     if (game.flip) { analysis.flipped = true; analysis.save(); }  // someone else's game, seen from their side
     setMode('analysis');
+    if (game?.id && game.result && !game.flip) learn.feat('reviewed', game.id);
   },
   // The Games screen
   gameList,
@@ -297,6 +306,16 @@ function gameRating() {
 const coach = new CoachMode(ctx);
 const squares = new SquaresMode(ctx);
 const friends = new FriendsMode(ctx);
+
+badges = new Badges({
+  learn,
+  getState: () => state,
+  // The best of the ratings earned here and the ones brought over from Chess.com or Lichess.
+  gameRating: () => Math.max(0, ...['daily', 'bullet', 'blitz', 'rapid', 'classical'].map((k) => friends.rating(k) || 0),
+    ...Object.values(state.imports || {}).flatMap((sum) => Object.values(sum?.now || {})).filter(Number.isFinite)),
+  open: () => { session = null; stepBusy = false; setMode('badges'); },
+  sound: () => eventSound('win'),
+});
 const analysis = new AnalysisMode(ctx);
 const pastGames = new HistoryMode(ctx);
 const explorer = new Explorer({ board: realBoard, playSound: moveSound });
@@ -308,6 +327,7 @@ const openings = new OpeningMode({
   openLine: () => { session = null; stepBusy = false; setMode('line'); },
   openPage: () => setMode('openings'),
   restBoard: () => showBoardAtRest(),
+  explore: (from) => { session = null; analysis.explore(from); setMode('analysis'); },
   playOpening: (o) => {
     if (coach.playing()) return false;
     session = null;
@@ -315,6 +335,15 @@ const openings = new OpeningMode({
     coach.newGame({ book: o.id, side: o.side });
     return true;
   },
+});
+// The lessons for new players. `go` opens another part of the app by the name of its button (see `act`).
+const basics = new BasicsMode({
+  ...ctx,
+  openLesson: () => { session = null; stepBusy = false; setMode('lesson'); },
+  openPage: () => setMode('basics'),
+  restBoard: () => showBoardAtRest(),
+  can: (name) => name === 'coach' || Boolean(act[name]),
+  go: (name) => { session = null; if (name === 'coach') setMode('coach'); else act[name]?.(); },
 });
 const importPage = new ImportPage({
   get state() { return state; },
@@ -849,6 +878,8 @@ function todayStatus() {
 function waitingGames() {
   const list = friends.waiting().map((g) => ({ ...g, act: 'friend-game' }));
   if (coach.playing()) list.push({ title: 'Your game with the coach', note: `Move ${Math.floor(state.coach.game.moves.length / 2) + 1}`, act: 'coach-game' });
+  const start = basics.todayCard(!state.started && !state.games);
+  if (start) list.unshift(start);
   list.push({ title: 'Openings', note: openings.nextNote(), act: 'openings' });
   return list;
 }
@@ -890,6 +921,7 @@ function renderPractice() {
     learn, state, shown: practice.shown, note: practice.note,
     studying: waiting ? `Looking through ${waiting === 1 ? 'your last game' : `your last ${waiting} games`} for more…` : '',
     openings: openings.nextNote(),
+    basics: basics.note(),
   });
   showStatus('Your weak spots', learn.weakSpots().length ? summary() : 'Nothing found yet. These are good ones to start with.', '');
   const example = list.find((w) => w.id === practice.shown)?.example;
@@ -917,7 +949,7 @@ function renderProgress() {
   noteRatings();
   const sums = Object.entries(state.imports || {}).filter(([site]) => SITES[site]);
   ratingShown = report.renderProgress({
-    learn, state, kind: ratingShown, play: gameStats, extra: ratingLines(state.imports),
+    learn, state, kind: ratingShown, play: gameStats, extra: ratingLines(state.imports), badges: badges.cardHtml(),
     imported: sums.map(([site, sum]) => `${SITES[site].name}: ${sum.count.toLocaleString()} game${sum.count === 1 ? '' : 's'}`).join(' · '),
   });
 }
@@ -953,16 +985,19 @@ const act = {
   squares: () => { session = null; setMode('squares'); },
   ahead: () => { session = null; setMode('ahead'); },
   openings: () => { session = null; openings.show(null); setMode('openings'); },
+  basics: () => { session = null; setMode('basics'); },
   opening: (id) => { session = null; openings.show(id); setMode('openings'); },
   weak: (id) => { practice.shown = practice.shown === id ? '' : id; renderPractice(); },
   star: (id) => { skyShown = skyShown === id ? null : id; renderSky(); },
+  badges: () => setMode('badges'),
+  progress: () => setMode('progress'),
   'coach-game': () => setMode('coach'),
   import: () => { session = null; setMode('import'); },
   'friend-game': (id) => { friends.openLink({ game: id }); setMode('friends'); },
 };
 
 function bindPages() {
-  for (const id of ['today-panel', 'practice-panel', 'sky-panel', 'progress-panel']) {
+  for (const id of ['today-panel', 'practice-panel', 'sky-panel', 'progress-panel', 'badges-panel']) {
     $(id).addEventListener('click', (e) => {
       const btn = e.target.closest('[data-act]');
       if (btn) act[btn.dataset.act](btn.dataset.id);
@@ -996,6 +1031,7 @@ function bindPages() {
     if (btn) { session = null; openings.start(btn.dataset.line); }
   });
   $('toast').addEventListener('click', () => { $('toast').hidden = true; });
+  badges.bind();
 }
 
 // ---------- Settings ----------
@@ -1330,16 +1366,19 @@ const PAGES = {
   ahead: { tab: null, enter: () => ahead.enter(), leave: () => ahead.leave() },
   openings: { tab: 'practice', enter: () => openings.enterPage(), leave: () => openings.leavePage() },
   line: { tab: null, enter: () => openings.enterLine(), leave: () => openings.leaveLine() },
+  basics: { tab: 'practice', enter: () => basics.enterPage(), leave: () => basics.leavePage() },
+  lesson: { tab: null, enter: () => basics.enterLesson(), leave: () => basics.leaveLesson() },
   coach: { tab: 'play', enter: () => coach.enter(), leave: () => coach.leave() },
   friends: { tab: 'play', enter: () => friends.enter(), leave: () => friends.leave() },
   analysis: { tab: 'play', enter: () => analysis.enter(), leave: () => analysis.leave() },
   history: { tab: 'play', enter: () => pastGames.enter(), leave: () => pastGames.leave() },
   sky: { tab: 'sky', enter: () => { $('sky-panel').hidden = false; renderSky(); showStatus('My sky', '', ''); }, leave: () => { $('sky-panel').hidden = true; } },
   progress: { tab: 'progress', enter: () => { $('progress-panel').hidden = false; renderProgress(); loadPlay(); showStatus('Progress', '', ''); }, leave: () => { $('progress-panel').hidden = true; } },
+  badges: { tab: 'progress', enter: () => { $('badges-panel').hidden = false; badges.render(); showStatus('Badges', '', ''); }, leave: () => { $('badges-panel').hidden = true; } },
   import: { tab: 'progress', enter: () => importPage.enter(), leave: () => importPage.leave() },
 };
 /** Pages that need the room more than a phone needs an idle board. */
-const NO_BOARD = ['practice', 'openings', 'history'];
+const NO_BOARD = ['practice', 'openings', 'basics', 'history'];
 
 /** The tab that is lit: for a puzzle or drill, the one it was started from. */
 function tabOf(m) {
