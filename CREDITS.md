@@ -2,6 +2,7 @@
 
 - **Puzzles:** [Lichess puzzle database](https://database.lichess.org/#puzzles), released under CC0 (public domain).
 - **Opening book** (`openings/openings.json`): the names come from [Lichess's table of chess openings](https://github.com/lichess-org/chess-openings), released under CC0 (public domain), via the `chess-openings-graph` package (MIT). Built by `scripts/build_openings.mjs`.
+- **Master games** (`openings/masters.json`): move counts and results worked out from the [Lichess broadcast database](https://database.lichess.org/#broadcasts), tournament games relayed on Lichess, released under the [Creative Commons Attribution-ShareAlike 4.0 license](https://creativecommons.org/licenses/by-sa/4.0/). The file is shared under the same license. Built by `scripts/build_masters.mjs`.
 - **Move rules:** [chess.js](https://github.com/jhlywa/chess.js) by Jeff Hlywa, BSD-2-Clause license (see `js/vendor/chess.js-LICENSE.txt`).
 - **Analysis engine** (`js/vendor/stockfish-19-lite-single.*`): [Stockfish](https://github.com/official-stockfish/Stockfish) by the Stockfish developers, in the unmodified [Stockfish.js](https://github.com/nmrugg/stockfish.js) 19.0.2 build by Nathan Rugg and Chess.com, GPLv3 (see `js/vendor/stockfish-LICENSE.txt`). Source: https://github.com/nmrugg/stockfish.js/tree/v19.0.2
 - **Accounts and online games:** [supabase-js](https://github.com/supabase/supabase-js), MIT license (see `js/vendor/supabase.js-LICENSE.txt`).
