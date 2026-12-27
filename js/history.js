@@ -33,7 +33,7 @@ function fromServer(m, color = m.color) {
   const side = (c) => ({ id: c === 'w' ? m.white : m.black, name: (c === 'w' ? m.white_name : m.black_name) || UNKNOWN });
   const other = color === 'w' ? 'b' : 'w';
   return {
-    id: m.id, at: new Date(m.ended).getTime(), src: 'friend', moves: m.moves, color, speed: m.speed, rated: m.rated,
+    id: m.id, at: new Date(m.ended).getTime(), src: m.speed === 'daily' ? 'friend' : 'live', moves: m.moves, color, speed: m.speed, tc: m.tc, rated: m.rated,
     white: side('w'), black: side('b'), vs: side(other).name,
     result: m.result === 'draw' ? 'draw' : m.result === color ? 'win' : 'loss',
   };
@@ -126,7 +126,7 @@ export class HistoryMode {
       const [, all] = await Promise.all([device.next(), src ? this.ctx.gameList({ limit: 500 }) : null]);
       if (!wanted()) return;
       this.sources = [...new Set([...(all || device).games.map((g) => g.src), ...this.sources])];
-      if (src && src !== 'friend') return;
+      if (src && src !== 'friend' && src !== 'live') return;
       if (!(await this.ctx.signedIn()) || !wanted()) return;
       const account = new Pages(async (before) => {
         const data = await online.rpc('player_games', { player: await online.userId(), before: before ? new Date(before).toISOString() : null });
@@ -135,7 +135,7 @@ export class HistoryMode {
       });
       // Without a connection the device's own list still shows.
       await account.next().then(() => { if (wanted()) this.lists.push(account); }, () => { this.offline = true; });
-      if (wanted() && account.games.length && !this.sources.includes('friend')) this.sources.push('friend');
+      if (wanted()) for (const g of account.games) if (!this.sources.includes(g.src)) this.sources.push(g.src);
     });
   }
 
@@ -191,7 +191,7 @@ export class HistoryMode {
     const word = { win: whose ? `${who} won` : 'You won', loss: whose ? `${who} lost` : 'You lost', draw: 'Draw' }[g.result] || '';
     const rating = (c) => (g[c]?.rating ? ` (${esc(g[c].rating)})` : '');
     const mine = g.color === 'b' ? 'black' : 'white', theirs = g.color === 'b' ? 'white' : 'black';
-    const tags = [whose ? SPEEDS[g.speed] : SOURCES[g.src] || g.src, !whose && g.src !== 'coach' && SPEEDS[g.speed], g.opening?.name].filter(Boolean);
+    const tags = [whose ? SPEEDS[g.speed] : SOURCES[g.src] || g.src, !whose && g.src !== 'coach' && SPEEDS[g.speed], g.tc, g.opening?.name].filter(Boolean);
     return `<button class="fr-row hi-row ${esc(g.result)}" data-game="${i}">
       <b>${who}${rating(mine)} against ${esc(g.vs)}${rating(theirs)}</b>
       <small><span class="hi-result">${word}</span> · ${g.color === 'b' ? 'Black' : 'White'} · ${moveCount(g)} · ${date(g.at)}</small>

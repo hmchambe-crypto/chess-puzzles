@@ -61,7 +61,9 @@ begin
 
   if allowed then
     select coalesce(jsonb_agg(to_jsonb(x) order by x.ended desc), '[]') into list from (
-      select m.id, m.moves, m.result, m.reason, m.rated, 'daily' as speed, m.days_per_move, m.updated_at as ended,
+      select m.id, m.moves, m.result, m.reason, m.rated, m.days_per_move, m.updated_at as ended,
+        -- Live games have a kind and a time control (20261227010000_live_games.sql). Read this way, it works before that has run too.
+        coalesce(to_jsonb(m) ->> 'kind', 'daily') as speed, to_jsonb(m) ->> 'tc' as tc,
         case m.white when player then 'w' else 'b' end as color,
         -- Names and ids only of players who let the asker see their games, and of the asker's own opponents.
         case when ws.ok then m.white end as white, case when ws.ok then w.username end as white_name,
