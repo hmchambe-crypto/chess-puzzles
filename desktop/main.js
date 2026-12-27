@@ -6,7 +6,7 @@
 // Only the chess app's own pages open in this window. Every other link (a
 // video, GitHub) opens in the computer's browser.
 
-const { app, BrowserWindow, Menu, session, shell } = require('electron');
+const { app, BrowserWindow, Menu, session, shell, systemPreferences } = require('electron');
 const path = require('node:path');
 const ai = require('./ai');
 
@@ -70,9 +70,17 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   app.whenReady().then(() => {
-    const allowed = (origin, permission) => inApp(origin || '') && ALLOWED.has(permission);
-    session.defaultSession.setPermissionRequestHandler((wc, permission, done) => done(allowed(wc.getURL(), permission)));
-    session.defaultSession.setPermissionCheckHandler((_wc, permission, origin) => allowed(`${origin}${APP_URL.pathname}`, permission));
+    // The microphone is for the coach's open mic. The camera is never allowed.
+    const micOnly = (types) => Array.isArray(types) && types.length === 1 && types[0] === 'audio';
+    session.defaultSession.setPermissionRequestHandler(async (wc, permission, done, details) => {
+      if (!inApp(wc.getURL())) return done(false);
+      if (permission !== 'media') return done(ALLOWED.has(permission));
+      if (!micOnly(details.mediaTypes)) return done(false);
+      // The Mac asks the person once, with the reason given in package.json.
+      done(process.platform === 'darwin' ? await systemPreferences.askForMediaAccess('microphone') : true);
+    });
+    session.defaultSession.setPermissionCheckHandler((_wc, permission, origin, details) =>
+      inApp(`${origin}${APP_URL.pathname}`) && (permission === 'media' ? details.mediaType === 'audio' : ALLOWED.has(permission)));
 
     // Windows shows no menu bar; the Mac keeps its usual one (copy, paste, full screen, quit).
     if (process.platform !== 'darwin') Menu.setApplicationMenu(null);

@@ -328,6 +328,15 @@ export async function answer(question, q, history = []) {
   return FAILED;
 }
 
+// ---------- Listening ----------
+
+/** Turns a clip from the open mic (js/mic.js) into text. Resolves to '' when nothing clear was said. */
+export async function transcribe(clip) {
+  const r = await bridge.transcribe(clip);
+  if (!r.ok) throw new CoachAIError(r.error);
+  return r.text.trim();
+}
+
 // ---------- Settings ----------
 
 const $ = (id) => document.getElementById(id);

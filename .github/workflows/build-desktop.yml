@@ -48,6 +48,15 @@ jobs:
       - name: Check that the Mac app is signed well enough to open
         if: runner.os == 'macOS'
         run: codesign --verify --deep --strict --verbose=2 "dist/mac-arm64/Chess Puzzles.app"
+      - name: Check that the app opens and stays open
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "macOS" ]; then app="dist/mac-arm64/Chess Puzzles.app/Contents/MacOS/Chess Puzzles"; else app="dist/win-unpacked/Chess Puzzles.exe"; fi
+          "$app" &
+          pid=$!
+          sleep 15
+          kill -0 "$pid"
+          kill "$pid"
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.file }}

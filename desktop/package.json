@@ -1,7 +1,7 @@
 {
   "name": "chess-puzzles-desktop",
   "productName": "Chess Puzzles",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Chess Puzzles as an app for Mac and Windows",
   "private": true,
   "license": "GPL-3.0-or-later",
@@ -23,6 +23,10 @@
       "category": "public.app-category.board-games",
       "target": [{ "target": "dmg", "arch": ["arm64"] }],
       "identity": "-",
+      "hardenedRuntime": false,
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "Chess Puzzles listens to your questions and moves when you turn the coach's mic on."
+      },
       "artifactName": "Chess-Puzzles-mac.${ext}"
     },
     "win": {

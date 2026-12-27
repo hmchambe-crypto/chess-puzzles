@@ -40,6 +40,8 @@ export class AnalysisMode {
     this.picker = false;
     this.talk = null;      // the explanation on show: { title, steps, i, playing, base }
     this.asking = 0;       // goes up with every question, so a late answer knows it's not wanted
+    this.mic = null;       // the open mic, while it is on (desktop app only)
+    this.aiBusy = false;   // a question is with the AI, or a clip is being turned into text
     this.chat = [];        // the last typed questions and their answers, for follow-up questions (js/coach-ai.js)
     this.picking = false;  // waiting for a tap on the piece to ask about
     this.checking = null;  // how far the check of the whole game is, 0 to 1
@@ -74,6 +76,7 @@ export class AnalysisMode {
   leave() {
     this.active = false;
     this.stopTalk({ redraw: false });
+    this.stopMic();
     this.checking = null;
     this.engine.drop('live');
     this.engine.drop('coach');
@@ -351,7 +354,78 @@ export class AnalysisMode {
   /** Shows or hides the box for typed questions: only the desktop app with an AI connected has it. */
   setAI(on) {
     $('an-ai').hidden = !on;
+    $('an-mic').hidden = !on;
     $('an-ai-note').hidden = true;
+    if (!on) this.stopMic();
+  }
+
+  aiNote(text) {
+    $('an-ai-note').textContent = text;
+    $('an-ai-note').hidden = !text;
+  }
+
+  // ----- The open mic (desktop app only) -----
+
+  async toggleMic() {
+    if (this.mic) return this.stopMic();
+    this.primeVoice();
+    const { OpenMic } = await import('./mic.js');
+    const mic = new OpenMic({
+      onSpeech: (clip) => this.heard(clip),
+      onTalking: (on) => $('an-mic').classList.toggle('talking', on),
+      // Not while the coach is talking (it would hear itself) or an answer is on its way.
+      blocked: () => !this.active || this.picker || this.aiBusy || this.talk?.playing || speech.speaking(),
+    });
+    try {
+      await mic.start();
+    } catch (err) {
+      this.aiNote(err.message);
+      return;
+    }
+    this.mic = mic;
+    this.aiNote('Listening. Ask a question, or say a move like “knight f3”.');
+    this.renderMic();
+  }
+
+  stopMic() {
+    if (!this.mic) return;
+    this.mic.stop();
+    this.mic = null;
+    this.renderMic();
+  }
+
+  renderMic() {
+    const on = Boolean(this.mic);
+    $('an-mic').setAttribute('aria-pressed', String(on));
+    $('an-mic').textContent = on ? '🎙 Mic on' : '🎙 Mic off';
+    if (!on) $('an-mic').classList.remove('talking');
+  }
+
+  /** Something was said: a move is played, anything else is a question for the coach. */
+  async heard(clip) {
+    const node = this.node;
+    let text = '';
+    this.aiBusy = true;
+    try {
+      text = await coachAI.transcribe(clip);
+    } catch (err) {
+      this.aiNote(err instanceof coachAI.CoachAIError ? err.message : 'Couldn’t work out what was said.');
+      if (!(err instanceof coachAI.CoachAIError)) console.error(err);
+    } finally {
+      this.aiBusy = false;
+    }
+    // A cough or a word in passing: not worth an answer.
+    if (!this.mic || !this.active || this.picker || this.node !== node || text.replace(/[^a-z0-9]/gi, '').length < 2) return;
+    const { spokenMove } = await import('./voice-moves.js');
+    const move = spokenMove(new Chess(node.fen).moves({ verbose: true }), text);
+    if (move) {
+      this.stopTalk();
+      this.aiNote(`Heard: ${text}`);
+      this.onMove(move.from, move.to);
+    } else {
+      $('an-ai-q').value = text;
+      this.askAI(text);
+    }
   }
 
   /** A typed question, answered by the player's own AI from the engine's facts. */
@@ -365,6 +439,7 @@ export class AnalysisMode {
     send.disabled = true;
     send.classList.add('busy');
     note.hidden = true;
+    this.aiBusy = true;
     let answer = null, problem = '';
     try {
       answer = await coachAI.answer(question, this.asked(node), this.chat);
@@ -374,6 +449,7 @@ export class AnalysisMode {
     }
     send.disabled = false;
     send.classList.remove('busy');
+    this.aiBusy = false;
     if (token !== this.asking || this.node !== node || !this.active || this.picker) return;
     if (!answer) {
       note.textContent = problem;
@@ -796,6 +872,7 @@ export class AnalysisMode {
       const question = $('an-ai-q').value.trim();
       if (question && !$('an-ai-send').disabled) this.askAI(question);
     });
+    on('an-mic', () => this.toggleMic());
     on('an-start', () => this.toStart());
     on('an-prev', () => this.back());
     on('an-next', () => this.forward());

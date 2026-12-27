@@ -92,7 +92,9 @@ The desktop app is a window that shows this same app, so it always has the newes
 - **Ask the coach anything.** In Settings, under Coach AI, connect your own OpenAI API key. The Analyze screen then gets a box for typing any question.
   The chess facts still come from the engine: the AI is given them, can ask the engine for more, and its answer is checked against the board before it is shown.
   The key is saved encrypted on your computer, is sent only to OpenAI, and OpenAI bills your account for each question. The web app never talks to an AI.
-- **Voice** is being built on top of that.
+- **Talk to the coach.** With an AI connected, the Analyze screen has a mic button. Turn it on and just talk: say a move ("knight f3") and it is played,
+  ask anything else and the coach answers aloud. Only what you say is sent to OpenAI to be turned into text, never the silence in between,
+  and the mic stops listening while the coach is talking.
 
 1. Open the [Desktop app downloads](https://github.com/hmchambe-crypto/chess-puzzles/releases/tag/desktop).
 2. **Mac** (Apple silicon): download `Chess-Puzzles-mac.dmg`, open it and drag Chess Puzzles to Applications.
@@ -135,7 +137,8 @@ Plain HTML, CSS and JavaScript with no build step, so GitHub Pages serves the fi
 | `js/video/` | Highlight videos: `director.js` picks the moments, `scene.js` draws them, `soundtrack.js` makes the music, `export.js` writes the file |
 | `js/sound.js` | Sounds, made in code (no audio files) |
 | `js/squares.js` | The square trainer |
-| `js/coach-ai.js`, `desktop/ai.js` | Typed questions to the coach through the player's own AI (desktop app only) |
+| `js/coach-ai.js`, `desktop/ai.js` | Questions to the coach through the player's own AI (desktop app only) |
+| `js/mic.js`, `js/mic-worklet.js`, `js/voice-moves.js` | The open mic: noticing speech, and reading a spoken move (desktop app only) |
 | `js/ahead.js`, `puzzles/ahead.json`, `scripts/build_ahead.mjs` | The look-ahead game, its checkmates with every line that mates in time, and the script that works those out |
 | `js/friends.js`, `js/online.js`, `js/online-config.js` | Games with friends: the screens, the connection, and which server to use |
 | `supabase/` | The server side of those games: database rules, and the function that checks moves and sends notifications |

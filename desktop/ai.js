@@ -11,6 +11,8 @@ const path = require('node:path');
 const API = (process.env.CHESS_AI_URL || 'https://api.openai.com/v1').replace(/\/$/, '');
 const DEFAULT_MODELS = ['gpt-5.4-mini', 'gpt-6-luna', 'gpt-5.6-luna', 'gpt-5.4-nano'];
 const NOT_FOR_CHAT = /audio|realtime|transcribe|tts|whisper|image|embedding|moderation|search|codex|live/;
+const LISTENER = 'gpt-4o-mini-transcribe';  // turns speech into text
+const MAX_CLIP = 1_500_000;  // bytes of sound: 20 seconds is 640,000
 const MAX_REQUEST = 300_000;  // characters of JSON: a coach question is a few thousand
 const TIMEOUT_MS = 90_000;
 
@@ -52,20 +54,21 @@ function problem(status, body) {
 }
 
 /** One call to OpenAI. Resolves to { ok: true, body } or { ok: false, error }. */
-async function openai(pathname, withKey, json = null) {
+async function openai(pathname, withKey, body = null) {
   let res;
   try {
     res = await fetch(`${API}${pathname}`, {
-      method: json ? 'POST' : 'GET',
-      headers: { authorization: `Bearer ${withKey}`, ...(json && { 'content-type': 'application/json' }) },
-      body: json,
+      method: body ? 'POST' : 'GET',
+      // A form (a sound clip) sets its own content type.
+      headers: { authorization: `Bearer ${withKey}`, ...(typeof body === 'string' && { 'content-type': 'application/json' }) },
+      body,
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
   } catch (err) {
     return { ok: false, error: err.name === 'TimeoutError' ? 'OpenAI took too long to answer. Try again.' : 'Couldn’t reach OpenAI. Check the internet connection.' };
   }
-  const body = await res.json().catch(() => null);
-  return res.ok && body ? { ok: true, body } : { ok: false, error: problem(res.status, body) };
+  const answer = await res.json().catch(() => null);
+  return res.ok && answer ? { ok: true, body: answer } : { ok: false, error: problem(res.status, answer) };
 }
 
 async function fetchModels(withKey) {
@@ -127,6 +130,19 @@ const HANDLERS = {
     if (!r.ok) return r;
     const message = r.body.choices?.[0]?.message;
     return message ? { ok: true, message, usage: r.body.usage || null } : { ok: false, error: 'OpenAI sent back an empty answer.' };
+  },
+
+  /** A short WAV clip of someone talking -> { ok, text }. */
+  async transcribe(clip) {
+    if (!key) return { ok: false, error: 'No AI is connected. Connect one in Settings.' };
+    if (!(clip instanceof ArrayBuffer || ArrayBuffer.isView(clip)) || !clip.byteLength || clip.byteLength > MAX_CLIP) return { ok: false, error: 'That clip can’t be sent.' };
+    const form = new FormData();
+    form.append('file', new Blob([clip], { type: 'audio/wav' }), 'speech.wav');
+    form.append('model', LISTENER);
+    form.append('language', 'en');
+    form.append('prompt', 'A chess lesson. Moves are said like: knight f3, e4, bishop takes c6, castle, queen d1.');
+    const r = await openai('/audio/transcriptions', key, form);
+    return r.ok ? { ok: true, text: String(r.body.text ?? '') } : r;
   },
 };
 

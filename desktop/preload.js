@@ -15,5 +15,6 @@ contextBridge.exposeInMainWorld('desktop', {
     setModel: (model) => ipcRenderer.invoke('ai:setModel', model),
     disconnect: () => ipcRenderer.invoke('ai:disconnect'),
     chat: (request) => ipcRenderer.invoke('ai:chat', request),
+    transcribe: (clip) => ipcRenderer.invoke('ai:transcribe', clip),
   },
 });

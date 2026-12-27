@@ -952,6 +952,9 @@ body[data-mode="sky"] .panel { width: 100%; max-height: none; }
 .an-row .btn { flex: 1; min-width: 0; min-height: 44px; padding: 8px 4px; font-size: 16px; }
 .an-head { display: flex; align-items: center; justify-content: space-between; }
 .an-head h3 { margin: 0; }
+.an-head-btns { display: flex; gap: 8px; }
+#an-mic[aria-pressed="true"] { background: var(--accent); color: var(--on-accent, #fff); }
+#an-mic.talking { animation: pulse 1.2s ease-in-out infinite; }
 .an-head .btn { min-height: 44px; padding: 6px 12px; font-size: 15px; }
 .an-ask { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .an-ask .btn { min-height: 44px; padding: 8px 6px; font-size: 15px; }
