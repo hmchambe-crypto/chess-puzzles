@@ -132,7 +132,7 @@ export class SunbeamBoard extends UfoBoard {
   }
 
   /** A point of the piece's picture (x across, y down, each 0 to 1) -> its place over the board. */
-  over(b, x, y) {
+  above(b, x, y) {
     const { art } = b;
     return [...this.sideways(b.bu, b.bv, (x - 0.5) * art.size, 0), Math.max(0.02, (art.baseY - y) * art.size)];
   }
@@ -159,7 +159,7 @@ export class SunbeamBoard extends UfoBoard {
         // Flames, where there is still something to burn.
         const from = Math.max(box.y0, y);
         for (let i = 0; i < 2 && from < box.y1; i++) {
-          const [u, v, h] = this.over(b, rnd(box.x0, box.x1) * 0.6 + 0.2, rnd(from, box.y1));
+          const [u, v, h] = this.above(b, rnd(box.x0, box.x1) * 0.6 + 0.2, rnd(from, box.y1));
           this.bits.push({ kind: 'ember', u, v, h, vu: rnd(-0.25, 0.25), vv: rnd(-0.25, 0.25), vh: rnd(1.2, 3), life: 0, span: rnd(0.18, 0.4), color: i ? AMBER : GOLD, size: rnd(0.07, 0.17) });
         }
       }
@@ -171,7 +171,7 @@ export class SunbeamBoard extends UfoBoard {
         }
         // Ash comes off the burning edge.
         for (let i = 0; i < 4; i++) {
-          const [u, v, h] = this.over(b, rnd(box.x0, box.x1), y + rnd(-0.02, 0.03));
+          const [u, v, h] = this.above(b, rnd(box.x0, box.x1), y + rnd(-0.02, 0.03));
           this.ashes.push({ u, v, h, vu: rnd(-0.5, 0.5), vv: rnd(-0.5, 0.5), vh: rnd(-0.3, 0.9), rot: rnd(0, 6.28), spin: rnd(-9, 9), life: 0, span: rnd(0.5, 1.05), size: rnd(0.025, 0.06), pale: Math.random() < 0.6 });
         }
       }
@@ -258,7 +258,7 @@ export class SunbeamBoard extends UfoBoard {
       if (!on) continue;
       // It shines on the middle of what is left of the piece.
       const { box } = b;
-      const [x, y, unit] = this.onSky(this.over(b, 0.5, (Math.max(box.y0, this.edge(b)) + box.y1) / 2));
+      const [x, y, unit] = this.onSky(this.above(b, 0.5, (Math.max(box.y0, this.edge(b)) + box.y1) / 2));
       const [sx, sy] = this.beamFrom(b, x, y);
       const k = clamp01(b.t / T.reach), ex = sx + (x - sx) * k, ey = sy + (y - sy) * k;
       const flicker = 0.9 + 0.1 * Math.sin(b.t * 70);

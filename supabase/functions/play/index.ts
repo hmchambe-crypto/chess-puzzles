@@ -17,7 +17,7 @@ const CORS = {
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: CORS });
 
 // Actions passed straight to the database function of the same name, as the player.
-const ACTIONS = ['add_friend', 'answer_friend', 'challenge', 'join_invite', 'answer_challenge', 'resign', 'offer_draw', 'answer_timeout', 'resume_clock'];
+const ACTIONS = ['add_friend', 'answer_friend', 'challenge', 'join_invite', 'answer_challenge', 'resign', 'offer_draw', 'answer_timeout', 'resume_clock', 'live_challenge', 'claim_time'];
 
 type Done = { match?: string; notify?: string; event?: string; error?: string; status?: number; game?: unknown };
 
@@ -25,6 +25,7 @@ const TEXT: Record<string, (who: string) => string> = {
   move: (who) => `${who} moved. It's your turn.`,
   over: (who) => `${who} made the last move. Your game is over.`,
   challenge: (who) => `${who} challenged you to a game.`,
+  live_challenge: (who) => `${who} wants to play a live game right now.`,
   accepted: (who) => `${who} accepted your challenge.`,
   declined: (who) => `${who} declined your challenge.`,
   joined: (who) => `${who} joined your game.`,
@@ -97,7 +98,9 @@ async function move(player: string, args: { match: string; ply: number; move: st
   const { data, error } = await admin.rpc('commit_move', {
     match: args.match, player, ply: args.ply, move: made.from + made.to + (made.promotion ?? ''), outcome, why,
   });
-  return error ? { error: error.message } : data;
+  if (error) return { error: error.message };
+  // Out of time in a live game: the game has ended, so the app should load it again.
+  return data.error ? { error: data.error, status: 409 } : data;
 }
 
 const KINDS = ['bullet', 'blitz', 'rapid', 'classical'];

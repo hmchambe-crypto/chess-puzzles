@@ -177,6 +177,13 @@ const ctx = {
     else if (mode === 'today' && puzzlesReady) renderToday();  // games with friends waiting for a move
     else if (mode === 'progress') renderProgress();
   },
+  // A live game against a friend has started, or a friend asks for one. A game on the coach's clock isn't interrupted.
+  openLive: (id) => {
+    if (mode === 'coach' && coach.timed()) return false;
+    friends.openLink({ game: id });
+    setMode('friends');
+    return true;
+  },
   accountDeleted: () => { progress.forgetAccount(); learn.forgetAccount(); },
   iconUrl: (code) => themes.iconUrl(state.settings.pieces, code),
   // Practice sessions
