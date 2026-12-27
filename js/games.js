@@ -43,7 +43,7 @@ export class GameAnalyzer {
   summary(id) { return this.learn.d.games[id]; }
   waiting(id) { return this.queue.some((g) => g.id === id); }
 
-  /** game: { id, moves (UCI), color, vs, result: 'win' | 'loss' | 'draw' }. startFen if it isn't the usual one. */
+  /** game: { id, moves (UCI), color, vs, result: 'win' | 'loss' | 'draw' }. startFen if it isn't the usual one, `at` if it was played some time ago. */
   add(game) {
     if (game.moves.length < MIN_MOVES || this.waiting(game.id)) return;
     this.getState().gameQueue = [...this.queue, game].slice(-10);
@@ -138,7 +138,10 @@ export class GameAnalyzer {
     const misses = found.map(({ puzzle, ...m }) => ({ ...m, puzzle: puzzles.includes(puzzle) ? puzzle.id : undefined }));
     const lesson = misses.find((m) => m.puzzle) || misses[0] || null;
     const { id, vs, result } = game;
-    return [{ id, vs, color, result, misses: misses.length, puzzles: puzzles.length, lesson }, puzzles, misses];
+    // How far behind the player was at their worst, for the badge for winning from there (js/badges.js).
+    const low = Math.min(0, ...quick.map((q, ply) => (q?.best && mine(ply) ? clamp(q.score) : 0)));
+    // A game brought over from another site (js/importer.js) counts on the day it was played.
+    return [{ id, vs, color, result, misses: misses.length, puzzles: puzzles.length, lesson, low, ...(game.at ? { played: game.at } : {}) }, puzzles, misses];
   }
 
   /** One of the player's moves, closely: what it cost, which skill would have helped, and a puzzle if it makes a clear one. */

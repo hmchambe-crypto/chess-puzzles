@@ -521,7 +521,8 @@ export class CoachMode {
     this.ctx.save();
     this.rateGame(g);
     g.id ||= crypto.randomUUID();
-    this.ctx.gameOver({ id: g.id, startFen: g.startFen, moves: g.moves.slice(), color: g.color, vs: 'the coach', result });
+    this.ctx.gameOver({ id: g.id, startFen: g.startFen, moves: g.moves.slice(), color: g.color, vs: 'the coach', result,
+      coach: { rating: this.level(g.level).rating, mine: this.ctx.ratings.get(this.ratingKind(g.tc)), fair: !g.helped && !g.takebacks } });
     this.thinking = false;
     this.gen++;
     this.ctx.board.setInteractive(false);
