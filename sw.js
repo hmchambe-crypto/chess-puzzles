@@ -45,6 +45,7 @@ const SHELL = [
   'js/insight.js',
   'js/leagues.js',
   'js/learn.js',
+  'js/masters.js',
   'js/mic-worklet.js',
   'js/mic.js',
   'js/moon.js',
