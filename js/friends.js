@@ -371,6 +371,8 @@ export class FriendsMode {
     if (this.view === 'game') this.update();
     this.ticks = (this.ticks || 0) + 1;
     if (this.data && this.ticks % 3 === 0 && !this.sending && !this.busy && !this.isTyping()) this.refresh({ quiet: true });
+    // The server couldn't be reached a moment ago: keep trying, so the games come back by themselves.
+    else if (this.view === 'error' && !this.data && online.remembered()) this.refresh();
   }
 
   /** Five times a second while the Friends tab is open: runs the clocks of a live game. */
