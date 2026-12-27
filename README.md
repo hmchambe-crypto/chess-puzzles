@@ -25,6 +25,11 @@ and can be added to the iPad Home Screen like a normal app.
   Each line is learned in three steps: watch it, copy it with arrows, then play it from memory. Known lines come back after
   1, 3, 7 and 21 days and join Today. Suggestions follow your game rating (under 800, 800 to 1200, 1200 and up), you can
   play any opening against the coach, and after a game the app shows where you left your line. In Practice
+- **Your games from Chess.com or Lichess:** on the Progress page, type your username there and every finished game of normal chess
+  comes over: moves, names, ratings, results, time controls and dates. No password is needed, and the games are kept on your device.
+  Your ratings there become lines on the Progress page, the coach makes puzzles from your newest games (five at a time),
+  and any game opens on the analysis board. **Get new games** tops it up later. Puzzle history, lessons and friends lists
+  can't be brought over, because the sites don't hand them out
 - **Drills:** *Is it safe?*, *Their threat* and *Count the trade* train you not to lose things
 - Every puzzle ends with its pattern's name, why the move worked, and how to spot it next time. Missed puzzles come back
   after 1, 3, 7 and 21 days, without changing your rating
@@ -57,6 +62,9 @@ and can be added to the iPad Home Screen like a normal app.
   - Captured pieces and the points difference under the board, and a bar showing who's winning (can be switched off)
   - **Openings:** under the status you see the opening or defense being played, and whether each side's last move was a book move.
     Book moves have a small book in the move list. It works in games with friends too
+  - **Live coach:** switched on with one tap before or during a game. After your move it says what the move did, what it allowed and what was better; after the
+    coach's reply it says what that move is up to, warns you when a piece can be taken, and nudges you when there is a chance, tying it to your
+    weak spots. It reads aloud and needs no microphone. A timed game with the live coach on is practice and doesn't change your rating.
   - **The idea:** for any move, yours or the coach's, plays out on the board why it was bad,
     the threat it stopped, what it threatens, or the likely next moves
   - **Review game:** marks every move (book, ★ best, ✓ good, ?! inaccuracy, ? mistake, ?? blunder), draws a graph of the game
@@ -101,6 +109,8 @@ The desktop app is a window that shows this same app, so it always has the newes
 - **Ask the coach anything.** In Settings, under Coach AI, connect your own OpenAI API key. The Analyze screen then gets a box for typing any question.
   The chess facts still come from the engine: the AI is given them, can ask the engine for more, and its answer is checked against the board before it is shown.
   The key is saved encrypted on your computer, is sent only to OpenAI, and OpenAI bills your account for each question. The web app never talks to an AI.
+- **The live coach in your AI's words.** With an AI connected, the live coach's comments in coach games are put in the AI's words, using the same engine facts
+  and your training plan, and you can type or say a question during the game. A comment that names a square or move the engine didn't give is thrown away.
 - **Talk to the coach.** With an AI connected, the Analyze screen has a mic button. Turn it on and just talk: say a move ("knight f3") and it is played,
   ask anything else and the coach answers aloud. Only what you say is sent to OpenAI to be turned into text, never the silence in between,
   and the mic stops listening while the coach is talking.
@@ -111,6 +121,9 @@ The desktop app is a window that shows this same app, so it always has the newes
 3. **Windows:** download `Knight-Sky-windows.exe` and run it. If a blue "Windows protected your PC" box shows, click **More info**, then **Run anyway**.
 
 It needs internet the first time it opens. The code is in `desktop/`, and the installers are built by the **Build desktop app** GitHub Action.
+
+Most updates arrive by themselves, because the window shows this website. When the desktop part itself changes, the app shows an **Update available** bar with a download button.
+For that to work, raise `version` in `desktop/package.json` (and run `npm install --package-lock-only` there) every time something in `desktop/` changes.
 
 ## Add your own designs
 

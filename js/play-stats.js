@@ -33,6 +33,8 @@ const family = (name) => name.split(/[:,]/)[0].trim();
 function openingOf(game) {
   if (game.opening?.name) return family(game.opening.name);
   if (game.startFen && !game.startFen.startsWith('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w')) return null;
+  // An imported game was already looked up in the book when it came in.
+  if (game.src === 'chesscom' || game.src === 'lichess') return '';
   const plies = readOpening(game.moves.slice(0, 24), game.startFen);
   if (!plies) return null;
   const name = plies.at(-1)?.name;
