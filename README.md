@@ -25,6 +25,11 @@ and can be added to the iPad Home Screen like a normal app.
   Each line is learned in three steps: watch it, copy it with arrows, then play it from memory. Known lines come back after
   1, 3, 7 and 21 days and join Today. Suggestions follow your game rating (under 800, 800 to 1200, 1200 and up), you can
   play any opening against the coach, and after a game the app shows where you left your line. In Practice
+- **Your games from Chess.com or Lichess:** on the Progress page, type your username there and every finished game of normal chess
+  comes over: moves, names, ratings, results, time controls and dates. No password is needed, and the games are kept on your device.
+  Your ratings there become lines on the Progress page, the coach makes puzzles from your newest games (five at a time),
+  and any game opens on the analysis board. **Get new games** tops it up later. Puzzle history, lessons and friends lists
+  can't be brought over, because the sites don't hand them out
 - **Drills:** *Is it safe?*, *Their threat* and *Count the trade* train you not to lose things
 - Every puzzle ends with its pattern's name, why the move worked, and how to spot it next time. Missed puzzles come back
   after 1, 3, 7 and 21 days, without changing your rating
