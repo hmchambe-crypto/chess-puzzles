@@ -10,6 +10,7 @@ import { Learn } from './learn.js';
 import { explain, skillOf } from './skills.js';
 import * as sessions from './session.js';
 import * as pages from './pages.js';
+import * as report from './report.js';
 import { DrillMode } from './drills.js';
 import { Explorer } from './explorer.js';
 import { GameAnalyzer } from './games.js';
@@ -42,13 +43,14 @@ let run = 0;           // goes up on every start or reset, so older timers know 
 let busy = false;      // opponent or solution moves are playing
 let autoNextTimer = null;
 let playerColor = 'w';
-let mode = 'today';    // 'today' | 'practice' | 'puzzles' | 'drill' | 'squares' | 'ahead' | 'coach' | 'friends' | 'analysis' | 'sky'
+let mode = 'today';    // 'today' | 'practice' | 'puzzles' | 'drill' | 'squares' | 'ahead' | 'coach' | 'friends' | 'analysis' | 'sky' | 'progress'
 
 let session = null;    // the practice going on (js/session.js), or null when playing freely
 let freePlay = {};      // where the sun is while playing puzzles freely (see stepSun)
 let stepBusy = false;  // the current step hasn't been answered yet
 let practice = { shown: null, note: null };  // the open weak spot, and how the last session went
 let skyShown = null;   // the star whose card is open
+let ratingShown = null;  // the rating whose chart is open on the Progress page
 
 /** Today shows its first puzzle ready to play, so the puzzle code runs there too. */
 const onPuzzle = () => mode === 'puzzles' || mode === 'today';
@@ -161,10 +163,12 @@ const ctx = {
   playSound: moveSound,
   playEvent: eventSound,
   refreshVoice: () => updateVoiceBar(),
-  ratings: { get: (kind) => friends.rating(kind), coachGame: (game) => friends.coachGame(game) },
+  ratings: { get: (kind) => friends.rating(kind), coachGame: (game) => friends.coachGame(game).then((done) => { noteRatings(); return done; }) },
   ratingsLoaded: () => {
+    noteRatings();
     if (mode === 'coach') coach.renderSetup();
     else if (mode === 'today' && puzzlesReady) renderToday();  // games with friends waiting for a move
+    else if (mode === 'progress') renderProgress();
   },
   accountDeleted: () => { progress.forgetAccount(); learn.forgetAccount(); },
   iconUrl: (code) => themes.iconUrl(state.settings.pieces, code),
@@ -224,7 +228,7 @@ loadOpenings().then((ok) => ok && gameMode()?.openingsLoaded());
 const progress = new Progress({
   getState: () => state,
   save: () => store.save(state),
-  onChange: () => updateStats(),
+  onChange: () => { updateStats(); noteRatings(); },
 });
 
 // ---------- Rendering helpers ----------
@@ -507,6 +511,7 @@ function grade(result) {
   if (!puzzleRated) return 0;
   const delta = ratingChange(state, puzzle, result);
   progress.record({ kind: 'result', id: puzzle.id, result, delta, rating: puzzle.rating });
+  noteRatings();
   updateStats(delta);
   return delta;
 }
@@ -768,6 +773,17 @@ function summary() {
 
 const renderSky = () => pages.renderSky({ learn, shown: skyShown });
 
+/** Keeps today's ratings for the charts on the Progress page. The puzzle rating counts once it's the player's own. */
+function noteRatings() {
+  const kinds = ['daily', 'bullet', 'blitz', 'rapid', 'classical'];
+  learn.noteRatings({ puzzle: state.started || state.games ? state.rating : null, ...Object.fromEntries(kinds.map((k) => [k, friends.rating(k)])) });
+}
+
+function renderProgress() {
+  noteRatings();
+  ratingShown = report.renderProgress({ learn, state, kind: ratingShown });
+}
+
 /** What the buttons on these pages do, by their data-act. */
 const act = {
   today: () => { if (stepBusy && puzzle) setMode('puzzles'); else runStep(); },
@@ -784,7 +800,7 @@ const act = {
 };
 
 function bindPages() {
-  for (const id of ['today-panel', 'practice-panel', 'sky-panel']) {
+  for (const id of ['today-panel', 'practice-panel', 'sky-panel', 'progress-panel']) {
     $(id).addEventListener('click', (e) => {
       const btn = e.target.closest('[data-act]');
       if (btn) act[btn.dataset.act](btn.dataset.id);
@@ -795,6 +811,20 @@ function bindPages() {
     state.settings.focus = e.target.value;
     store.save(state);
   });
+  report.bindCharts($('progress-panel'));
+  $('progress-panel').addEventListener('click', (e) => {
+    const pick = e.target.closest('[data-rating]');
+    if (pick) { ratingShown = pick.dataset.rating; renderProgress(); }
+  });
+  $('progress-panel').addEventListener('change', (e) => {
+    if (e.target.id !== 'goal-input') return;
+    state.settings.goal = Math.min(3000, Math.max(400, Math.round(Number(e.target.value)) || 1000));
+    store.save(state);
+    renderProgress();
+  });
+  // The charts are drawn to fit, so they're drawn again when the room changes.
+  let fit = 0;
+  addEventListener('resize', () => { clearTimeout(fit); fit = setTimeout(() => mode === 'progress' && renderProgress(), 150); });
   $('session-stop').addEventListener('click', () => endSession({ stopped: true }));
   $('toast').addEventListener('click', () => { $('toast').hidden = true; });
 }
@@ -1137,6 +1167,7 @@ const PAGES = {
   friends: { tab: 'play', enter: () => friends.enter(), leave: () => friends.leave() },
   analysis: { tab: 'play', enter: () => analysis.enter(), leave: () => analysis.leave() },
   sky: { tab: 'sky', enter: () => { $('sky-panel').hidden = false; renderSky(); showStatus('My sky', '', ''); }, leave: () => { $('sky-panel').hidden = true; } },
+  progress: { tab: 'progress', enter: () => { $('progress-panel').hidden = false; renderProgress(); showStatus('Progress', '', ''); }, leave: () => { $('progress-panel').hidden = true; } },
 };
 /** Pages that need the room more than a phone needs an idle board. */
 const NO_BOARD = ['practice'];

@@ -877,8 +877,8 @@ progress::-moz-progress-bar { background: var(--accent); }
 .lv-stars .star { width: 15px; height: 15px; }
 
 /* My sky is always a night sky, whatever the app's style. */
-body[data-mode="sky"] :is(.board-area, .status, .straighten) { display: none; }
-body[data-mode="sky"] .panel { width: 100%; max-height: none; }
+body:is([data-mode="sky"], [data-mode="progress"]) :is(.board-area, .status, .straighten) { display: none; }
+body:is([data-mode="sky"], [data-mode="progress"]) .panel { width: 100%; max-height: none; }
 #sky-panel {
   --text: #eaf3ff; --muted: #9db0cf; --surface: #162036; --accent: #7cc4ff; --on-accent: #0b0d12;
   color: var(--text); background: radial-gradient(90% 70% at 50% 0, #15306b, transparent), #070b16;
@@ -998,6 +998,52 @@ body[data-mode="sky"] .panel { width: 100%; max-height: none; }
 
 /* ---------- Phones ---------- */
 /* Captured pieces: a line for each side, sorted into groups. */
+/* ---------- Progress ---------- */
+#progress-panel { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; max-width: 1100px; width: 100%; margin: 0 auto; padding-top: 6px; }
+#progress-panel > .report-head { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 12px; padding: 0 4px; }
+.report-head h2 { margin: 0; font-size: 22px; }
+.report-head span { color: var(--muted); font-size: 14px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.report-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.report-list li { display: flex; align-items: center; gap: 10px; background: var(--bg); border-radius: 10px; padding: 10px 12px; line-height: 1.4; border-left: 4px solid var(--muted); }
+.report-list.good li { border-left-color: var(--good); }
+.report-list li span { flex: 1; min-width: 0; }
+.report-list .btn { flex: none; background: var(--surface) !important; }
+.tiles, .rating-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 8px; }
+.tile { background: var(--bg); border: 0; border-radius: 10px; padding: 10px 12px; display: grid; gap: 2px; text-align: left; align-content: start; min-width: 0; }
+.tile small { color: var(--muted); font-size: 13px; }
+.tile b { font-size: 24px; font-variant-numeric: tabular-nums; line-height: 1.15; }
+.tile b i { font-style: normal; font-size: 14px; font-weight: 600; color: var(--muted); }
+.tile .was { font-size: 13px; color: var(--muted); min-height: 20px; }
+.tile .was i { font-style: normal; }
+button.tile { cursor: pointer; min-height: 44px; }
+button.tile.picked { box-shadow: inset 0 0 0 2px var(--text); }
+.chip { display: inline-block; border-radius: 6px; padding: 1px 6px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.chip.good { background: var(--good); color: var(--on-good); }
+.chip.bad { background: var(--bad); color: var(--on-bad); }
+.chart { position: relative; width: 100%; min-width: 0; touch-action: pan-y; }
+.chart svg { display: block; max-width: 100%; }
+.chart .grid { stroke: color-mix(in srgb, var(--text) 12%, transparent); stroke-width: 1; }
+.chart .axis { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.chart .axis.now { fill: var(--text); font-weight: 700; }
+.chart .value { fill: var(--text); font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+.chart .value.small { font-size: 11px; }
+.chart .line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.chart .line.good { stroke: var(--good); }
+.chart .dot { stroke: var(--surface); stroke-width: 2; }
+.chart .dot.good, .chart .bar.good { fill: var(--good); }
+.chart .bar.bad { fill: var(--bad); }
+.chart .bar.good:not(.strong) { fill: color-mix(in srgb, var(--good) 62%, var(--surface)); }
+.chart .bar.none { fill: var(--muted); }
+.chart .goal { stroke: var(--text); stroke-width: 1.5; stroke-dasharray: 5 5; opacity: .75; }
+.chart .goal-text { fill: var(--text); font-weight: 700; }
+.chart .guide { stroke: var(--text); stroke-width: 1; opacity: .5; pointer-events: none; }
+.chart-tip { position: absolute; z-index: 2; pointer-events: none; background: var(--bg); color: var(--text); border-radius: 8px; padding: 6px 9px; font-size: 13px; line-height: 1.35; white-space: nowrap; box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 25%, transparent), 0 4px 14px rgb(0 0 0 / .4); }
+.chart-tip b { font-size: 15px; }
+#progress-panel .row span { flex: 1; }
+#goal-input { width: 92px; flex: none; font: inherit; color: inherit; background: var(--surface); border: 0; border-radius: 8px; padding: 8px 10px; text-align: right; }
+@media (max-width: 760px) { #progress-panel { grid-template-columns: minmax(0, 1fr); } }
+
 @media (orientation: portrait) and (max-width: 560px), (orientation: landscape) and (max-height: 480px) {
   body:is(.coach-board, [data-mode="puzzles"], [data-mode="today"]) .material { flex-direction: column; justify-content: flex-start; gap: 2px; width: 100%; height: 44px; margin-top: 6px; padding: 0 6px; }
   .mat-side { height: 21px; }
@@ -1148,7 +1194,7 @@ body[data-mode="sky"] .panel { width: 100%; max-height: none; }
   .status-sub { font-size: 14px; margin-top: 2px; }
   .voice-bar { padding: 0; }
   .voice-bar:not(.used) .voice-help, .pencil-note { display: none; }
-  body[data-mode="sky"] .panel { margin-top: 0; padding-top: 48px; }
+  body:is([data-mode="sky"], [data-mode="progress"]) .panel { margin-top: 0; padding-top: 48px; }
   .topbar:has(#play-switch:not([hidden])) .tabs button { padding: 4px 2px; }
   body.no-game .panel { flex: 1; }
   #play-switch { position: absolute; top: 48px; left: 0; right: 0; }
