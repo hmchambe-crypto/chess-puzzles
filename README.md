@@ -87,7 +87,12 @@ each keep their own, and clearing website data resets it. Log in under Play, Fri
 
 ## Put it on your Mac or Windows PC
 
-The desktop app is a window that shows this same app, so it always has the newest version. Voice features are being built for it only.
+The desktop app is a window that shows this same app, so it always has the newest version. Two things are for the desktop app only:
+
+- **Ask the coach anything.** In Settings, under Coach AI, connect your own OpenAI API key. The Analyze screen then gets a box for typing any question.
+  The chess facts still come from the engine: the AI is given them, can ask the engine for more, and its answer is checked against the board before it is shown.
+  The key is saved encrypted on your computer, is sent only to OpenAI, and OpenAI bills your account for each question. The web app never talks to an AI.
+- **Voice** is being built on top of that.
 
 1. Open the [Desktop app downloads](https://github.com/hmchambe-crypto/chess-puzzles/releases/tag/desktop).
 2. **Mac** (Apple silicon): download `Chess-Puzzles-mac.dmg`, open it and drag Chess Puzzles to Applications.
@@ -130,6 +135,7 @@ Plain HTML, CSS and JavaScript with no build step, so GitHub Pages serves the fi
 | `js/video/` | Highlight videos: `director.js` picks the moments, `scene.js` draws them, `soundtrack.js` makes the music, `export.js` writes the file |
 | `js/sound.js` | Sounds, made in code (no audio files) |
 | `js/squares.js` | The square trainer |
+| `js/coach-ai.js`, `desktop/ai.js` | Typed questions to the coach through the player's own AI (desktop app only) |
 | `js/ahead.js`, `puzzles/ahead.json`, `scripts/build_ahead.mjs` | The look-ahead game, its checkmates with every line that mates in time, and the script that works those out |
 | `js/friends.js`, `js/online.js`, `js/online-config.js` | Games with friends: the screens, the connection, and which server to use |
 | `supabase/` | The server side of those games: database rules, and the function that checks moves and sends notifications |

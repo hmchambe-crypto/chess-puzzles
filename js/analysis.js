@@ -9,6 +9,7 @@ import { QUESTIONS, Talk, aboutPiece, judge, moveWords, whoIsWinning } from './e
 import { FAMOUS } from './famous.js';
 import * as insight from './insight.js';
 import * as speech from './speech.js';
+import * as coachAI from './coach-ai.js';
 import { loadOpenings, bookMark, openingHtml, readOpening } from './openings.js';
 import { applyUci, drawGame, pieceName, showBoard, tryMove, uci, wait } from './chess-util.js';
 
@@ -39,6 +40,7 @@ export class AnalysisMode {
     this.picker = false;
     this.talk = null;      // the explanation on show: { title, steps, i, playing, base }
     this.asking = 0;       // goes up with every question, so a late answer knows it's not wanted
+    this.chat = [];        // the last typed questions and their answers, for follow-up questions (js/coach-ai.js)
     this.picking = false;  // waiting for a tap on the piece to ask about
     this.checking = null;  // how far the check of the whole game is, 0 to 1
     this.active = false;
@@ -111,6 +113,7 @@ export class AnalysisMode {
       if (n.ply === ply) this.node = n;
     }
     this.info = { title, me };
+    this.chat = [];
     this.flipped = me === 'b' || (!me && !moves.length && this.root.fen.split(' ')[1] === 'b');
     this.loaded = true;
     if (this.active) this.showPicker(false);
@@ -332,6 +335,56 @@ export class AnalysisMode {
 
   words() { return new Talk(this.info.me); }
 
+  /** What a question about a node is given to work with (see QUESTIONS in js/explain.js). */
+  asked(node) {
+    return {
+      fen: node.fen,
+      last: node.parent && { fen: node.parent.fen, move: node.uci },
+      trail: this.path(node).map((n) => n.m),
+      book: this.bookOf(node),
+      look: (fen) => this.engine.look(fen, LOOK),
+      talk: this.words(),
+      me: this.info.me,
+    };
+  }
+
+  /** Shows or hides the box for typed questions: only the desktop app with an AI connected has it. */
+  setAI(on) {
+    $('an-ai').hidden = !on;
+    $('an-ai-note').hidden = true;
+  }
+
+  /** A typed question, answered by the player's own AI from the engine's facts. */
+  async askAI(question) {
+    this.primeVoice();
+    const node = this.node;
+    this.stopTalk({ redraw: false });
+    this.draw();
+    const token = ++this.asking;
+    const send = $('an-ai-send'), note = $('an-ai-note');
+    send.disabled = true;
+    send.classList.add('busy');
+    note.hidden = true;
+    let answer = null, problem = '';
+    try {
+      answer = await coachAI.answer(question, this.asked(node), this.chat);
+    } catch (err) {
+      problem = err instanceof coachAI.CoachAIError ? err.message : 'Something went wrong. Try again in a moment.';
+      if (!(err instanceof coachAI.CoachAIError)) console.error(err);
+    }
+    send.disabled = false;
+    send.classList.remove('busy');
+    if (token !== this.asking || this.node !== node || !this.active || this.picker) return;
+    if (!answer) {
+      note.textContent = problem;
+      note.hidden = false;
+      return;
+    }
+    this.chat = [...this.chat, { question, answer: answer.steps.map((s) => s.text).join(' ') }].slice(-3);
+    $('an-ai-q').value = '';
+    this.startTalk(answer);
+  }
+
   async ask(kind) {
     this.primeVoice();
     const node = this.node;
@@ -341,14 +394,7 @@ export class AnalysisMode {
     this.setAskBusy(kind);
     let answer = null;
     try {
-      answer = await QUESTIONS[kind]({
-        fen: node.fen,
-        last: node.parent && { fen: node.parent.fen, move: node.uci },
-        trail: this.path(node).map((n) => n.m),
-        book: this.bookOf(node),
-        look: (fen) => this.engine.look(fen, LOOK),
-        talk: this.words(),
-      });
+      answer = await QUESTIONS[kind](this.asked(node));
     } catch (err) {
       console.error(err);
     }
@@ -744,6 +790,11 @@ export class AnalysisMode {
       const kind = e.target.closest('button')?.dataset.ask;
       if (kind === 'piece') this.pickPiece(!this.picking);
       else if (kind) this.ask(kind);
+    });
+    $('an-ai').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const question = $('an-ai-q').value.trim();
+      if (question && !$('an-ai-send').disabled) this.askAI(question);
     });
     on('an-start', () => this.toStart());
     on('an-prev', () => this.back());

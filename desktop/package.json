@@ -1,7 +1,7 @@
 {
   "name": "chess-puzzles-desktop",
   "productName": "Chess Puzzles",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Chess Puzzles as an app for Mac and Windows",
   "private": true,
   "license": "GPL-3.0-or-later",
@@ -17,7 +17,7 @@
   },
   "build": {
     "appId": "io.github.hmchambe-crypto.chess-puzzles",
-    "files": ["main.js", "preload.js", "offline.html"],
+    "files": ["main.js", "ai.js", "preload.js", "offline.html"],
     "icon": "../icons/icon-512.png",
     "mac": {
       "category": "public.app-category.board-games",

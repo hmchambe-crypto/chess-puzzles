@@ -221,6 +221,11 @@
           <div class="card" id="an-ask-card">
             <div class="an-head"><h3>Ask the coach</h3><button class="btn" id="an-voice" aria-pressed="true">🔊 Voice on</button></div>
             <div class="an-ask" id="an-ask"></div>
+            <form class="ai-row" id="an-ai" hidden>
+              <input class="field" id="an-ai-q" aria-label="Ask the coach anything" placeholder="Ask anything about this position" autocomplete="off" maxlength="300" required>
+              <button class="btn primary" id="an-ai-send">Ask</button>
+            </form>
+            <p class="note" id="an-ai-note" hidden></p>
           </div>
 
           <div class="card">
@@ -410,6 +415,23 @@
       <label class="row"><span>Play sounds</span><input type="checkbox" id="sound-toggle"></label>
       <div class="sound-list" id="sound-list" aria-label="Hear each sound"></div>
       <p class="note" id="sound-note">Tap a sound to hear it. Sounds also play in silent mode, and may pause music from other apps.</p>
+
+      <div id="ai-settings" hidden>
+        <h3>Coach AI</h3>
+        <p class="note">Connect your own OpenAI account to ask the coach anything on the Analyze screen. The chess facts still come from the engine; the AI only puts them into words.</p>
+        <form id="ai-off">
+          <div class="ai-row" id="ai-form-row">
+            <input class="field" id="ai-key" type="password" aria-label="OpenAI API key" placeholder="OpenAI API key (sk-…)" autocomplete="off" spellcheck="false" required>
+            <button class="btn primary" id="ai-connect">Connect</button>
+          </div>
+        </form>
+        <div id="ai-on" hidden>
+          <label class="row"><span>Model</span><select id="ai-model"></select></label>
+          <button class="btn wide" id="ai-disconnect">Disconnect</button>
+        </div>
+        <p class="note" id="ai-status" aria-live="polite"></p>
+        <p class="note">Your key is saved only on this computer and is sent only to OpenAI, who bill your account for each question. Set a monthly limit at platform.openai.com.</p>
+      </div>
 
       <h3>Progress</h3>
       <button class="btn danger" id="reset-btn">Reset rating and history</button>

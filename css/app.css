@@ -956,6 +956,9 @@ body[data-mode="sky"] .panel { width: 100%; max-height: none; }
 .an-ask { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .an-ask .btn { min-height: 44px; padding: 8px 6px; font-size: 15px; }
 .an-ask .btn:last-child { grid-column: 1 / -1; }
+.ai-row { display: flex; gap: 8px; margin-top: 8px; }
+.ai-row .btn { flex: none; }
+.ai-row .btn.busy { animation: pulse 1.2s ease-in-out infinite; }
 .an-ask .busy { outline: 3px solid var(--accent); outline-offset: -3px; animation: pulse 1.2s ease-in-out infinite; }
 .an-talk { border-left: 6px solid var(--accent); }
 .an-says { display: grid; gap: 4px; max-height: 260px; overflow-y: auto; position: relative; }

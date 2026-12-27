@@ -8,6 +8,7 @@
 
 const { app, BrowserWindow, Menu, session, shell } = require('electron');
 const path = require('node:path');
+const ai = require('./ai');
 
 // CHESS_APP_URL points the window at another copy of the app, such as one served from this folder's parent while developing.
 const APP_URL = new URL(process.env.CHESS_APP_URL || 'https://hmchambe-crypto.github.io/chess-puzzles/');
@@ -76,6 +77,7 @@ if (!app.requestSingleInstanceLock()) {
     // Windows shows no menu bar; the Mac keeps its usual one (copy, paste, full screen, quit).
     if (process.platform !== 'darwin') Menu.setApplicationMenu(null);
 
+    ai.start(inApp);
     createWindow();
     app.on('activate', () => {
       if (!BrowserWindow.getAllWindows().length) createWindow();
