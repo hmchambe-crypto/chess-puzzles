@@ -191,6 +191,18 @@ function saucer(t, k) {
   }
 }
 
+/**
+ * Sunlight burning a piece away: a bright note that climbs, a sizzle, and crackles
+ * as it turns to ash. `k` below 1 is a quicker burn.
+ */
+function sunbeam(t, k) {
+  const length = 0.62 * k;
+  tone(t, 740, length, 0.16, { to: 1480, attack: 0.03 });
+  tone(t, 1110, length * 0.9, 0.07, { type: 'triangle', to: 2220, attack: 0.03 });
+  hiss(t + 0.05 * k, 5200, length, 0.3, 0.7);
+  for (let i = 0; i < 9; i++) hiss(t + (0.1 + Math.random() * 0.6) * k, 1800 + Math.random() * 3200, 0.025, 0.2, 2.5);
+}
+
 /** The saucer shooting off: its hum races upward and thins out to nothing. */
 function zip(t) {
   for (const [f, gain, type] of [[330, 0.2, 'sine'], [496, 0.08, 'triangle']]) {
@@ -253,13 +265,16 @@ const SOUNDS = {
   zip,
   boom: (t) => boom(t, 0.95),
   boomBig: (t) => boom(t, 1.35),
+  // Captures by the sun (js/sunbeam.js).
+  sunbeam: (t) => sunbeam(t, 1),
+  sunbeamQuick: (t) => sunbeam(t, 0.67),
 };
 
 /** Names and labels for the "hear them" buttons in Settings. */
 export const SOUND_LIST = [
   ['move', 'Move'], ['capture', 'Capture'], ['castle', 'Castle'], ['check', 'Check'], ['promote', 'Promotion'],
   ['mate', 'Checkmate'], ['solved', 'Puzzle solved'], ['wrong', 'Wrong move'], ['win', 'Win'], ['loss', 'Loss'], ['draw', 'Draw'], ['lowtime', 'Low on time'],
-  ['boom', 'Asteroid'], ['saucer', 'UFO'],
+  ['sunbeam', 'Sun beam'], ['boom', 'Asteroid'], ['saucer', 'UFO'],
 ];
 
 // How much to turn each sound up, so they are all about equally loud.
@@ -267,6 +282,7 @@ const LEVELS = {
   move: 7, capture: 4, castle: 2.8, check: 1.7, promote: 2.4, mate: 1.7,
   solved: 2, wrong: 2.6, win: 1.8, loss: 2.4, draw: 2.5, lowtime: 5,
   rockfall: 5, rockfallQuick: 5, saucer: 1.1, saucerQuick: 1.1, zip: 1.2, boom: 2.2, boomBig: 3,
+  sunbeam: 2.2, sunbeamQuick: 2.2,
 };
 
 const playing = new Map();  // name -> the volume of the last time it played, so that it can be cut short
@@ -341,15 +357,20 @@ export function playMove(enabled, move, delay = 0) {
 }
 
 /**
- * The sounds of a capture that gets the show, played as each part happens (see js/ufo.js).
+ * The sounds of a capture that gets a show, played as each part happens (see js/ufo.js and js/sunbeam.js).
  * A 'cut' is a show that ended early, or didn't start after all: then the move sounds as usual.
+ * `show` is 'sun' for the sun's beam, and `delay` is how long the piece then takes to land, in ms.
  */
-export function playUfo(enabled, event, { move, quick, big }) {
+export function playUfo(enabled, event, { move, quick, big, show, delay = 0 }) {
   if (event === 'cut') {
-    for (const name of ['rockfall', 'rockfallQuick', 'saucer', 'saucerQuick']) stop(name);
+    for (const name of ['rockfall', 'rockfallQuick', 'saucer', 'saucerQuick', 'sunbeam', 'sunbeamQuick']) stop(name);
     playMove(enabled, move);
   } else if (!enabled) {
     return;
+  } else if (show === 'sun') {
+    // The piece lands on an empty square: the knock of a move, not of a capture.
+    if (event === 'start') play(quick ? 'sunbeamQuick' : 'sunbeam');
+    else for (const name of soundsFor(move)) play(name === 'capture' ? 'move' : name, delay);
   } else if (event === 'start') {
     play(quick ? 'rockfallQuick' : 'rockfall');
     play(quick ? 'saucerQuick' : 'saucer');
