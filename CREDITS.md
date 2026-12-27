@@ -16,3 +16,4 @@
 - **The flying saucer and the asteroid** (`themes/effects/ufo.webp`, `rock.webp`): made for this project, drawn by `scripts/ufo/bake.py` and `rock.py`.
 - **App icon:** made for this project, drawn by `scripts/icon/render.mjs`.
 - **Board colors and app styles:** made for this project.
+- **Desktop app** (`desktop/`): built with [Electron](https://www.electronjs.org/), MIT license, and packaged with [electron-builder](https://www.electron.build/), MIT license.

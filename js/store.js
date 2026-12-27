@@ -24,9 +24,9 @@ const DEFAULTS = {
     sound: true,
     autoNext: false,
     focus: 'all',
-    voice: true,
     heads: true,      // statue heads beside games (js/heads.js)
     statues: { me: null, coach: 'athena' },  // which ones; null until you choose
+    goal: 1000,       // the game rating to reach, drawn on the Progress page's chart
   },
   // coach and squares are added by their modes (see coach.js and squares.js),
   // and sync by progress.js.

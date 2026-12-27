@@ -27,6 +27,7 @@ const FRESH = {
   squares: {},  // 'e4' -> { b: 0 to 4, at }
   days: {},     // '2026-12-25' -> puzzles finished that day
   ahead: { step: 1, best: 0, n: 0, at: 0 },  // the look-ahead ladder (js/ahead.js): the step you're on, and the deepest one solved
+  trend: {},    // '2026-12-25' -> { at, puzzle: 1450, blitz: 480, … }: each rating at the end of that day (js/trends.js)
 };
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -218,6 +219,19 @@ export class Learn {
     });
   }
 
+  // ---------- Ratings over time ----------
+
+  /** Remembers today's ratings, for the charts on the Progress page. ratings: { puzzle: 1450, blitz: 480, … }, without the ones that aren't known. */
+  noteRatings(ratings, now = Date.now()) {
+    const trend = (this.d.trend ||= {});
+    const key = dayKey(now);
+    const known = Object.entries(ratings).filter(([, v]) => Number.isFinite(v));
+    if (!known.length || known.every(([k, v]) => trend[key]?.[k] === v)) return;
+    trend[key] = { ...trend[key], ...Object.fromEntries(known), at: now };
+    for (const k of Object.keys(trend).sort().slice(0, -LIMITS.days)) delete trend[k];
+    this.save();
+  }
+
   // ---------- Weak spots ----------
 
   /**
@@ -377,6 +391,11 @@ export function merge(a, b) {
     for (const [id, v] of Object.entries(b[key] || {})) if (!out[key][id] || v.at > out[key][id].at) out[key][id] = v;
   }
   for (const [day, n] of Object.entries(b.days || {})) out.days[day] = Math.max(out.days[day] || 0, n);
+  // A day's ratings from both devices, with the later one's numbers where they differ.
+  for (const [day, r] of Object.entries(b.trend || {})) {
+    const mine = (out.trend ||= {})[day];
+    out.trend[day] = !mine ? r : r.at > mine.at ? { ...mine, ...r } : { ...r, ...mine };
+  }
   // The ladder carries on from the device that played last, and the record is the best of both.
   const best = Math.max(out.ahead?.best || 0, b.ahead?.best || 0);
   if (b.ahead && !(out.ahead?.at >= b.ahead.at)) out.ahead = structuredClone(b.ahead);
