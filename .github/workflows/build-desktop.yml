@@ -1,5 +1,5 @@
-# Builds the desktop app (desktop/) for Mac and Windows and puts the two
-# installers on the "Desktop app" release, where they can be downloaded:
+# Builds the desktop app (desktop/) for Mac and Windows and, on main, puts the
+# two installers on the "Desktop app" release, where they can be downloaded:
 # https://github.com/hmchambe-crypto/chess-puzzles/releases/tag/desktop
 # Run it any time from the Actions tab ("Build desktop app" > "Run workflow").
 name: Build desktop app
@@ -63,8 +63,10 @@ jobs:
           path: desktop/dist/${{ matrix.file }}
           if-no-files-found: error
 
+  # Only what is on main is offered for download, since the app shows the live site, which is main too.
   release:
     needs: build
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
