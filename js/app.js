@@ -840,7 +840,24 @@ function noteRatings() {
 
 function renderProgress() {
   noteRatings();
-  ratingShown = report.renderProgress({ learn, state, kind: ratingShown });
+  ratingShown = report.renderProgress({ learn, state, kind: ratingShown, play: gameStats });
+}
+
+/** The games behind "Your games" on the Progress page: null until they've been fetched, and which kind is counted. */
+const gameStats = { games: null, src: '' };
+
+/** The player's own finished games, as game store records (see js/play-stats.js). */
+async function statGames() {
+  // The kept copy of a game first: it has the time the game really ended.
+  const all = new Map();
+  for (const g of [...(state.library || []), ...friends.finished()]) if (g.result && !all.has(g.id)) all.set(g.id, g);
+  return [...all.values()];
+}
+
+async function loadPlay() {
+  await loadOpenings();  // openings are named from the moves
+  gameStats.games = await statGames().catch((err) => { console.warn('Could not read the games', err); return []; });
+  if (mode === 'progress') renderProgress();
 }
 
 /** What the buttons on these pages do, by their data-act. */
@@ -877,6 +894,8 @@ function bindPages() {
   $('progress-panel').addEventListener('click', (e) => {
     const pick = e.target.closest('[data-rating]');
     if (pick) { ratingShown = pick.dataset.rating; renderProgress(); }
+    const src = e.target.closest('[data-src]');
+    if (src) { gameStats.src = src.dataset.src; renderProgress(); }
   });
   $('progress-panel').addEventListener('change', (e) => {
     if (e.target.id !== 'goal-input') return;
@@ -1232,7 +1251,7 @@ const PAGES = {
   friends: { tab: 'play', enter: () => friends.enter(), leave: () => friends.leave() },
   analysis: { tab: 'play', enter: () => analysis.enter(), leave: () => analysis.leave() },
   sky: { tab: 'sky', enter: () => { $('sky-panel').hidden = false; renderSky(); showStatus('My sky', '', ''); }, leave: () => { $('sky-panel').hidden = true; } },
-  progress: { tab: 'progress', enter: () => { $('progress-panel').hidden = false; renderProgress(); showStatus('Progress', '', ''); }, leave: () => { $('progress-panel').hidden = true; } },
+  progress: { tab: 'progress', enter: () => { $('progress-panel').hidden = false; renderProgress(); loadPlay(); showStatus('Progress', '', ''); }, leave: () => { $('progress-panel').hidden = true; } },
 };
 /** Pages that need the room more than a phone needs an idle board. */
 const NO_BOARD = ['practice', 'openings'];
