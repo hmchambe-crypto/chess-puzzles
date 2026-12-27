@@ -91,6 +91,10 @@ export async function countGames({ src, who } = {}) {
   return req.result;
 }
 
+export async function removeGame(id) {
+  await tx('readwrite', (store) => { store.delete(id); });
+}
+
 /** Removes the games from one place (and of one username, if given). Resolves to how many went. */
 export async function removeGames({ src, who }) {
   if (!src) throw new Error('removeGames needs a src');
