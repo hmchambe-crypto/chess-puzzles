@@ -1,5 +1,5 @@
 import { Chess } from './vendor/chess.js';
-import { UfoBoard } from './ufo.js';
+import { SunbeamBoard } from './sunbeam.js';
 import { Orbit } from './orbit.js';
 import * as themes from './themes.js';
 import { moonPhase } from './moon.js';
@@ -62,7 +62,7 @@ const onPuzzle = () => mode === 'puzzles' || mode === 'today';
 /** The mode that plays whole games, if one is showing. */
 const gameMode = () => ({ coach, friends, analysis })[mode];
 
-const realBoard = new UfoBoard($('board'), {
+const realBoard = new SunbeamBoard($('board'), {
   pieceUrl: (code) => themes.pieceUrl(state.settings.pieces, code),
   pieceTurns: (code) => themes.pieceTurns(state.settings.pieces, code),
   destsFor: (sq) => {
@@ -87,7 +87,7 @@ const realBoard = new UfoBoard($('board'), {
     else if (mode === 'analysis') analysis.onTap(sq);
   },
   tapPiece: (sq) => mode === 'ahead' && ahead.stands(sq),
-  // The UFO that comes for captured pieces: quicker while a clock runs, and it makes its own sounds.
+  // The show for captures (the sun's beam, or the UFO): quicker while a clock runs, and it makes its own sounds.
   hurry: () => mode === 'coach' && coach.timed(),
   onCapture: (event, info) => playUfo(state.settings.sound, event, info),
 });
@@ -111,7 +111,7 @@ const board = new Proxy(realBoard, {
 
 /** The sound of a move, timed for when the piece lands. Call it before drawing the move. */
 function moveSound(m) {
-  if (realBoard.takesSound(m)) return;  // a capture the UFO comes for
+  if (realBoard.takesSound(m)) return;  // a capture that gets a show
   playMove(state.settings.sound, m, realBoard.landingDelay(m));
 }
 
@@ -1020,7 +1020,7 @@ function renderSunSettings() {
   }
 }
 
-/** The UFO only comes to the 3D board, and only while move effects are on. */
+/** Captures only get a show on the 3D board, and only while move effects are on. */
 function renderCaptureSettings() {
   const s = state.settings;
   $('capture-settings').hidden = !s.tilt || !s.effects || matchMedia('(prefers-reduced-motion: reduce)').matches;
