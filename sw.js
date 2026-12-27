@@ -18,6 +18,8 @@ const SHELL = [
   'js/analysis.js',
   'js/analyst.js',
   'js/app.js',
+  'js/badge-art.js',
+  'js/badges.js',
   'js/board.js',
   'js/chess-util.js',
   'js/clock.js',

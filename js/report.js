@@ -210,7 +210,8 @@ function fill(panel, name, html) {
 }
 
 /** Draws the page. `kind` is the rating whose chart is open; returns the one that was shown. */
-export function renderProgress({ learn, state, kind, extra = [], imported = '', now = Date.now() }) {
+/** badges: the Badges card (cardHtml in js/badges.js). */
+export function renderProgress({ learn, state, kind, extra = [], imported = '', badges = '', now = Date.now() }) {
   const panel = $('progress-panel');
   const d = learn.d;
   const words = summary(learn, now);
@@ -228,6 +229,7 @@ export function renderProgress({ learn, state, kind, extra = [], imported = '', 
     <div class="card">${tilesHtml(words.week, words.before)}
       <p class="note">Next to the 7 days before. “Costly moves” are the ones in your games that gave something away or missed a clear chance.</p></div>
     ${ratingsHtml(rows, shown, goal)}
+    ${badges}
     <div class="card today-game"><span><b>Games from Chess.com or Lichess</b><small>${esc(imported || 'Bring your games and ratings over with your username')}</small></span>
       <button class="btn" data-act="import">Open</button></div>
     <div class="card"><h3>Puzzles finished each week</h3><div class="chart" data-chart="weeks"></div>
