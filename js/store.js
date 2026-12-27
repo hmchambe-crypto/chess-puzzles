@@ -24,7 +24,6 @@ const DEFAULTS = {
     sound: true,
     autoNext: false,
     focus: 'all',
-    voice: true,
     heads: true,      // statue heads beside games (js/heads.js)
     statues: { me: null, coach: 'athena' },  // which ones; null until you choose
   },

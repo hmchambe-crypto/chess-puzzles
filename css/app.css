@@ -679,13 +679,6 @@ body:is(.coach-board, [data-mode="puzzles"], [data-mode="today"]) .material {
 .moment.mistake { border-left-color: #f08a24; }
 .moment small { color: var(--muted); font-weight: 400; }
 
-.voice-bar { background: var(--surface); border-radius: 14px; padding: 12px; display: grid; gap: 8px; }
-.btn.mic { display: flex; align-items: center; justify-content: center; gap: 8px; }
-.btn.mic.listening { background: var(--bad); color: var(--on-bad); animation: pulse 1.2s ease-in-out infinite; }
-.voice-help { color: var(--muted); font-size: 14px; text-align: center; }
-.voice-choices { display: flex; flex-wrap: wrap; gap: 8px; }
-.voice-choices:empty { display: none; }
-.voice-choices .btn { flex: 1; min-height: 44px; padding: 8px 12px; background: var(--bg); }
 
 .sq-head { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; text-align: center; }
 .sq-head > div:not(.sq-prompt) { display: flex; flex-direction: column; gap: 2px; }
@@ -963,6 +956,9 @@ body[data-mode="sky"] .panel { width: 100%; max-height: none; }
 .an-ask { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .an-ask .btn { min-height: 44px; padding: 8px 6px; font-size: 15px; }
 .an-ask .btn:last-child { grid-column: 1 / -1; }
+.ai-row { display: flex; gap: 8px; margin-top: 8px; }
+.ai-row .btn { flex: none; }
+.ai-row .btn.busy { animation: pulse 1.2s ease-in-out infinite; }
 .an-ask .busy { outline: 3px solid var(--accent); outline-offset: -3px; animation: pulse 1.2s ease-in-out infinite; }
 .an-talk { border-left: 6px solid var(--accent); }
 .an-says { display: grid; gap: 4px; max-height: 260px; overflow-y: auto; position: relative; }
@@ -1073,18 +1069,8 @@ body[data-mode="sky"] .panel { width: 100%; max-height: none; }
   #eval-label.top-white, .evalbar.flipped #eval-label.top-black { inset: 0 auto 0 6px; }
   #eval-label.top-black, .evalbar.flipped #eval-label.top-white { inset: 0 6px 0 auto; }
 
-  /* The mic is a button beside the status. Its text shows once it's been used. */
   .panel { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
   .panel > * { grid-column: 1 / -1; }
-  .panel:has(.voice-bar:not([hidden])) .status { grid-column: 1; }
-  .voice-bar { display: contents; }
-  .voice-bar .mic { grid-column: 2; width: 56px; padding: 0; min-height: 0; }
-  #mic-label, .voice-bar:not(.used) .voice-help { display: none; }
-  .voice-help, .voice-choices { grid-column: 1 / -1; }
-  .voice-choices .btn { background: var(--surface); }
-  /* Nothing to say before a coach game starts. */
-  body[data-mode="coach"] .panel:has(#coach-game[hidden]) .status { grid-column: 1 / -1; }
-  body[data-mode="coach"] .panel:has(#coach-game[hidden]) .voice-bar { display: none; }
 
   .status { padding: 9px 14px; border-left-width: 5px; }
   .status-title { font-size: 17px; }
@@ -1146,14 +1132,12 @@ body[data-mode="sky"] .panel { width: 100%; max-height: none; }
   .status { padding: 8px 12px; }
   .status-title { font-size: 17px; }
   .status-sub { font-size: 14px; margin-top: 2px; }
-  .voice-bar { padding: 0; }
-  .voice-bar:not(.used) .voice-help, .pencil-note { display: none; }
+  .pencil-note { display: none; }
   body[data-mode="sky"] .panel { margin-top: 0; padding-top: 48px; }
   .topbar:has(#play-switch:not([hidden])) .tabs button { padding: 4px 2px; }
   body.no-game .panel { flex: 1; }
   #play-switch { position: absolute; top: 48px; left: 0; right: 0; }
   .layout:has(#coach-panel:not([hidden]), #friends-panel:not([hidden]), #analysis-panel:not([hidden])) .panel { margin-top: 96px; }
-  body[data-mode="coach"] .panel:has(#coach-game[hidden]) .voice-bar { display: none; }
   .btn { min-height: 44px; padding: 8px 12px; font-size: 15px; }
   #puzzle-panel, #coach-panel, #squares-panel, #ahead-panel, #friends-panel, #fr-body, #today-panel, #practice-panel, #drill-panel, #an-main, #an-picker { gap: 8px; }
 }

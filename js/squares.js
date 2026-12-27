@@ -4,7 +4,6 @@
 // Squares come in groups, starting with the four in the center. The ones you
 // get wrong come up more often, and the timer is off unless you turn it on.
 
-import * as voice from './voice.js';
 import { SQUARE_GROUPS } from './learn.js';
 import { skill } from './skills.js';
 
@@ -112,7 +111,6 @@ export class SquaresMode {
     $('sq-play').hidden = false;
     scrollTo(0, 0);
     $('sq-result').hidden = true;
-    $('sq-mic').hidden = !(this.s.game === 'name' && voice.supported);
     this.next();
     this.tick();
   }
@@ -129,7 +127,6 @@ export class SquaresMode {
 
   stopRound(showResult) {
     clearTimeout(this.timer);
-    voice.stop();
     if (!this.running) return;
     this.running = false;
     this.ctx.board.setMarks({ hint: [], wrong: [], right: [] });
@@ -144,7 +141,6 @@ export class SquaresMode {
     this.ctx.save();
     $('sq-prompt').textContent = '';
     $('sq-options').innerHTML = '';
-    $('sq-mic').hidden = true;
     const missed = [...new Set(this.missed)];
     $('sq-result').hidden = false;
     $('sq-result').innerHTML = `
@@ -232,23 +228,6 @@ export class SquaresMode {
     if (this.s.game === 'find') this.answer(sq);
   }
 
-  async listen({ hold = false } = {}) {
-    if (!this.running || this.locked || this.s.game !== 'name' || voice.isListening()) return;
-    const btn = $('sq-mic');
-    btn.classList.add('listening');
-    try {
-      const heard = await voice.listen({ hold });
-      const options = [...document.querySelectorAll('.sq-opt')].map((b) => b.dataset.sq);
-      const sq = voice.firstSquare(heard, options);
-      if (sq) this.answer(sq, document.querySelector(`.sq-opt[data-sq="${sq}"]`));
-      else this.ctx.setStatus(`Heard "${heard[0]}"`, 'Say a square like "e4".', 'bad');
-    } catch (err) {
-      if (err.message) this.ctx.setStatus('Voice', err.message, 'bad');
-    } finally {
-      btn.classList.remove('listening');
-    }
-  }
-
   // ----- Setup -----
 
   renderSetup() {
@@ -303,6 +282,5 @@ export class SquaresMode {
       const btn = e.target.closest('.sq-opt');
       if (btn) this.answer(btn.dataset.sq, btn);
     });
-    $('sq-mic').addEventListener('click', () => (voice.isListening() ? voice.stop() : this.listen()));
   }
 }
