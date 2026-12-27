@@ -47,11 +47,21 @@ function friendly(error) {
 
 // ---------- Login ----------
 
+/**
+ * The saved login, or null if nobody is logged in on this device. When a login is saved but can't be
+ * checked right now (no connection, or the server stumbled), that is not "logged out": it throws,
+ * so nobody is asked for a new code while the old login is still good.
+ */
+async function session() {
+  const c = await client();
+  const { data, error } = await c.auth.getSession();
+  if (!data.session && error && remembered()) throw new Error("Can't reach the game server. Check your internet and try again.");
+  return data.session;
+}
+
 /** The logged-in player's id, or null. */
 export async function userId() {
-  const c = await client();
-  const { data } = await c.auth.getSession();
-  return data.session?.user.id || null;
+  return (await session())?.user.id || null;
 }
 
 export async function sendCode(email) {
@@ -84,14 +94,13 @@ export async function rpc(name, args) {
 
 /** Does something the other player should hear about (see supabase/functions/play). */
 export async function act(action, args = {}) {
-  const c = await client();
-  const { data: { session } } = await c.auth.getSession();
-  if (!session) throw new Error('Log in first.');
+  const s = await session();
+  if (!s) throw new Error('Log in first.');
   let res;
   try {
     res = await fetch(`${ONLINE.url}/functions/v1/play`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', apikey: ONLINE.key, Authorization: `Bearer ${session.access_token}` },
+      headers: { 'Content-Type': 'application/json', apikey: ONLINE.key, Authorization: `Bearer ${s.access_token}` },
       body: JSON.stringify({ action, ...args }),
     });
   } catch (err) {

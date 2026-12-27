@@ -577,7 +577,7 @@ body:is(.coach-board, [data-mode="puzzles"], [data-mode="today"]) .material {
 .sound-list .btn::before { content: "▶"; font-size: 11px; margin-right: 8px; color: var(--accent); }
 
 /* ---------- Mode panels ---------- */
-#puzzle-panel, #coach-panel, #squares-panel, #ahead-panel, #friends-panel, #fr-body, #today-panel, #practice-panel, #drill-panel, #an-main, #an-picker { display: flex; flex-direction: column; gap: 12px; }
+#puzzle-panel, #coach-panel, #squares-panel, #ahead-panel, #friends-panel, #fr-body, #today-panel, #practice-panel, #drill-panel, #an-main, #an-picker, #history-panel { display: flex; flex-direction: column; gap: 12px; }
 .card { background: var(--surface); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
 .card h3 { margin: 4px 0 0; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
 .card .row { background: var(--bg); margin: 0; }
@@ -772,6 +772,20 @@ body:is(.coach-board, [data-mode="puzzles"], [data-mode="today"]) .material {
 .fr-code { user-select: all; -webkit-user-select: all; letter-spacing: .08em; color: var(--text); }
 .fr-offer { margin: 0; font-weight: 600; }
 #fr-body summary { cursor: pointer; padding: 10px 0; color: var(--muted); }
+/* The Games screen. Won is blue and lost is yellow, as everywhere else, and the words say it too. */
+.hi-row.win { border-left-color: var(--good); }
+.hi-row.loss { border-left-color: var(--bad); }
+.hi-row.draw { border-left-color: var(--muted); }
+.hi-row b { overflow-wrap: anywhere; }
+.hi-row .hi-result { color: var(--text); font-weight: 600; }
+.hi-row .hi-tags { font-size: 13px; }
+.hi-kinds { flex-wrap: wrap; }
+.hi-kinds button { flex: 1 0 auto; padding: 8px 12px; }
+.hi-ratings { grid-template-columns: repeat(auto-fit, minmax(60px, 1fr)); }
+.hi-record { margin: 0; }
+.hi-record .won { color: var(--good); }
+.hi-record .lost { color: var(--bad); }
+
 /* With no game open, a phone or upright iPad has better uses for the space than an idle board. */
 @media (orientation: portrait), (max-width: 760px) {
   body.no-game .board-area { display: none; }
@@ -928,8 +942,8 @@ progress::-moz-progress-bar { background: var(--accent); }
 .sky-openings { margin-top: 4px; }
 
 /* My sky is always a night sky, whatever the app's style. */
-body:is([data-mode="sky"], [data-mode="progress"]) :is(.board-area, .status, .straighten) { display: none; }
-body:is([data-mode="sky"], [data-mode="progress"]) .panel { width: 100%; max-height: none; }
+body:is([data-mode="sky"], [data-mode="progress"], [data-mode="badges"], [data-mode="import"]) :is(.board-area, .status, .straighten) { display: none; }
+body:is([data-mode="sky"], [data-mode="progress"], [data-mode="badges"], [data-mode="import"]) .panel { width: 100%; max-height: none; }
 #sky-panel {
   --text: #eaf3ff; --muted: #9db0cf; --surface: #162036; --accent: #7cc4ff; --on-accent: #0b0d12;
   color: var(--text); background: radial-gradient(90% 70% at 50% 0, #15306b, transparent), #070b16;
@@ -966,6 +980,15 @@ body:is([data-mode="sky"], [data-mode="progress"]) .panel { width: 100%; max-hei
 .sky-card .watch { flex-basis: 100%; }
 .sky-note { margin: 0; }
 
+.update-bar {
+  position: fixed; z-index: 45; right: 14px; bottom: calc(var(--safe-b, 0px) + 14px); max-width: min(520px, calc(100vw - 28px));
+  display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 14px;
+  background: var(--surface); border: 2px solid var(--accent); box-shadow: 0 8px 30px rgba(0, 0, 0, .5);
+}
+.update-bar[hidden] { display: none; }
+.update-bar div { display: grid; gap: 2px; font-size: 14px; color: var(--muted); }
+.update-bar strong { font-size: 16px; color: var(--text); }
+.update-bar .btn { flex: none; min-height: 44px; padding: 8px 14px; text-decoration: none; display: grid; place-items: center; }
 .toast {
   position: fixed; z-index: 60; top: calc(var(--safe-t) + 14px); left: 50%; transform: translateX(-50%);
   display: flex; align-items: center; gap: 12px; padding: 12px 20px; border-radius: 16px; cursor: pointer; width: max-content; max-width: calc(100vw - 24px);
@@ -988,6 +1011,58 @@ body:is([data-mode="sky"], [data-mode="progress"]) .panel { width: 100%; max-hei
 .untimed .timebar { display: none; }
 
 [hidden] { display: none !important; }
+
+/* ---------- Badges (js/badges.js) ---------- */
+.badge-defs { position: absolute; }
+.badge-art { display: block; width: 100%; height: 100%; }
+.badge-art.locked .badge-pic { filter: grayscale(1) brightness(.6); }
+.badge-pic-box { display: block; flex: none; width: var(--badge, 84px); aspect-ratio: 1; }
+#badges-panel {
+  --text: #eaf3ff; --muted: #aab6d3; --surface: #162036; --bg: #0b1226; --accent: #f6d77a; --on-accent: #0b0d12;
+  color: var(--text); background: radial-gradient(90% 50% at 30% 0, #1a2a66, transparent), #070b16;
+  border-radius: 18px; padding: 18px; min-height: 100%; display: flex; flex-direction: column; gap: 14px;
+  max-width: 1100px; width: 100%; margin: 0 auto;
+}
+.stars #badges-panel { background: none; padding: 0 4px; }
+.badge-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.badge-head h2 { margin: 0; font-size: 26px; flex: 1; }
+.badge-head span { color: var(--muted); }
+.badge-bar { width: 100%; --track: #1c2554; }
+.card.badge-spot { flex-direction: row; align-items: center; gap: 18px; border: 1px solid #2c376e; --badge: 132px; }
+.badge-spot > div { display: grid; gap: 4px; line-height: 1.4; min-width: 0; flex: 1; }
+.badge-spot b { font-size: 21px; }
+.badge-kind { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .1em; font-weight: 600; }
+.badge-state { font-weight: 600; margin-top: 4px; }
+.badge-state.earned { color: var(--accent); }
+.badge-family { display: grid; gap: 10px; }
+.badge-family-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; padding: 6px 4px 0; }
+.badge-family-head h3 { margin: 0; font-size: 20px; }
+.badge-family-head span { color: var(--muted); font-size: 14px; }
+.badge-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); gap: 14px 8px; }
+.badge-tile {
+  background: none; border: 0; padding: 6px 2px; border-radius: 14px; cursor: pointer; color: var(--text);
+  display: grid; justify-items: center; align-content: start; gap: 3px; text-align: center; line-height: 1.2;
+}
+.badge-tile b { font-size: 13.5px; margin-top: 4px; }
+.badge-tile small { font-size: 12.5px; color: var(--muted); }
+.badge-tile.earned small { color: var(--accent); }
+.badge-tile.picked { background: #162036; outline: 2px solid #f6d77a; }
+.skill-row.badge-next { --badge: 52px; width: 100%; }
+.skill-row.badge-next > span:first-child { flex: none; display: block; }
+.skill-row.badge-next > span:nth-child(2) { flex: 1; min-width: 0; display: grid; gap: 2px; text-align: left; }
+.badge-next progress { width: 100%; height: 6px; margin-top: 4px; }
+.badge-card .badge-strip { display: flex; gap: 8px; --badge: 60px; }
+.toast.badge-toast { top: calc(var(--safe-t) + 84px); border-color: #f6d77a; background: #141b42; color: #eaf3ff; font: inherit; text-align: left; --badge: 64px; padding: 12px 20px 12px 14px; }
+.badge-toast small:first-child { color: #f6d77a; font-weight: 600; text-transform: uppercase; letter-spacing: .1em; font-size: 12px; }
+.badge-toast b { font-size: 18px; }
+.skill-badge { display: inline-block; width: 36px; height: 36px; vertical-align: middle; }
+@media (max-width: 760px) {
+  #badges-panel { padding: 12px; }
+  .card.badge-spot { --badge: 96px; gap: 12px; }
+  .badge-spot b { font-size: 18px; }
+  .badge-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .badge-tile { --badge: 78px; }
+}
 
 /* ---------- Videos to watch for a skill (js/videos.js) ---------- */
 .watch-list { display: grid; gap: 8px; }
@@ -1120,6 +1195,20 @@ button.tile.picked { box-shadow: inset 0 0 0 2px var(--text); }
 #goal-input { width: 92px; flex: none; font: inherit; color: inherit; background: var(--surface); border: 0; border-radius: 8px; padding: 8px 10px; text-align: right; }
 @media (max-width: 760px) { #progress-panel { grid-template-columns: minmax(0, 1fr); } }
 
+/* Bringing games over from Chess.com or Lichess (js/import-page.js). */
+#import-panel { display: grid; gap: 12px; max-width: 720px; width: 100%; margin: 0 auto; padding-top: 6px; }
+#import-panel .segmented button { flex: 1; }
+#import-panel .ai-row { margin-top: 0; }
+#import-panel .ai-row .field { flex: 1; min-width: 0; }
+.import-run { display: grid; gap: 6px; }
+.import-run progress { width: 100%; }
+.import-run span { font-variant-numeric: tabular-nums; }
+.import-msg { margin: 0; padding: 10px 12px; background: var(--bg); border-radius: 10px; border-left: 5px solid var(--good); line-height: 1.4; }
+.import-msg::before { content: "✓ "; font-weight: 700; }
+.import-msg.bad { border-left-color: var(--bad); }
+.import-msg.bad::before { content: "! "; }
+.import-list { margin: 0; padding-left: 20px; display: grid; gap: 6px; line-height: 1.4; }
+
 @media (orientation: portrait) and (max-width: 560px), (orientation: landscape) and (max-height: 480px) {
   body:is(.coach-board, [data-mode="puzzles"], [data-mode="today"]) .material { flex-direction: column; justify-content: flex-start; gap: 2px; width: 100%; height: 44px; margin-top: 6px; padding: 0 6px; }
   .mat-side { height: 21px; }
@@ -1205,7 +1294,7 @@ button.tile.picked { box-shadow: inset 0 0 0 2px var(--text); }
   .op-move.in .op-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }  /* the book icon says it */
   .op-name { font-size: 14px; }
   .op-moves { font-size: 13px; margin-top: 0; }
-  #puzzle-panel, #coach-panel, #squares-panel, #ahead-panel, #friends-panel, #fr-body, #today-panel, #practice-panel, #drill-panel, #an-main, #an-picker, #openings-panel, #line-panel { gap: 8px; }
+  #puzzle-panel, #coach-panel, #squares-panel, #ahead-panel, #friends-panel, #fr-body, #today-panel, #practice-panel, #drill-panel, #an-main, #an-picker, #openings-panel, #line-panel, #history-panel { gap: 8px; }
   /* An opening line: the words and the buttons stay on the screen with the board. */
   body[data-mode="line"] .board-area { --below: 300px; }
   body[data-mode="line"] .status:not(.good, .bad) .status-sub, body[data-mode="line"] .ol-moves { display: none; }
@@ -1267,16 +1356,27 @@ button.tile.picked { box-shadow: inset 0 0 0 2px var(--text); }
   .status-title { font-size: 17px; }
   .status-sub { font-size: 14px; margin-top: 2px; }
   .pencil-note { display: none; }
-  body:is([data-mode="sky"], [data-mode="progress"]) .panel { margin-top: 0; padding-top: 48px; }
+  body:is([data-mode="sky"], [data-mode="progress"], [data-mode="badges"], [data-mode="import"]) .panel { margin-top: 0; padding-top: 48px; }
   .topbar:has(#play-switch:not([hidden])) .tabs button { padding: 4px 2px; }
   body.no-game .panel { flex: 1; }
   #play-switch { position: absolute; top: 48px; left: 0; right: 0; }
-  .layout:has(#coach-panel:not([hidden]), #friends-panel:not([hidden]), #analysis-panel:not([hidden])) .panel { margin-top: 96px; }
+  .layout:has(#coach-panel:not([hidden]), #friends-panel:not([hidden]), #analysis-panel:not([hidden]), #history-panel:not([hidden])) .panel { margin-top: 96px; }
   .btn { min-height: 44px; padding: 8px 12px; font-size: 15px; }
-  #puzzle-panel, #coach-panel, #squares-panel, #ahead-panel, #friends-panel, #fr-body, #today-panel, #practice-panel, #drill-panel, #an-main, #an-picker { gap: 8px; }
+  #puzzle-panel, #coach-panel, #squares-panel, #ahead-panel, #friends-panel, #fr-body, #today-panel, #practice-panel, #drill-panel, #an-main, #an-picker, #history-panel { gap: 8px; }
 }
 
 /* For people who asked their device for less movement. */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* ---------- Live coach (coach games) ---------- */
+.card.live { border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); }
+.live-says { display: flex; flex-direction: column; gap: 8px; }
+.live-line { background: var(--bg); border-radius: 12px; padding: 10px 12px; line-height: 1.45; font-size: 16px; border-left: 4px solid var(--muted); }
+.live-line b { display: block; font-size: 14px; }
+.live-line.good { border-left-color: #4fa8ff; }
+.live-line.bad { border-left-color: #f2c94c; }
+.live-line.muted { color: var(--muted); }
+#live-toggle[aria-pressed="true"], #live-mic[aria-pressed="true"] { background: var(--accent); color: var(--on-accent, #fff); }
+#live-mic.talking { animation: pulse 1.2s ease-in-out infinite; }
