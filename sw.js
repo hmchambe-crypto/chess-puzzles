@@ -36,6 +36,7 @@ const SHELL = [
   'js/friends.js',
   'js/games.js',
   'js/heads.js',
+  'js/history.js',
   'js/insight.js',
   'js/learn.js',
   'js/mic-worklet.js',
