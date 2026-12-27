@@ -21,6 +21,9 @@ export function parseInfo(text) {
 }
 
 const keyOf = (fen) => fen.split(' ').slice(0, 4).join(' ');
+/** Jobs of these groups wait for the others: checking a whole game, then studying finished games in the background. */
+const WAITS = { game: 1, study: 2 };
+const turn = (job) => WAITS[job.group] || 0;
 
 export class Analyst {
   constructor() {
@@ -65,7 +68,8 @@ export class Analyst {
    * Looks at a position. Resolves to { lines: [{ move, score, line }], depth }, best move
    * first, or null if it was dropped. onUpdate gets the same while it is still thinking.
    *   lines, ms, depth   how many moves to compare, and how long to look
-   *   group              jobs of one group can be dropped together; 'game' ones wait for the others
+   *   group              jobs of one group can be dropped together; 'game' ones wait for the others,
+   *                      and 'study' ones for those, even when one has started
    */
   look(fen, { lines = 3, ms = 1500, depth = 18, group = 'coach', onUpdate = null } = {}) {
     if (new Chess(fen).isGameOver()) return Promise.resolve({ lines: [], depth: 0, over: true });
@@ -80,11 +84,21 @@ export class Analyst {
     }
     const job = { fen, want: lines, ms, depth, group, updates: onUpdate ? [onUpdate] : [] };
     job.promise = new Promise((resolve) => { job.resolve = resolve; });
-    const i = group === 'game' ? -1 : this.jobs.findIndex((j) => j.group === 'game');
-    if (i < 0) this.jobs.push(job);
-    else this.jobs.splice(i, 0, job);
+    this.line(job);
+    // Something on screen is waiting: a finished game can be studied afterwards.
+    if (this.now?.group === 'study' && turn(job) < turn(this.now) && !this.now.dropped && !this.now.again) {
+      this.now.again = true;
+      this.worker?.postMessage('stop');
+    }
     this.work();
     return job.promise;
+  }
+
+  /** Puts a job in the line, behind those of its own kind and ahead of the ones that wait. */
+  line(job) {
+    const i = this.jobs.findIndex((j) => turn(j) > turn(job));
+    if (i < 0) this.jobs.push(job);
+    else this.jobs.splice(i, 0, job);
   }
 
   /** Forgets the jobs of a group, stopping the one that is running. */
@@ -112,13 +126,16 @@ export class Analyst {
     } catch (err) {
       console.warn(err);
     }
-    if (result && !job.dropped) {
+    if (result && !job.dropped && !job.again) {
       Object.assign(result, { ms: job.ms, want: job.want });
       if (this.cache.size > 600) this.cache.delete(this.cache.keys().next().value);
       this.cache.set(keyOf(job.fen), result);
     }
     this.now = null;
-    job.resolve(job.dropped ? null : result);
+    if (job.again && !job.dropped) {
+      job.again = false;
+      this.line(job);
+    } else job.resolve(job.dropped ? null : result);
     this.work();
   }
 

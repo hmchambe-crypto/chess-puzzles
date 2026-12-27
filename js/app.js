@@ -13,6 +13,7 @@ import * as pages from './pages.js';
 import { DrillMode } from './drills.js';
 import { Explorer } from './explorer.js';
 import { GameAnalyzer } from './games.js';
+import { Analyst } from './analyst.js';
 import { play, playMove, playUfo, setEnabled as setSoundEnabled, SOUND_LIST } from './sound.js';
 import * as voice from './voice.js';
 import { CoachMode } from './coach.js';
@@ -149,8 +150,12 @@ const heads = new Heads({
   onPick: () => friends.sendStatue(),
 });
 
+/** The strong engine. The analysis board uses it, and so does the coach when it makes puzzles from finished games. */
+const analyst = new Analyst();
+
 const ctx = {
   learn,
+  analyst,
   heads,
   levelUp,
   board: realBoard,
@@ -213,10 +218,12 @@ const games = new GameAnalyzer({
   getState: () => state,
   save: () => store.save(state),
   learn,
+  analyst,
   busy: () => mode === 'coach' && coach.timed(),
   onProgress: () => {
     if (mode === 'coach') coach.renderLesson();
     else if (mode === 'friends') friends.lessonChanged();
+    else if (mode === 'analysis') analysis.lessonChanged();
     else if (mode === 'practice') renderPractice();
   },
 });
@@ -678,7 +685,7 @@ function endSession({ stopped = false } = {}) {
   session = null;
   stepBusy = false;
   if (kind === 'today') return setMode('today');
-  if (data.i && home !== 'coach' && home !== 'friends') {
+  if (data.i && !['coach', 'friends', 'analysis'].includes(home)) {
     const squares = data.steps[0].k === 'squares';
     practice.note = { title, text: squares ? 'Round done.' : `${data.right} of ${data.i} right.`, again: stopped ? null : id };
   }
@@ -775,6 +782,7 @@ const act = {
   skill: (id) => startSession(sessions.skillSession(id, mode === 'sky' ? 'sky' : 'practice')),
   comebacks: () => startSession(sessions.comebackSession(learn.comebacks().length, 'practice')),
   own: (id) => tryAgain(id, 'practice'),
+  owns: () => startSession(sessions.ownSession(learn.fromGames().map((b) => b.p), 'practice')),
   squares: () => { session = null; setMode('squares'); },
   ahead: () => { session = null; setMode('ahead'); },
   weak: (id) => { practice.shown = practice.shown === id ? '' : id; renderPractice(); },

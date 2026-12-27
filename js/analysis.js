@@ -4,9 +4,9 @@
 
 import { Chess } from './vendor/chess.js';
 import { MATE } from './engine.js';
-import { Analyst } from './analyst.js';
 import { QUESTIONS, Talk, aboutPiece, judge, moveWords, whoIsWinning } from './explain.js';
 import { FAMOUS } from './famous.js';
+import { lessonHtml } from './pages.js';
 import * as insight from './insight.js';
 import * as speech from './speech.js';
 import { loadOpenings, bookMark, openingHtml, readOpening } from './openings.js';
@@ -25,6 +25,9 @@ const ASK = [['best', 'Best move'], ['why', 'Why this move?'], ['threat', 'The t
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
 const cap = (s) => s && s[0].toUpperCase() + s.slice(1);
+/** A short name for a text, the same every time. */
+const hash = (text) => { let h = 5381; for (let i = 0; i < text.length; i++) h = (h * 33 + text.charCodeAt(i)) >>> 0; return h.toString(36); };
+const MIN_PLIES = 8;  // shorter games have nothing to learn from (see js/games.js)
 
 /** One position in the tree of moves. kids[0] carries on the line; the others are tries. */
 const makeNode = (parent, m, fen, game) => ({ parent, m, uci: m && uci(m), fen, game, kids: [], ply: parent ? parent.ply + 1 : 0 });
@@ -57,7 +60,7 @@ export class AnalysisMode {
 
   enter() {
     this.active = true;
-    this.engine ||= new Analyst();
+    this.engine ||= this.ctx.analyst;
     $('analysis-panel').hidden = false;
     document.body.classList.add('coach-board');
     if (!this.loaded) {
@@ -93,8 +96,11 @@ export class AnalysisMode {
 
   // ----- Opening something -----
 
-  /** game: { title, startFen, moves (UCI), me: 'w' | 'b' | null, ply } */
-  open({ title, startFen = START, moves = [], me = null, ply = 0 }) {
+  /**
+   * game: { title, startFen, moves (UCI), me: 'w' | 'b' | null, ply }
+   * id is set for the player's own games. pasted: { white, black, result } for one that was pasted in.
+   */
+  open({ title, startFen = START, moves = [], me = null, ply = 0, id = null, pasted = null }) {
     this.stopTalk({ redraw: false });
     this.checking = null;
     this.engine?.drop('game');
@@ -110,7 +116,7 @@ export class AnalysisMode {
       n = next;
       if (n.ply === ply) this.node = n;
     }
-    this.info = { title, me };
+    this.info = { title, me, id, pasted };
     this.flipped = me === 'b' || (!me && !moves.length && this.root.fen.split(' ')[1] === 'b');
     this.loaded = true;
     if (this.active) this.showPicker(false);
@@ -124,7 +130,7 @@ export class AnalysisMode {
     this.ctx.save();
   }
 
-  restore({ title, me, flipped, startFen, tree, at }) {
+  restore({ title, me, id = null, pasted = null, flipped, startFen, tree, at }) {
     try {
       this.root = makeNode(null, null, startFen, true);
       const grow = (parent, [u, game, ...kids]) => {
@@ -138,7 +144,7 @@ export class AnalysisMode {
       for (const k of tree) grow(this.root, k);
       this.node = this.root;
       for (const u of at) this.node = this.node.kids.find((k) => k.uci === u) || this.node;
-      Object.assign(this, { info: { title, me }, flipped });
+      Object.assign(this, { info: { title, me, id, pasted }, flipped });
     } catch (err) {
       console.warn(err);
       this.root = this.node = makeNode(null, null, START, true);
@@ -163,7 +169,13 @@ export class AnalysisMode {
     const moves = chess.history({ verbose: true });
     if (!moves.length) throw new Error('There are no moves in that.');
     const named = (n) => n && n !== '?';
-    this.open({ title: named(h.White) && named(h.Black) ? `${h.White} against ${h.Black}` : 'Your game', startFen: h.FEN || START, moves: moves.map(uci) });
+    const ucis = moves.map(uci);
+    this.open({
+      title: named(h.White) && named(h.Black) ? `${h.White} against ${h.Black}` : 'Your game', startFen: h.FEN || START, moves: ucis,
+      // The same game pasted again is the same game.
+      id: `pasted-${hash(`${h.FEN || ''} ${ucis.join(' ')}`)}`,
+      pasted: { white: named(h.White) ? h.White : '', black: named(h.Black) ? h.Black : '', result: h.Result || '' },
+    });
   }
 
   showPicker(on) {
@@ -679,7 +691,42 @@ export class AnalysisMode {
     $('an-clear').textContent = hasGame ? 'Remove my tries' : 'Start over';
   }
 
+  /** The lesson and puzzles from this game, or the way to get them for a game that was pasted in. */
+  renderPuzzles() {
+    const box = $('an-puzzles');
+    const { id, pasted, me } = this.info;
+    const plies = this.mainLine().length - 1;
+    const lesson = id && plies >= MIN_PLIES ? this.ctx.lesson(id) : null;
+    let html = '';
+    if (lesson && (lesson.found || lesson.progress !== null)) html = lessonHtml(lesson);
+    else if (lesson && pasted) {
+      html = me ? '<button class="btn wide" data-make>Make puzzles from my moves</button><p class="note">The coach goes through your moves and turns the chances you missed and the moves that cost you into puzzles.</p>'
+        : '<p class="note">Was this your game? Choose your side under “Which side are you?”, and the coach can make puzzles from your moves.</p>';
+    }
+    box.hidden = !html;
+    if (this.puzzlesShown === html) return;
+    this.puzzlesShown = html;
+    box.innerHTML = html;
+  }
+
+  /** The engine found something in a finished game, or got further with it. */
+  lessonChanged() { if (this.active && !this.picker) this.renderPuzzles(); }
+
+  /** Hands a pasted game to the coach, as one the player played. */
+  makePuzzles() {
+    const { id, pasted, me } = this.info;
+    if (!id || !pasted || !me) return;
+    const won = { '1-0': 'w', '0-1': 'b' }[pasted.result];
+    this.ctx.gameOver({
+      id, startFen: this.root.fen, moves: this.mainLine().slice(1).map((n) => n.uci), color: me,
+      vs: (me === 'w' ? pasted.black : pasted.white) || 'someone',
+      result: won ? (won === me ? 'win' : 'loss') : pasted.result === '1/2-1/2' ? 'draw' : undefined,
+    });
+    this.renderPuzzles();
+  }
+
   renderCheck() {
+    this.renderPuzzles();
     const line = this.mainLine();
     $('an-check').hidden = line.length < 3;
     const busy = this.checking !== null;
@@ -807,6 +854,11 @@ export class AnalysisMode {
       if (this.info.me) this.flipped = this.info.me === 'b';
       this.renderAll();
       this.save();
+    });
+    on('an-puzzles', (e) => {
+      if (e.target.closest('[data-make]')) return this.makePuzzles();
+      const btn = e.target.closest('[data-lesson]');
+      if (btn) this.ctx.tryAgain(btn.dataset.lesson, 'analysis');
     });
     on('an-other', () => this.showPicker(true));
     on('an-close', () => this.showPicker(false));

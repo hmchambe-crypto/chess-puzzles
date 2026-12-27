@@ -56,6 +56,11 @@ export function lessonSession(puzzle, home) {
   return { ...describe('From your game', home), kind: 'lesson', data: { steps: [{ k: 'own', p: puzzle }], i: 0, right: 0 } };
 }
 
+/** The coach's puzzles from the player's games, one after another. */
+export function ownSession(puzzles, home) {
+  return { ...describe('From your games', home), kind: 'own', data: { steps: puzzles.slice(0, 10).map((p) => ({ k: 'own', p })), i: 0, right: 0 } };
+}
+
 export const stepOf = (session) => session.data.steps[session.data.i];
 export const isDone = (session) => session.data.i >= session.data.steps.length;
 

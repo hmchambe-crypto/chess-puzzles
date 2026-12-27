@@ -12,6 +12,10 @@ and can be added to the iPad Home Screen like a normal app.
   One puzzle a day keeps your streak, and two rest days a week don't break it
 - **Lessons from your games:** after a game with the coach or a friend, the engine on your device goes through your moves and shows
   one lesson, with "Try that move again". The clearest missed chances and mistakes come back as puzzles
+- **The coach's puzzles:** Stockfish checks every puzzle made from your games, so it only asks when one move (or two) is clearly
+  better than the rest, and the puzzle goes on for up to three moves while there is only one good move. For a game played somewhere
+  else, paste it under Play, Analyze, choose your side and tap **Make puzzles from my moves**. Practice lists them all under
+  **From your games**, and shows how many puzzles come back today, tomorrow, this week and later, and how many are learned
 - **Practice:** your weak spots, worst first, from your own games and puzzles, plus every pattern to practice by itself
 - **My sky:** a star map of 18 skills. Stars get bigger and brighter as you get better (each says "3 of 5"), and fade when it's time to review
 - **Look ahead:** a mini game for seeing moves ahead. Step 1 is a checkmate in one move, step 2 in two, and so on. The pieces
@@ -128,7 +132,7 @@ Plain HTML, CSS and JavaScript with no build step, so GitHub Pages serves the fi
 | `js/heads.js`, `js/statues/` | The statue heads: when they react and choosing one; `gods.js` holds the characters, `statue.js` the expressions, `carve.js` draws hair and leaves |
 | `js/skills.js` | The skills: which puzzles belong to each, and the explanations after a puzzle |
 | `js/learn.js` | What the app remembers about your learning: skill levels, comebacks, weak spots, squares and days |
-| `js/games.js` | Goes through finished games to find lessons and make puzzles |
+| `js/games.js`, `js/puzzle-maker.js` | Goes through finished games to find lessons; decides which moments make fair puzzles, and how long |
 | `js/session.js`, `js/pages.js`, `js/drills.js` | Practice sessions; the Today, Practice and My sky pages; the "stay safe" drills |
 | `js/explorer.js` | Working through a position after its question: reset, step, try moves, best move |
 | `js/store.js`, `js/progress.js` | What's saved on the device, and puzzle progress saved to the account |
