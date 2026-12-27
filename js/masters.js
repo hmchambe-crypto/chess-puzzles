@@ -62,7 +62,7 @@ export function mastersHtml(fen, side = null) {
   if (!data) return '<p class="note">Loading the master games…</p>';
   const found = mastersAt(fen);
   const info = mastersInfo();
-  const about = `From ${count(info.games)} tournament games where both players were rated ${info.minElo} or more (Lichess broadcasts, ${info.from.slice(0, 4)} to ${info.to.slice(0, 4)}).`;
+  const about = `From ${count(info.games)} tournament games where both players were rated ${info.minElo} or more (Lichess broadcasts, up to ${info.to.slice(0, 4)}).`;
   if (!found) {
     const past = Number(fen.split(' ')[5]) > info.plies / 2;
     return `<p class="note">${past ? `The numbers stop after move ${info.plies / 2}. From here it’s your own game.` : 'Masters rarely reach this position, so there’s nothing to go by. Go back a move to see what they play instead.'}</p>`;
