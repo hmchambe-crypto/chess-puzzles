@@ -17,7 +17,8 @@ const DEFAULTS = {
     shadows: 'medium',  // 'short', 'medium' or 'long'
     sunLine: false,   // show the line the sun follows
     effects: true,  // hops, chips and rings when pieces move
-    captures: 'ufo',  // 'ufo': on the 3D board a UFO takes captured pieces away. 'normal': they are knocked off
+    captures: 'sun',  // on the 3D board. 'sun': a beam of sunlight burns captured pieces to ash. 'ufo': an asteroid and a UFO come. 'normal': they are knocked off
+    sunOffered: true, // the sun beam has been made the choice once, for settings saved while the UFO was the usual one
     board: 'night',
     style: 'night',
     coords: true,
@@ -41,6 +42,11 @@ export function load() {
     }
     // Saved with the flat board before each view had its own look: 3D starts with the usual one.
     if (raw.settings?.tilt === false) raw.settings.otherLook ??= { pieces: DEFAULTS.settings.pieces, board: DEFAULTS.settings.board };
+    // Saved while the UFO was the usual capture: the sun beam is now, once. Normal captures stay as chosen.
+    if (raw.settings && !raw.settings.sunOffered) {
+      if (raw.settings.captures === 'ufo') raw.settings.captures = 'sun';
+      raw.settings.sunOffered = true;
+    }
     // Saved before you could choose a starting rating: carry on at the same pace.
     raw.sinceStart ??= raw.games ?? 0;
     return { ...structuredClone(DEFAULTS), ...raw, settings: { ...DEFAULTS.settings, ...(raw.settings || {}) } };
