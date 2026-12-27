@@ -28,6 +28,7 @@ import { openingById, replies } from './study.js';
 import { FriendsMode } from './friends.js';
 import { Heads } from './heads.js';
 import { AnalysisMode } from './analysis.js';
+import { HistoryMode } from './history.js';
 import * as coachAI from './coach-ai.js';
 import { checkForUpdate } from './desktop-update.js';
 import * as online from './online.js';
@@ -64,6 +65,8 @@ const onPuzzle = () => mode === 'puzzles' || mode === 'today';
 
 /** The mode that plays whole games, if one is showing. */
 const gameMode = () => ({ coach, friends, analysis })[mode];
+/** Is this one of the screens under Play? */
+const playPage = () => PAGES[mode].tab === 'play';
 
 const realBoard = new SunbeamBoard($('board'), {
   pieceUrl: (code) => themes.pieceUrl(state.settings.pieces, code),
@@ -195,7 +198,18 @@ const ctx = {
   gameOver: (game) => { keepGame(game); games.add(game); },
   gameReopened: (id) => { state.library = (state.library || []).filter((g) => g.id !== id); games.remove(id); gameStore.removeGame(id).catch(() => {}); },
   finishedGames,
-  analyze: (game) => { analysis.open(game); setMode('analysis'); },
+  analyze: (game) => {
+    analysis.open(game);
+    if (game.flip) { analysis.flipped = true; analysis.save(); }  // someone else's game, seen from their side
+    setMode('analysis');
+  },
+  // The Games screen
+  gameList,
+  openGames: () => setMode('history'),
+  openFriends: () => setMode('friends'),
+  restBoard: () => showBoardAtRest(),
+  signedIn: async () => online.available && online.remembered() && Boolean(await online.userId().catch(() => null)),
+  friendsList: async () => { if (!friends.data) await friends.refresh({ quiet: true }); return friends.data?.friends || []; },
   lesson: (id) => ({ found: games.summary(id), progress: games.waiting(id) ? games.progress.get(id) || 0 : null, opening: openingNote(id) }),
   // A coach game that practices an opening: the coach's next move from its lines, or null once the game has left them.
   bookReply: (id, moves) => {
@@ -244,6 +258,26 @@ function finishedGames() {
   }));
 }
 
+/**
+ * This device's finished games for the Games screen, newest first: { games, more }.
+ * A game is { id, at, src: 'coach' | 'friend' | …, startFen, moves, color, vs, result }.
+ * src narrows it to one kind, before to games that ended earlier than that time.
+ */
+async function gameList({ src, limit = 30, before } = {}) {
+  const all = new Map();
+  // The game store has every finished game, also the ones brought over from Chess.com or Lichess.
+  const kept = await gameStore.listGames({ src, before, limit: limit + 1 }).catch(() => []);
+  for (const g of kept) all.set(g.id, g);
+  // Games the store may not have yet: finished on another device, or before the store existed.
+  for (const g of [coach.forAnalysis(), ...friends.finished(), ...(state.library || [])]) {
+    if (!g?.result || all.has(g.id)) continue;
+    const game = { ...g, src: g.src || (g.vs === 'the coach' ? 'coach' : 'friend') };
+    if ((!src || game.src === src) && (!before || game.at < before)) all.set(g.id, game);
+  }
+  const games = [...all.values()].sort((a, b) => b.at - a.at);
+  return { games: games.slice(0, limit), more: games.length > limit };
+}
+
 /** For the card after a game: where it left an opening the player is learning. */
 function openingNote(id) {
   const g = [coach.forAnalysis(), ...friends.finished(), ...(state.library || [])].find((x) => x?.id === id);
@@ -264,6 +298,7 @@ const coach = new CoachMode(ctx);
 const squares = new SquaresMode(ctx);
 const friends = new FriendsMode(ctx);
 const analysis = new AnalysisMode(ctx);
+const pastGames = new HistoryMode(ctx);
 const explorer = new Explorer({ board: realBoard, playSound: moveSound });
 const drills = new DrillMode({ ...ctx, explorer });
 const ahead = new AheadMode({ ...ctx, explorer });
@@ -292,6 +327,7 @@ const importPage = new ImportPage({
     analysis.open({ title: `You against ${g.vs}`, startFen: g.startFen, moves: g.moves, me: g.color, id: g.id, pasted: { white: g.white?.name || '', black: g.black?.name || '', result: won } });
     setMode('analysis');
   },
+  openGames: () => setMode('history'),
   changed: () => { ratingShown = null; },  // the Progress page opens on the rating that just came over
 });
 const games = new GameAnalyzer({
@@ -1275,12 +1311,13 @@ const PAGES = {
   coach: { tab: 'play', enter: () => coach.enter(), leave: () => coach.leave() },
   friends: { tab: 'play', enter: () => friends.enter(), leave: () => friends.leave() },
   analysis: { tab: 'play', enter: () => analysis.enter(), leave: () => analysis.leave() },
+  history: { tab: 'play', enter: () => pastGames.enter(), leave: () => pastGames.leave() },
   sky: { tab: 'sky', enter: () => { $('sky-panel').hidden = false; renderSky(); showStatus('My sky', '', ''); }, leave: () => { $('sky-panel').hidden = true; } },
   progress: { tab: 'progress', enter: () => { $('progress-panel').hidden = false; renderProgress(); showStatus('Progress', '', ''); }, leave: () => { $('progress-panel').hidden = true; } },
   import: { tab: 'progress', enter: () => importPage.enter(), leave: () => importPage.leave() },
 };
 /** Pages that need the room more than a phone needs an idle board. */
-const NO_BOARD = ['practice', 'openings'];
+const NO_BOARD = ['practice', 'openings', 'history'];
 
 /** The tab that is lit: for a puzzle or drill, the one it was started from. */
 function tabOf(m) {
@@ -1311,10 +1348,10 @@ function setMode(next) {
   if (gameMode()) state.settings.play = next;
   store.save(state);
   for (const btn of document.querySelectorAll('#mode-tabs button')) btn.setAttribute('aria-selected', String(btn.dataset.tab === tab));
-  $('play-switch').hidden = !gameMode();
+  $('play-switch').hidden = !playPage();
   document.querySelector('#play-switch [data-mode="friends"]').hidden = !online.available;
   for (const btn of document.querySelectorAll('#play-switch button')) btn.classList.toggle('active', btn.dataset.mode === next);
-  $('puzzle-stats').hidden = Boolean(gameMode());
+  $('puzzle-stats').hidden = playPage();
   if (next !== 'practice' && next !== 'sky') practice.note = null;
   applyCoords();
   PAGES[next].enter();
