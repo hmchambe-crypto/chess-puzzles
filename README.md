@@ -30,6 +30,9 @@ and can be added to the iPad Home Screen like a normal app.
 - **Against the clock:** as many puzzles as you can, each a little harder than the last, until the third miss.
   *Before dawn* gives you 3 or 5 minutes, and *Night watch* has no clock. The clock only runs while it's your move.
   Your best score of each is kept, and afterwards you can try the ones you missed again. In Practice
+- **Opening explorer:** on the Analyze screen, *Show what masters play* lists the moves played in master tournament games
+  from the position on the board, how often each was played, and how often White won, drew or lost. Tap a move to play it.
+  No account or key is needed, and it works offline once opened
 - **Your games from Chess.com or Lichess:** on the Progress page, type your username there and every finished game of normal chess
   comes over: moves, names, ratings, results, time controls and dates. No password is needed, and the games are kept on your device.
   Your ratings there become lines on the Progress page, the coach makes puzzles from your newest games (five at a time),
@@ -139,6 +142,12 @@ add one line to `themes/themes.json`, and commit. The new design appears in Sett
 
 `puzzles/videos.json` lists the YouTube channels, their videos, and up to two picks for each skill. `start` is where in
 the video to begin, in seconds. Only use videos over 2 minutes long. To add a channel, add it under `channels`, its videos under `videos`, then use them under `skills`.
+
+## Refresh the master games
+
+"What masters play" on the Analyze screen reads `openings/masters.json`. To add newer games, go to the **Actions** tab,
+pick **Build master games** and press **Run workflow**. It downloads Lichess's broadcast games, counts the opening moves
+of games where both players are rated 2200 or more, and commits the new file.
 
 ## Change the opening lessons
 

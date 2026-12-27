@@ -28,6 +28,7 @@ import { SpeedMode } from './speed.js';
 import { dailyPuzzle, dailyDone, dailyStreak, dateWords, todayKey } from './daily.js';
 import { OpeningMode, dueLines, leftLineHtml } from './opening-mode.js';
 import { openingById, replies } from './study.js';
+import { BasicsMode } from './basics-mode.js';
 import { FriendsMode } from './friends.js';
 import { Heads } from './heads.js';
 import { AnalysisMode } from './analysis.js';
@@ -54,7 +55,7 @@ let run = 0;           // goes up on every start or reset, so older timers know 
 let busy = false;      // opponent or solution moves are playing
 let autoNextTimer = null;
 let playerColor = 'w';
-let mode = 'today';    // 'today' | 'practice' | 'puzzles' | 'drill' | 'squares' | 'ahead' | 'speed' | 'openings' | 'line' | 'coach' | 'friends' | 'analysis' | 'sky' | 'progress' | 'badges' | 'import'
+let mode = 'today';    // 'today' | 'practice' | 'puzzles' | 'drill' | 'squares' | 'ahead' | 'speed' | 'openings' | 'line' | 'basics' | 'lesson' | 'coach' | 'friends' | 'analysis' | 'sky' | 'progress' | 'badges' | 'import'
 
 let session = null;    // the practice going on (js/session.js), or null when playing freely
 let freePlay = {};      // where the sun is while playing puzzles freely (see stepSun)
@@ -78,6 +79,7 @@ const realBoard = new SunbeamBoard($('board'), {
     if (explorer.on) return explorer.destsFor(sq);
     if (mode === 'line') return openings.destsFor(sq);
     if (mode === 'speed') return speed.destsFor(sq);
+    if (mode === 'lesson') return basics.destsFor(sq);
     if (gameMode()) return gameMode().destsFor(sq);
     if (!onPuzzle() || !puzzle || finished || busy) return [];
     const piece = chess.get(sq);
@@ -88,6 +90,7 @@ const realBoard = new SunbeamBoard($('board'), {
     if (explorer.on) explorer.onMove(from, to);
     else if (mode === 'line') openings.onMove(from, to);
     else if (mode === 'speed') speed.onMove(from, to);
+    else if (mode === 'lesson') basics.onMove(from, to);
     else if (gameMode()) gameMode().onMove(from, to);
     else if (onPuzzle()) onUserMove(from, to);
   },
@@ -96,6 +99,7 @@ const realBoard = new SunbeamBoard($('board'), {
     else if (mode === 'ahead') ahead.onTap(sq);
     else if (mode === 'drill') drills.onTap(sq);
     else if (mode === 'analysis') analysis.onTap(sq);
+    else if (mode === 'lesson') basics.onTap(sq);
   },
   tapPiece: (sq) => mode === 'ahead' && ahead.stands(sq),
   // The show for captures (the sun's beam, or the UFO): quicker while a clock runs, and it makes its own sounds.
@@ -328,6 +332,7 @@ const openings = new OpeningMode({
   openLine: () => { session = null; stepBusy = false; setMode('line'); },
   openPage: () => setMode('openings'),
   restBoard: () => showBoardAtRest(),
+  explore: (from) => { session = null; analysis.explore(from); setMode('analysis'); },
   playOpening: (o) => {
     if (coach.playing()) return false;
     session = null;
@@ -335,6 +340,15 @@ const openings = new OpeningMode({
     coach.newGame({ book: o.id, side: o.side });
     return true;
   },
+});
+// The lessons for new players. `go` opens another part of the app by the name of its button (see `act`).
+const basics = new BasicsMode({
+  ...ctx,
+  openLesson: () => { session = null; stepBusy = false; setMode('lesson'); },
+  openPage: () => setMode('basics'),
+  restBoard: () => showBoardAtRest(),
+  can: (name) => name === 'coach' || Boolean(act[name]),
+  go: (name) => { session = null; if (name === 'coach') setMode('coach'); else act[name]?.(); },
 });
 const importPage = new ImportPage({
   get state() { return state; },
@@ -877,6 +891,8 @@ function todayStatus() {
 function waitingGames() {
   const list = friends.waiting().map((g) => ({ ...g, act: 'friend-game' }));
   if (coach.playing()) list.push({ title: 'Your game with the coach', note: `Move ${Math.floor(state.coach.game.moves.length / 2) + 1}`, act: 'coach-game' });
+  const start = basics.todayCard(!state.started && !state.games);
+  if (start) list.unshift(start);
   list.push({ title: 'Openings', note: openings.nextNote(), act: 'openings' });
   return list;
 }
@@ -918,6 +934,7 @@ function renderPractice() {
     learn, state, shown: practice.shown, note: practice.note,
     studying: waiting ? `Looking through ${waiting === 1 ? 'your last game' : `your last ${waiting} games`} for more…` : '',
     openings: openings.nextNote(),
+    basics: basics.note(),
   });
   showStatus('Your weak spots', learn.weakSpots().length ? summary() : 'Nothing found yet. These are good ones to start with.', '');
   const example = list.find((w) => w.id === practice.shown)?.example;
@@ -966,6 +983,7 @@ const act = {
     if (p) startSession(sessions.dailySession(p, mode === 'practice' ? 'practice' : 'today', date && date !== todayKey() ? `Daily puzzle, ${dateWords(date)}` : undefined));
   },
   openings: () => { session = null; openings.show(null); setMode('openings'); },
+  basics: () => { session = null; setMode('basics'); },
   opening: (id) => { session = null; openings.show(id); setMode('openings'); },
   weak: (id) => { practice.shown = practice.shown === id ? '' : id; renderPractice(); },
   star: (id) => { skyShown = skyShown === id ? null : id; renderSky(); },
@@ -1345,6 +1363,8 @@ const PAGES = {
   speed: { tab: null, enter: () => speed.enter(), leave: () => speed.leave() },
   openings: { tab: 'practice', enter: () => openings.enterPage(), leave: () => openings.leavePage() },
   line: { tab: null, enter: () => openings.enterLine(), leave: () => openings.leaveLine() },
+  basics: { tab: 'practice', enter: () => basics.enterPage(), leave: () => basics.leavePage() },
+  lesson: { tab: null, enter: () => basics.enterLesson(), leave: () => basics.leaveLesson() },
   coach: { tab: 'play', enter: () => coach.enter(), leave: () => coach.leave() },
   friends: { tab: 'play', enter: () => friends.enter(), leave: () => friends.leave() },
   analysis: { tab: 'play', enter: () => analysis.enter(), leave: () => analysis.leave() },
@@ -1355,7 +1375,7 @@ const PAGES = {
   import: { tab: 'progress', enter: () => importPage.enter(), leave: () => importPage.leave() },
 };
 /** Pages that need the room more than a phone needs an idle board. */
-const NO_BOARD = ['practice', 'openings', 'history'];
+const NO_BOARD = ['practice', 'openings', 'basics', 'history'];
 
 /** The tab that is lit: for a puzzle or drill, the one it was started from. */
 function tabOf(m) {
