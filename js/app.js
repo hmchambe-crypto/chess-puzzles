@@ -323,6 +323,7 @@ const openings = new OpeningMode({
   openLine: () => { session = null; stepBusy = false; setMode('line'); },
   openPage: () => setMode('openings'),
   restBoard: () => showBoardAtRest(),
+  explore: (from) => { session = null; analysis.explore(from); setMode('analysis'); },
   playOpening: (o) => {
     if (coach.playing()) return false;
     session = null;
