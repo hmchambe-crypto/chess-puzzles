@@ -8,7 +8,7 @@ const CACHE = `chess-puzzles-${VERSION}`;
 
 // Not js/vendor/supabase.js: it's large and only needed online, so it's saved the first time it's used.
 // The same goes for the big engine (js/vendor/stockfish*) and the sun's pictures (themes/sun, themes/pieces/*/sun):
-// several megabytes that only Analyze and the sun view need. The fetch handler below saves them on first use.
+// several megabytes that only Analyze and the sun view need, and for the text reader for screenshots (js/vendor/tesseract). The fetch handler below saves them on first use.
 const SHELL = [
   './',
   'index.html',
