@@ -37,6 +37,7 @@ import { HistoryMode } from './history.js';
 import * as coachAI from './coach-ai.js';
 import { checkForUpdate } from './desktop-update.js';
 import * as online from './online.js';
+import { startCounting, showStats } from './usage.js';
 import { materialHtml } from './insight.js';
 import { drawPosition as drawPositionOn, positionMap, kingInCheckSquare, tryMove as tryMoveOn, uci } from './chess-util.js';
 
@@ -1203,6 +1204,7 @@ function bindSettings() {
   $('settings-btn').addEventListener('click', async () => {
     await renderSettings();
     $('settings').hidden = false;
+    showStats($('usage-stats'));
   });
   $('settings-close').addEventListener('click', () => ($('settings').hidden = true));
   $('settings').addEventListener('click', (e) => {
@@ -1519,6 +1521,7 @@ async function init() {
   bindKeys();
   coachAI.bindSettings((connected) => { analysis.setAI(connected); coach.live.setAI(connected); });
   checkForUpdate();
+  startCounting();
   bindLinks();
   bindPages();
   $('an-import').addEventListener('click', () => act.import());

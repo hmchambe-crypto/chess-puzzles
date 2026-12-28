@@ -555,6 +555,14 @@ body:is(.coach-board, [data-mode="puzzles"], [data-mode="today"]) .material {
   background: var(--surface); border: 3px solid transparent; border-radius: 14px; padding: 10px;
   cursor: pointer; display: flex; flex-direction: column; gap: 8px; align-items: stretch; text-align: left;
 }
+.usage-nums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.usage-nums div { background: var(--surface); border-radius: 10px; padding: 12px 8px; text-align: center; }
+.usage-nums b { display: block; font-size: 28px; line-height: 1.1; }
+.usage-nums small, .usage-axis small { font-size: 12px; color: var(--muted); }
+.usage-bars { display: flex; align-items: flex-end; gap: 2px; height: 72px; margin-top: 14px; }
+.usage-bars i { flex: 1; min-height: 2px; background: #5b9bd5; border-radius: 2px 2px 0 0; }
+.usage-bars i.none { background: var(--muted); opacity: .35; }
+.usage-axis { display: flex; justify-content: space-between; margin: 4px 0 8px; }
 .choice.active { border-color: var(--accent); }
 .choice .name { font-weight: 600; font-size: 15px; }
 .mini-board { display: grid; grid-template-columns: repeat(4, 1fr); aspect-ratio: 1; border-radius: 6px; overflow: hidden; background-size: cover; }

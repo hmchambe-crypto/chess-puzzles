@@ -3,7 +3,7 @@
 // so a new version shows up the next time the app is opened
 // (or right away, if nothing has been touched yet: see js/app.js).
 // Bump VERSION when you want every device to drop its old cache.
-const VERSION = 'v48';
+const VERSION = 'v49';
 const CACHE = `chess-puzzles-${VERSION}`;
 
 // Not js/vendor/supabase.js: it's large and only needed online, so it's saved the first time it's used.
@@ -31,6 +31,7 @@ const SHELL = [
   'js/daily.js',
   'js/live-coach.js',
   'js/desktop-update.js',
+  'js/usage.js',
   'js/drills.js',
   'js/explain.js',
   'js/explorer.js',
