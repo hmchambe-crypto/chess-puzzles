@@ -38,6 +38,8 @@ const FRESH = {
   daily: {},    // '2026-12-27' -> { r: 'win' | 'assist' | 'loss', at }: the first result of that day's daily puzzle (js/daily.js)
   speed: {},    // puzzles against the clock (js/speed.js): kind -> { best, n: runs, at }
   basics: { done: {}, at: 0 },  // lessons for new players (js/basics-mode.js). done: lesson id -> when it was finished
+  // Endgame practice (js/endgame-mode.js): lesson id -> { st: 1 watched, 2 practiced, 3 passed the test, step: place in BACK_AFTER, due, n: tests taken, at }
+  endgames: {},
   trend: {},    // '2026-12-25' -> { at, puzzle: 1450, blitz: 480, … }: each rating at the end of that day (js/trends.js)
 };
 
@@ -263,6 +265,55 @@ export class Learn {
   setOpenings(change, now = Date.now()) {
     Object.assign(this.openings, change, { at: now });
     this.save();
+  }
+
+  // ---------- Endgames ----------
+
+  get endgames() {
+    return (this.d.endgames ||= {});
+  }
+
+  /** How far an endgame has been learned: { st, step, due, n, at }. */
+  endgame(id) {
+    return this.endgames[id] || { st: 0, step: 0, due: 0, n: 0, at: 0 };
+  }
+
+  /** An endgame has been watched (1) or practiced (2). */
+  endgameSeen(id, st, now = Date.now()) {
+    const e = (this.endgames[id] ||= this.endgame(id));
+    e.st = Math.max(e.st, st);
+    e.at = now;
+    if (st > 1) this.countDay(now);
+    else this.save();
+  }
+
+  /** A test was taken. Passed, the endgame is known and comes back after 1, 3, 7 and 21 days. Failed, a known one comes back tomorrow. */
+  endgameTested(id, passed, now = Date.now()) {
+    const e = (this.endgames[id] ||= this.endgame(id));
+    if (passed) {
+      e.step = e.st === 3 ? Math.min(BACK_AFTER.length - 1, e.step + 1) : 0;
+      e.st = 3;
+    } else {
+      e.step = 0;
+      e.st = Math.max(e.st, 2);
+    }
+    e.due = startOfDay(dayFrom(now, BACK_AFTER[e.step]));
+    e.n += 1;
+    e.at = now;
+    this.countDay(now);
+  }
+
+  /** Ids of the known endgames that are due to be tested again, longest overdue first. */
+  endgamesDue(now = Date.now()) {
+    return Object.entries(this.endgames).filter(([, e]) => e.st === 3 && e.due <= now).sort((a, b) => a[1].due - b[1].due).map(([id]) => id);
+  }
+
+  /** When a known endgame comes back, in words ("tomorrow"), or ''. */
+  endgameComesBack(id, now = Date.now()) {
+    const e = this.endgame(id);
+    if (e.st !== 3) return '';
+    const days = Math.round((dayFrom(e.due, 0) - dayFrom(now, 0)) / DAY);
+    return days <= 0 ? 'today' : days === 1 ? 'tomorrow' : `in ${days} days`;
   }
 
   // ---------- Days ----------
@@ -566,6 +617,8 @@ export function merge(a, b) {
   }
   // A lesson for new players that either device finished is done.
   if (b.basics) (out.basics ||= structuredClone(FRESH.basics)).done = { ...b.basics.done, ...out.basics.done };
+  // Endgames: each one from the device that practiced it last.
+  for (const [id, v] of Object.entries(b.endgames || {})) if (!(out.endgames ||= {})[id] || v.at > out.endgames[id].at) out.endgames[id] = v;
   // Badges stay earned, from the day the first device earned them. Counts toward them: the higher one.
   if (a.badges || b.badges) {
     out.badges = { ...(out.badges || {}) };
