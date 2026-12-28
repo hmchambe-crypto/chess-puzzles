@@ -7,7 +7,8 @@
 // video, GitHub) opens in the computer's browser.
 
 require('./keep-data');  // first, so that the app finds what it saved under its old name
-const { app, BrowserWindow, Menu, session, shell, systemPreferences } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu, session, shell, systemPreferences } = require('electron');
+const http = require('node:http');
 const path = require('node:path');
 const ai = require('./ai');
 
@@ -27,6 +28,54 @@ function inApp(url) {
 }
 
 const isWebLink = (url) => /^https?:\/\//i.test(url);
+
+// ---------- Signing in with Google or Apple ----------
+//
+// Google refuses to sign people in inside an app's own window, so the sign-in page opens in the
+// computer's browser. To get back, the app holds a door open on this computer for a few minutes:
+// the browser ends up at http://127.0.0.1:<port>/?code=…, and the window then loads the chess app
+// with that code, which finishes the sign-in. The code is useless without a secret that never
+// left this window (see js/online.js), so another program that sees it can't sign in with it.
+
+const SIGNIN_TIME = 15 * 60 * 1000;
+const DONE_PAGE = (ok) => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Knight Sky</title>
+<body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#0b1226;color:#eef2ff;font:20px/1.5 system-ui,sans-serif;text-align:center">
+<div style="padding:24px"><h1 style="font-size:28px">${ok ? 'You’re signed in' : 'Signing in didn’t work'}</h1>
+<p>${ok ? 'Go back to Knight Sky. You can close this tab.' : 'Go back to Knight Sky and try again. You can close this tab.'}</p></div>`;
+let door = null;
+
+function closeDoor() {
+  clearTimeout(door?.timer);
+  door?.server.close();
+  door = null;
+}
+
+/** Opens the door and answers with its port. */
+function openDoor() {
+  closeDoor();
+  return new Promise((resolve, reject) => {
+    const server = http.createServer((req, res) => {
+      const got = new URL(req.url, 'http://127.0.0.1').searchParams;
+      if (req.method !== 'GET' || !(got.has('code') || got.has('error_description'))) return res.writeHead(404).end();
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', Connection: 'close' }).end(DONE_PAGE(got.has('code')));
+      closeDoor();
+      const to = new URL(APP_URL);
+      for (const key of ['code', 'error', 'error_description']) if (got.has(key)) to.searchParams.set(key, got.get(key).slice(0, 500));
+      const [win] = BrowserWindow.getAllWindows();
+      if (!win) return;
+      win.loadURL(to.href);
+      if (win.isMinimized()) win.restore();
+      win.show();
+      win.focus();
+    });
+    server.on('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      door = { server, timer: setTimeout(closeDoor, SIGNIN_TIME) };
+      resolve(server.address().port);
+    });
+  });
+}
 
 function createWindow() {
   const win = new BrowserWindow({
@@ -87,6 +136,10 @@ if (!app.requestSingleInstanceLock()) {
     if (process.platform !== 'darwin') Menu.setApplicationMenu(null);
 
     ai.start(inApp);
+    ipcMain.handle('signin:listen', (event) => {
+      if (!inApp(event.senderFrame?.url ?? '')) throw new Error('Not allowed.');
+      return openDoor();
+    });
     createWindow();
     app.on('activate', () => {
       if (!BrowserWindow.getAllWindows().length) createWindow();

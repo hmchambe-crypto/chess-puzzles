@@ -30,6 +30,7 @@ import { dailyPuzzle, dailyDone, dailyStreak, dateWords, todayKey } from './dail
 import { OpeningMode, dueLines, leftLineHtml } from './opening-mode.js';
 import { openingById, replies } from './study.js';
 import { BasicsMode } from './basics-mode.js';
+import { EndgameMode } from './endgame-mode.js';
 import { FriendsMode } from './friends.js';
 import { Heads } from './heads.js';
 import { AnalysisMode } from './analysis.js';
@@ -81,6 +82,7 @@ const realBoard = new SunbeamBoard($('board'), {
     if (mode === 'line') return openings.destsFor(sq);
     if (mode === 'speed') return speed.destsFor(sq);
     if (mode === 'lesson') return basics.destsFor(sq);
+    if (mode === 'endgame') return endgames.destsFor(sq);
     if (gameMode()) return gameMode().destsFor(sq);
     if (!onPuzzle() || !puzzle || finished || busy) return [];
     const piece = chess.get(sq);
@@ -92,6 +94,7 @@ const realBoard = new SunbeamBoard($('board'), {
     else if (mode === 'line') openings.onMove(from, to);
     else if (mode === 'speed') speed.onMove(from, to);
     else if (mode === 'lesson') basics.onMove(from, to);
+    else if (mode === 'endgame') endgames.onMove(from, to);
     else if (gameMode()) gameMode().onMove(from, to);
     else if (onPuzzle()) onUserMove(from, to);
   },
@@ -350,6 +353,13 @@ const openings = new OpeningMode({
     coach.newGame({ book: o.id, side: o.side });
     return true;
   },
+});
+const endgames = new EndgameMode({
+  ...ctx,
+  gameRating,
+  openLesson: () => { session = null; stepBusy = false; setMode('endgame'); },
+  openPage: () => setMode('endgames'),
+  restBoard: () => showBoardAtRest(),
 });
 // The lessons for new players. `go` opens another part of the app by the name of its button (see `act`).
 const basics = new BasicsMode({
@@ -904,6 +914,7 @@ function waitingGames() {
   const start = basics.todayCard(!state.started && !state.games);
   if (start) list.unshift(start);
   list.push({ title: 'Openings', note: openings.nextNote(), act: 'openings' });
+  list.push({ title: 'Endgames', note: endgames.nextNote(), act: 'endgames' });
   return list;
 }
 
@@ -945,6 +956,7 @@ function renderPractice() {
     studying: waiting ? `Looking through ${waiting === 1 ? 'your last game' : `your last ${waiting} games`} for more…` : '',
     openings: openings.nextNote(),
     basics: basics.note(),
+    endgames: endgames.nextNote(),
   });
   showStatus('Your weak spots', learn.weakSpots().length ? summary() : 'Nothing found yet. These are good ones to start with.', '');
   const example = list.find((w) => w.id === practice.shown)?.example;
@@ -1015,6 +1027,7 @@ const act = {
   openings: () => { session = null; openings.show(null); setMode('openings'); },
   basics: () => { session = null; setMode('basics'); },
   opening: (id) => { session = null; openings.show(id); setMode('openings'); },
+  endgames: () => { session = null; setMode('endgames'); },
   weak: (id) => { practice.shown = practice.shown === id ? '' : id; renderPractice(); },
   star: (id) => { skyShown = skyShown === id ? null : id; renderSky(); },
   badges: () => setMode('badges'),
@@ -1058,6 +1071,14 @@ function bindPages() {
   document.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-line]');
     if (btn) { session = null; openings.start(btn.dataset.line); }
+  });
+  // A button anywhere that leads to endgame practice: data-endgame="queen" opens that lesson, and with no id, the list.
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-endgame]');
+    if (!btn) return;
+    session = null;
+    if (btn.dataset.endgame) endgames.start(btn.dataset.endgame);
+    else setMode('endgames');
   });
   $('toast').addEventListener('click', () => { $('toast').hidden = true; });
   badges.bind();
@@ -1398,6 +1419,8 @@ const PAGES = {
   line: { tab: null, enter: () => openings.enterLine(), leave: () => openings.leaveLine() },
   basics: { tab: 'practice', enter: () => basics.enterPage(), leave: () => basics.leavePage() },
   lesson: { tab: null, enter: () => basics.enterLesson(), leave: () => basics.leaveLesson() },
+  endgames: { tab: 'practice', enter: () => endgames.enterPage(), leave: () => endgames.leavePage() },
+  endgame: { tab: null, enter: () => endgames.enterLesson(), leave: () => endgames.leaveLesson() },
   coach: { tab: 'play', enter: () => coach.enter(), leave: () => coach.leave() },
   friends: { tab: 'play', enter: () => friends.enter(), leave: () => friends.leave() },
   analysis: { tab: 'play', enter: () => analysis.enter(), leave: () => analysis.leave() },
@@ -1409,7 +1432,7 @@ const PAGES = {
   import: { tab: 'progress', enter: () => importPage.enter(), leave: () => importPage.leave() },
 };
 /** Pages that need the room more than a phone needs an idle board. */
-const NO_BOARD = ['practice', 'openings', 'basics', 'history'];
+const NO_BOARD = ['practice', 'openings', 'basics', 'endgames', 'history'];
 
 /** The tab that is lit: for a puzzle or drill, the one it was started from. */
 function tabOf(m) {
@@ -1512,6 +1535,10 @@ function reloadWhenUpdated() {
 }
 
 async function init() {
+  // The browser, on the way back from a sign-in that the desktop app started: pass it on to the app.
+  const handoff = online.desktopHandoff(new URLSearchParams(location.search));
+  if (handoff) return location.replace(handoff);
+
   for (const type of ['pointerdown', 'keydown']) addEventListener(type, () => { touched = true; }, { once: true, capture: true });
 
   bindSettings();
@@ -1547,8 +1574,14 @@ async function init() {
     console.error('Theme loading failed', err);
   }
   // After the themes, which say where the piece images are.
-  if (openLink(new URLSearchParams(location.search))) history.replaceState(null, '', location.pathname);
-  else setMode('today');
+  const params = new URLSearchParams(location.search);
+  if (online.returning(params)) {
+    // Back from Google's or Apple's sign-in page.
+    touched = true;  // reloading would lose the sign-in
+    friends.finishSignIn(params);
+    setMode('friends');
+  } else if (!openLink(params)) setMode('today');
+  if (['join', 'game', 'code', 'error_description'].some((key) => params.has(key))) history.replaceState(null, '', location.pathname);
   if (online.available && mode !== 'friends') friends.startQuietly();
   progress.start();
   learn.start();

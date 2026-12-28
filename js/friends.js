@@ -29,6 +29,18 @@ const REASONS = {
 // Usernames can only hold letters, numbers and _, but nothing from the server goes into the page unescaped.
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
 const CHOICE_TIME = 3 * DAY;  // to answer when the other player runs out of time (internal.expire in supabase/migrations)
+/** The sign-in buttons. The logos are each company's own mark, drawn the way their rules ask. */
+const SIGN_IN = {
+  google: {
+    name: 'Google',
+    logo: '<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>',
+  },
+  apple: {
+    name: 'Apple',
+    logo: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M17.05 12.54c-.03-2.7 2.2-4 2.3-4.06-1.25-1.83-3.2-2.08-3.9-2.11-1.66-.17-3.24.98-4.08.98-.84 0-2.14-.96-3.52-.93-1.81.03-3.48 1.05-4.41 2.67-1.88 3.26-.48 8.09 1.35 10.74.9 1.3 1.96 2.75 3.36 2.7 1.35-.05 1.86-.87 3.49-.87 1.63 0 2.09.87 3.52.84 1.45-.03 2.37-1.32 3.26-2.62 1.03-1.5 1.45-2.96 1.48-3.03-.03-.01-2.83-1.09-2.85-4.31zM14.37 4.6c.74-.9 1.24-2.15 1.1-3.4-1.07.04-2.36.71-3.13 1.61-.69.8-1.29 2.07-1.13 3.3 1.19.09 2.41-.61 3.16-1.51z"/></svg>',
+  },
+};
+
 const days = (n) => `${n} day${n === 1 ? '' : 's'}`;
 const LIVE_WAIT = 15;  // minutes a live challenge stays open (internal.live_wait in supabase/migrations)
 const CLOCKS = TIME_CONTROLS.filter((t) => t.base);
@@ -47,7 +59,7 @@ export class FriendsMode {
   constructor(ctx) {
     this.ctx = ctx;
     this.active = false;     // is the Friends tab showing?
-    this.view = 'loading';   // loading | error | login | code | username | ratings | home | game
+    this.view = 'loading';   // loading | error | login | code | browser | username | ratings | home | game
     this.data = null;        // what home() returned
     this.clockSkew = 0;      // server time minus this device's time
     this.openId = null;
@@ -98,7 +110,9 @@ export class FriendsMode {
         this.data = null;
         this.stopWatching();
         this.badge();
-        if (!['login', 'code'].includes(this.view)) this.show('login');
+        if (!['login', 'code', 'browser'].includes(this.view)) this.show('login');
+        // A sign-in button appears once its sign-in is switched on for the project.
+        online.loadProviders().then((changed) => changed && this.view === 'login' && this.show('login')).catch(() => {});
         return;
       }
       const data = await online.rpc('home');
@@ -320,6 +334,23 @@ export class FriendsMode {
     if (this.active && this.view !== 'login' && this.view !== 'code') this.refresh();
   }
 
+  /** The app started again after a trip to Google's or Apple's sign-in page. */
+  async finishSignIn(params) {
+    this.signingIn = true;  // enter() waits for this instead of showing the login form
+    this.view = 'loading';
+    try {
+      await online.finishSignIn(params);
+    } catch (err) {
+      console.warn(err);
+      this.message = err.message;
+      // Someone may still be logged in from before; refresh() shows the login form only if not.
+    }
+    this.signingIn = false;
+    await this.refresh();
+    this.showMessage();
+    online.keepNotifications().catch((err) => console.warn(err));
+  }
+
   async joinPending() {
     const code = localStorage.getItem(PENDING_JOIN);
     if (!code || !this.active) return false;
@@ -346,8 +377,8 @@ export class FriendsMode {
     this.clock = setInterval(() => this.tick(), 20000);
     this.liveClock = setInterval(() => this.liveTick(), 200);
     if (this.data?.me) this.showData();
-    else this.show(this.view === 'code' ? 'code' : 'loading');
-    if (this.view !== 'code') this.refresh({ quiet: true });
+    else this.show(['code', 'browser'].includes(this.view) ? this.view : 'loading');
+    if (!['code', 'browser'].includes(this.view) && !this.signingIn) this.refresh({ quiet: true });
   }
 
   leave() {
@@ -660,6 +691,7 @@ export class FriendsMode {
         ? ['You’re invited to a game!', 'Log in or make an account to join. All you need is an email address.', 'turn']
         : ['Play against friends', 'Log in or make an account. It also saves your puzzle rating.', ''];
     }
+    if (this.view === 'browser') return ['Finish in your browser', 'Your browser opened so you can sign in. Come back here when you’re done.', 'turn'];
     if (this.view === 'code') return ['Check your email', `We sent a code to ${this.email}.`, 'turn'];
     if (this.view === 'username') return ['Pick a username', 'It’s the name your friends see and add you by.', 'turn'];
     if (this.view === 'ratings') return ['Your ratings', 'Put in what you’re rated now. You enter each one once, and your games move it up and down from there.', 'turn'];
@@ -715,12 +747,25 @@ export class FriendsMode {
   errorHtml() { return '<button class="btn primary wide" data-do="retry">Try again</button>'; }
 
   loginHtml() {
-    return `<form class="card" data-form="email">
+    const others = online.providers();
+    return `${others.length ? `<div class="card">
+      ${others.map((p) => `<button class="btn wide signin" type="button" data-do="sign-in" data-id="${p}">${SIGN_IN[p].logo}<span>Continue with ${SIGN_IN[p].name}</span></button>`).join('')}
+      <p class="note">Use the same email address as before and you keep your account, games and ratings.</p>
+    </div>
+    <p class="fr-or">or</p>` : ''}
+    <form class="card" data-form="email">
       <label for="fr-email">Email address</label>
       <input class="field" id="fr-email" type="email" autocomplete="email" inputmode="email" required value="${esc(this.email)}">
       <button class="btn primary wide">Email me a code</button>
       <p class="note">There’s no password. Your email is only used to log in, and other players never see it.</p>
     </form>`;
+  }
+
+  browserHtml() {
+    return `<div class="card">
+      <p class="note">Nothing opened, or you closed it? Start over and try again, or use a code by email.</p>
+      <button class="btn wide" type="button" data-do="other-email">Start over</button>
+    </div>`;
   }
 
   codeHtml() {
@@ -918,6 +963,9 @@ export class FriendsMode {
   actions = {
     retry: () => { this.show('loading'); return this.refresh(); },
     'other-email': () => this.show('login'),
+    'sign-in': async (provider) => {
+      if (await online.signInWith(provider)) this.show('browser');
+    },
     home: () => { this.openId = null; this.show('home'); return this.refresh({ quiet: true }); },
     'friend-yes': (id) => this.act('answer_friend', { request: id, accept: true }),
     'friend-no': (id) => this.act('answer_friend', { request: id, accept: false }),
