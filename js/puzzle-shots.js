@@ -402,11 +402,47 @@ export class ShotReader {
       if (ranked[0].n / total < 0.6) check = 'The frames didn’t agree on this one.';
       else if (total < 1) check = 'A digit wasn’t clear.';
       else if ((puzzle.got === puzzle.of) !== (puzzle.change > 0) && puzzle.change !== 0) check = 'Solved and rating change don’t fit together.';
-      puzzles.push({ ...puzzle, day, check, agree: ranked[0].n / total, seen: entry.seen });
+      // Other readings of the same row that differ only in the points, for the check below.
+      const others = ranked.slice(1).map((v) => v.puzzle).filter((q) => keyOf({ ...q, change: puzzle.change }) === keyOf(puzzle));
+      puzzles.push({ ...puzzle, day, check, agree: ranked[0].n / total, seen: entry.seen, others });
     }
+    fitPoints(puzzles);
+    for (const p of puzzles) delete p.others;
     // The day after a gap is the first one read below it.
     for (const gap of gaps) gap.to = puzzles[gap.after + 1]?.day ?? null;
     return { puzzles, gaps, holes, unread, learned: Boolean(this.model), frames: this.frames };
+  }
+}
+
+const OFF = 3.5;   // points further than this from what the puzzle's rating suggests don't fit
+
+/**
+ * The points won or lost follow the puzzle's rating: a harder puzzle gives more for solving it and costs less
+ * for missing it, in a near straight line while the player's own rating stays about where it is. So a
+ * reading that sits well off that line is probably a misread digit. Where another reading of the same row
+ * fits, it is taken; otherwise the row is marked to look at. Needs a fair number of rows to say anything.
+ */
+export function fitPoints(puzzles) {
+  for (const sign of [1, -1]) {
+    const rows = puzzles.filter((p) => Math.sign(p.change) === sign);
+    if (rows.length < 12) continue;
+    let fit = rows, line = null;
+    // Fitted twice: the second time without the rows that were far off the first time.
+    for (let round = 0; round < 2; round += 1) {
+      const n = fit.length;
+      const mx = fit.reduce((a, p) => a + p.rating, 0) / n, my = fit.reduce((a, p) => a + p.change, 0) / n;
+      const sxx = fit.reduce((a, p) => a + (p.rating - mx) ** 2, 0);
+      const slope = sxx ? fit.reduce((a, p) => a + (p.rating - mx) * (p.change - my), 0) / sxx : 0;
+      line = (rating) => my + slope * (rating - mx);
+      fit = rows.filter((p) => Math.abs(p.change - line(p.rating)) <= OFF);
+      if (fit.length < 8) return;
+    }
+    for (const p of rows) {
+      if (Math.abs(p.change - line(p.rating)) <= OFF) continue;
+      const better = (p.others || []).find((q) => Math.sign(q.change) === sign && Math.abs(q.change - line(p.rating)) <= OFF);
+      if (better) p.change = better.change;
+      else if (!p.check) p.check = 'The points don’t fit the puzzle’s rating.';
+    }
   }
 }
 
