@@ -47,11 +47,21 @@ function friendly(error) {
 
 // ---------- Login ----------
 
+/**
+ * The saved login, or null if nobody is logged in on this device. When a login is saved but can't be
+ * checked right now (no connection, or the server stumbled), that is not "logged out": it throws,
+ * so nobody is asked for a new code while the old login is still good.
+ */
+async function session() {
+  const c = await client();
+  const { data, error } = await c.auth.getSession();
+  if (!data.session && error && remembered()) throw new Error("Can't reach the game server. Check your internet and try again.");
+  return data.session;
+}
+
 /** The logged-in player's id, or null. */
 export async function userId() {
-  const c = await client();
-  const { data } = await c.auth.getSession();
-  return data.session?.user.id || null;
+  return (await session())?.user.id || null;
 }
 
 export async function sendCode(email) {
@@ -72,6 +82,125 @@ export async function logOut() {
   await c.auth.signOut({ scope: 'local' });
 }
 
+// ---------- Signing in with Google or Apple ----------
+//
+// The player leaves for Google's or Apple's page and comes back to the app with a one-time code in
+// the address (?code=…). The code is worthless without the secret kept on this device (PKCE), so
+// it can pass through the address bar, or through the browser on the way back to the desktop app.
+
+const PROVIDERS = ['google', 'apple'];
+const PROVIDERS_KEY = 'chess-online-providers';
+const SIGNIN_KEY = 'chess-online-signin';  // the secret of a sign-in that is under way
+const SIGNIN_TIME = 15 * 60 * 1000;
+
+/** Old desktop apps have no way back from the browser, so they keep to the emailed code. */
+const canLeave = !window.desktop || Boolean(window.desktop.signIn);
+
+function readProviders() {
+  try { return JSON.parse(localStorage.getItem(PROVIDERS_KEY)) || []; } catch { return []; }
+}
+
+/**
+ * Which of Google and Apple are switched on for the project (in the Supabase dashboard). A button
+ * shows up by itself once its sign-in is set up there. Answers from what was seen last time.
+ */
+export function providers() {
+  return canLeave ? readProviders().filter((p) => PROVIDERS.includes(p)) : [];
+}
+
+/** Asks the server which sign-ins are switched on. True if the answer changed. */
+export async function loadProviders() {
+  if (!canLeave) return false;
+  const res = await fetch(`${ONLINE.url}/auth/v1/settings`, { headers: { apikey: ONLINE.key } });
+  if (!res.ok) return false;
+  const { external = {} } = await res.json();
+  const now = PROVIDERS.filter((p) => external[p] === true);
+  const changed = now.join() !== providers().join();
+  localStorage.setItem(PROVIDERS_KEY, JSON.stringify(now));
+  return changed;
+}
+
+const base64url = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+/**
+ * Sends the player to Google's or Apple's sign-in page. In a browser or the Home Screen app this
+ * page is left, and the app starts again when they come back. The desktop app opens the computer's
+ * browser instead (Google refuses to sign people in inside an app's own window) and stays open;
+ * then this returns true.
+ */
+export async function signInWith(provider) {
+  if (!PROVIDERS.includes(provider)) throw new Error('That sign-in is not set up.');
+  const verifier = base64url(crypto.getRandomValues(new Uint8Array(48)));
+  const challenge = base64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))));
+  const back = new URL('./', location.href);
+  back.search = '';
+  if (window.desktop) {
+    // The browser can't hand the code to the app directly. It comes back through the web page,
+    // which passes it to a door the desktop app holds open on this computer (see desktop/main.js).
+    back.searchParams.set('to', 'desktop');
+    back.searchParams.set('port', await window.desktop.signIn());
+  }
+  const url = new URL(`${ONLINE.url}/auth/v1/authorize`);
+  url.search = new URLSearchParams({ provider, redirect_to: back.href, code_challenge: challenge, code_challenge_method: 's256' });
+  localStorage.setItem(SIGNIN_KEY, JSON.stringify({ verifier, at: Date.now() }));
+  if (window.desktop) {
+    window.open(url.href);
+    return true;
+  }
+  location.assign(url.href);
+  return false;
+}
+
+/**
+ * In the browser, on the way back to the desktop app: where to pass the code on to, or null.
+ * Only ever an address on this computer.
+ */
+export function desktopHandoff(params) {
+  if (params.get('to') !== 'desktop' || window.desktop) return null;
+  const port = Number(params.get('port'));
+  if (!Number.isInteger(port) || port < 1024 || port > 65535) return null;
+  const to = new URL(`http://127.0.0.1:${port}/`);
+  for (const key of ['code', 'error', 'error_description']) if (params.has(key)) to.searchParams.set(key, params.get(key));
+  return to.href;
+}
+
+/** Is this the app starting again after a trip to Google's or Apple's page? */
+export function returning(params) {
+  return available && (params.has('code') || params.has('error_description')) && Boolean(localStorage.getItem(SIGNIN_KEY));
+}
+
+/** Finishes the sign-in with what came back in the address. */
+export async function finishSignIn(params) {
+  let started = null;
+  try { started = JSON.parse(localStorage.getItem(SIGNIN_KEY)); } catch { /* treated as too old */ }
+  localStorage.removeItem(SIGNIN_KEY);
+  const code = params.get('code');
+  if (!code) {
+    if (params.get('error') === 'access_denied') throw new Error('You left before signing in. Try again when you’re ready.');
+    throw new Error(`Signing in didn’t work: ${params.get('error_description') || 'no reason was given'}. Try again, or use a code by email.`);
+  }
+  if (!started?.verifier || Date.now() - started.at > SIGNIN_TIME) throw new Error('That took too long. Try signing in again.');
+  let res;
+  try {
+    res = await fetch(`${ONLINE.url}/auth/v1/token?grant_type=pkce`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', apikey: ONLINE.key },
+      body: JSON.stringify({ auth_code: code, code_verifier: started.verifier }),
+    });
+  } catch (err) {
+    throw friendly(err);
+  }
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok || !body.access_token) {
+    // The same code can arrive twice (an iPhone sometimes loads the page again). The first one already signed in.
+    if (await userId().catch(() => null)) return;
+    throw new Error('Signing in didn’t work. Try again, or use a code by email.');
+  }
+  const c = await client();
+  const { error } = await c.auth.setSession({ access_token: body.access_token, refresh_token: body.refresh_token });
+  if (error) throw friendly(error);
+}
+
 // ---------- Games and friends ----------
 
 /** Runs a database function (see supabase/migrations). */
@@ -84,14 +213,13 @@ export async function rpc(name, args) {
 
 /** Does something the other player should hear about (see supabase/functions/play). */
 export async function act(action, args = {}) {
-  const c = await client();
-  const { data: { session } } = await c.auth.getSession();
-  if (!session) throw new Error('Log in first.');
+  const s = await session();
+  if (!s) throw new Error('Log in first.');
   let res;
   try {
     res = await fetch(`${ONLINE.url}/functions/v1/play`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', apikey: ONLINE.key, Authorization: `Bearer ${session.access_token}` },
+      headers: { 'Content-Type': 'application/json', apikey: ONLINE.key, Authorization: `Bearer ${s.access_token}` },
       body: JSON.stringify({ action, ...args }),
     });
   } catch (err) {

@@ -1,0 +1,102 @@
+# Builds the desktop app (desktop/) for Mac and Windows and, on main, puts the
+# two installers on the "Desktop app" release, where they can be downloaded:
+# https://github.com/hmchambe-crypto/chess-puzzles/releases/tag/desktop
+# Run it any time from the Actions tab ("Build desktop app" > "Run workflow").
+name: Build desktop app
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - desktop/**
+      - icons/icon-512.png
+      - .github/workflows/build-desktop.yml
+
+# The build only reads the code. Only the last job, which puts the installers on the release, may write.
+permissions:
+  contents: read
+
+concurrency:
+  group: build-desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            file: Knight-Sky-mac.dmg
+          - os: windows-latest
+            file: Knight-Sky-windows.exe
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The packages installed below run their own scripts, so no GitHub login is left lying in the folder.
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci
+      - name: Build the installer
+        # No Apple or Windows certificate: the Mac app is signed "ad hoc" (see desktop/package.json) so that it can run at all.
+        run: npm run dist
+      - name: Check that the Mac app is signed well enough to open
+        if: runner.os == 'macOS'
+        run: codesign --verify --deep --strict --verbose=2 "dist/mac-arm64/Knight Sky.app"
+      - name: Check that the app still finds what it saved as Chess Puzzles
+        shell: bash
+        run: |
+          out=$(npx electron test/keep-data.js | grep '^{')
+          echo "$out"
+          node -e 'const o = JSON.parse(process.argv[1]); if (!/[\\/]Chess Puzzles$/.test(o.userData) || o.name !== "Knight Sky" || !o.encrypted) process.exit(1)' "$out"
+          # On a Mac the saved OpenAI key is unlocked by a keychain entry with the old name.
+          if [ "$RUNNER_OS" = "macOS" ]; then security find-generic-password -s "Chess Puzzles Safe Storage" >/dev/null; fi
+      - name: Check that the app opens and stays open
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "macOS" ]; then app="dist/mac-arm64/Knight Sky.app/Contents/MacOS/Knight Sky"; else app="dist/win-unpacked/Knight Sky.exe"; fi
+          "$app" &
+          pid=$!
+          sleep 15
+          kill -0 "$pid"
+          kill "$pid"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.file }}
+          path: desktop/dist/${{ matrix.file }}
+          if-no-files-found: error
+
+  # Only what is on main is offered for download, since the app shows the live site, which is main too.
+  release:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: installers
+          merge-multiple: true
+      - name: Put the installers on the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release view desktop >/dev/null 2>&1 || gh release create desktop \
+            --target "$GITHUB_SHA" \
+            --title "Desktop app" \
+            --notes "Knight Sky for Mac (Apple silicon) and Windows. See the README for how to open it the first time."
+          # The app was called Chess Puzzles up to 0.3.0. Copies installed then look for an update under the old file names, so those stay too.
+          cp installers/Knight-Sky-mac.dmg installers/Chess-Puzzles-mac.dmg
+          cp installers/Knight-Sky-windows.exe installers/Chess-Puzzles-windows.exe
+          gh release upload desktop installers/Knight-Sky-mac.dmg installers/Knight-Sky-windows.exe installers/Chess-Puzzles-mac.dmg installers/Chess-Puzzles-windows.exe --clobber

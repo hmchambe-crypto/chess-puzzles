@@ -65,7 +65,7 @@ export class UfoBoard extends SunBoard {
    */
   constructor(el, opts) {
     super(el, opts);
-    this.captures = 'normal';  // 'ufo' gives captures the show
+    this.captures = 'normal';  // 'ufo' gives captures the show ('sun' is in sunbeam.js)
     this.held = null;          // the capture being shown: { position, move, marks }
     this.strikes = [];         // the shows going on, and the cracks they left
     this.bits = [];            // what is flying
@@ -84,11 +84,11 @@ export class UfoBoard extends SunBoard {
     this.tick = this.tick.bind(this);
   }
 
-  /** 'ufo' or 'normal'. */
+  /** 'ufo', 'sun' or 'normal'. */
   setCaptures(style) {
+    if (style !== this.captures) this.endShow();
     this.captures = style;
-    if (style !== 'ufo') this.endShow();
-    else if (!this.saucer.src) {
+    if (style === 'ufo' && !this.saucer.src) {
       [this.saucer.src, this.rock.src] = [UFO.url, ROCK.url];
       for (const img of [this.saucer, this.rock]) img.decode().catch(() => {});  // so that the first show doesn't stutter
     }
@@ -102,12 +102,22 @@ export class UfoBoard extends SunBoard {
 
   /** The square of the piece this move takes, if the asteroid and the saucer would come for it. */
   abducts(move) {
-    if (this.captures !== 'ufo' || !move?.captured || !this.animated || !this.view.tilt || document.hidden) return null;
-    if (!this.saucer.naturalWidth || !this.rock.naturalWidth) return null;
+    if (this.captures === 'normal' || !move?.captured || !this.animated || !this.view.tilt || document.hidden) return null;
+    if (!this.ready()) return null;
     const before = this.held ? this.held.position : this.position;
     const at = move.flags?.includes('e') ? move.to[0] + move.from[1] : move.to;
     const them = move.color === 'w' ? 'b' : 'w';
     return before[move.from] === move.color + move.piece.toUpperCase() && before[at] === them + move.captured.toUpperCase() ? at : null;
+  }
+
+  /** Are the show's pictures in? */
+  ready() {
+    return Boolean(this.saucer.naturalWidth && this.rock.naturalWidth);
+  }
+
+  /** Draws a position as the board usually would, with no show for its capture. */
+  putDown(position, move) {
+    super.setPosition(position, move);
   }
 
   /** Is `position` what the board shows now, with this capture made and nothing else changed? */
@@ -241,7 +251,7 @@ export class UfoBoard extends SunBoard {
 
   facePiece(el) {
     super.facePiece(el);
-    if (this.captures === 'ufo' && el.classList.contains('turned')) this.sheet(this.opts.pieceTurns(el.dataset.code)?.url);  // have it ready
+    if (this.captures !== 'normal' && el.classList.contains('turned')) this.sheet(this.opts.pieceTurns(el.dataset.code)?.url);  // have it ready
   }
 
   // ---------- The show ----------
@@ -275,6 +285,11 @@ export class UfoBoard extends SunBoard {
     victim.struck = true;
     this.strikes.push(s);
     this.opts.onCapture?.('start', { move, quick: s.speed > 1 });
+    this.wake();
+  }
+
+  /** Starts drawing frames, until nothing is left to show. */
+  wake() {
     if (this.ticking) return;
     this.ticking = true;
     this.last = performance.now();
@@ -521,12 +536,17 @@ export class UfoBoard extends SunBoard {
       console.warn('The UFO broke down', err);
       this.endShow();
     }
-    if (this.strikes.length || this.bits.length) {
+    if (this.showing()) {
       requestAnimationFrame(this.tick);
       return;
     }
     this.ticking = false;
     this.sky.hidden = this.scar.hidden = true;
+  }
+
+  /** Is anything still on its way, or fading? */
+  showing() {
+    return this.strikes.length > 0 || this.bits.length > 0;
   }
 
   advance(now, dt) {

@@ -12,7 +12,7 @@
 import { Chess } from './vendor/chess.js';
 import { MATE } from './engine.js';
 import { applyUci, kingInCheckSquare, pieceName } from './chess-util.js';
-import { POINTS, classify, isMate, material, playLine } from './insight.js';
+import { POINTS, classify, isMate, material, playLine, rating, ratingWords } from './insight.js';
 import { BOOK_COST } from './openings.js';
 import { exchange, lineUp, net, pieces, targets, tradeValue, uncovered } from './skills.js';
 
@@ -291,7 +291,7 @@ export const QUESTIONS = {
     const after = b.lines.length ? -b.lines[0].score : new Chess(fen).isCheckmate() ? MATE : 0;
     const top = a.lines[0];
     const verdict = judge(top, last.move, after, book);
-    const title = `${cap(moveWords(m))}: ${verdict.label.toLowerCase()}`;
+    const title = `${cap(moveWords(m))}: ${ratingWords(verdict.id)}`;
     const good = pointsOf(before, m, talk, trail.at(-2));
     if (['best', 'good', 'book'].includes(verdict.id)) {
       const steps = [{ text: `${verdict.id === 'book' ? `That’s a known opening move${book.name ? `, part of the ${book.name}` : ''}` : verdict.id === 'best' ? 'That was the best move' : 'That was a good move'}. ${good[0]?.text || 'It’s quiet, but it doesn’t give anything away.'}`, arrows: good[0]?.arrows || [], rings: [] },
@@ -418,7 +418,7 @@ export function judge(top, move, after, book = null) {
   const drop = clamp(top.score) - clamp(after);
   // Winning a little more slowly isn't a real mistake.
   if (after >= STILL_WON && drop > 40) return classify(100, false);
-  return book && drop <= BOOK_COST ? { id: 'book', label: 'Book move' } : classify(drop, false);
+  return book && drop <= BOOK_COST ? rating('book') : classify(drop, false);
 }
 
 /** What one piece is doing: what it attacks, protects and is attacked by. */

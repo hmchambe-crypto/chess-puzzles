@@ -1,85 +1,6 @@
-// Voice input: listens once with the browser's speech recognition and turns
-// what was said ("knight to f3", "e4", "bee five", "castle short") into a move request.
-
-import { setListening } from './sound.js';
-
-const Recognition = globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition;
-
-export const supported = Boolean(Recognition);
-
-let active = null;
-
-/**
- * Listens for one phrase. Resolves with the recognizer's guesses (best first),
- * or rejects with an Error whose message is friendly enough to show.
- * With hold: true it keeps listening until release() is called (push to talk).
- */
-export function listen({ hold = false } = {}) {
-  if (!Recognition) return Promise.reject(new Error("Voice input isn't available in this browser. Try Safari or Chrome."));
-  stop();
-  return new Promise((resolve, reject) => {
-    const rec = new Recognition();
-    active = rec;
-    rec.lang = navigator.language?.startsWith('en') ? navigator.language : 'en-US';
-    rec.interimResults = false;
-    rec.continuous = hold;
-    rec.maxAlternatives = 5;
-    let done = false;
-    let latest = null;
-    const finish = (fn, v) => {
-      if (done) return;
-      done = true;
-      if (active === rec) active = null;
-      if (!active) setListening(false);
-      fn(v);
-    };
-    rec.onresult = (e) => {
-      const res = e.results[e.results.length - 1];
-      const out = [];
-      for (let i = 0; i < res.length; i++) out.push(res[i].transcript);
-      latest = out;
-      // Push to talk waits for the key to come up; tap to talk takes the first phrase.
-      if (!hold) finish(resolve, out);
-    };
-    rec.onerror = (e) => {
-      const msg = {
-        'not-allowed': 'Microphone access is blocked. Allow it for this site in Settings, then try again.',
-        'service-not-allowed': 'Speech recognition is turned off. On iPad, turn on Dictation in Settings > General > Keyboard.',
-        'no-speech': "I didn't hear anything. Tap the mic and say a square, like \"e4\".",
-        'audio-capture': "Couldn't use the microphone.",
-        network: 'Speech recognition needs an internet connection.',
-        aborted: '',
-      }[e.error] ?? `Voice input failed (${e.error}).`;
-      finish(reject, new Error(msg));
-    };
-    rec.onend = () => (latest ? finish(resolve, latest) : finish(reject, new Error("I didn't catch that. Try again.")));
-    setListening(true);
-    try {
-      rec.start();
-    } catch (err) {
-      finish(reject, new Error(String(err.message || err)));
-    }
-  });
-}
-
-export function stop() {
-  if (active) {
-    try { active.abort(); } catch { /* already stopped */ }
-    active = null;
-    setListening(false);
-  }
-}
-
-/** Push to talk: stop listening and use what was heard so far. */
-export function release() {
-  if (active) {
-    try { active.stop(); } catch { /* already stopped */ }
-  }
-}
-
-export const isListening = () => active !== null;
-
-// ---------- Understanding what was said ----------
+// Understanding a spoken move: turns what was heard ("knight to f3", "e4",
+// "bee five", "castle short") into one of the legal moves. Used by the open
+// mic of the desktop app (js/mic.js, js/analysis.js).
 
 const LETTER_WORDS = {
   a: 'a', ay: 'a', eh: 'a', alpha: 'a', alfa: 'a',
@@ -182,11 +103,14 @@ export function matchMoves(legal, alternatives) {
   return fallback || { moves: [], parsed: null, heard: alternatives[0] || '' };
 }
 
+const ASKING = /\b(what|why|how|should|could|would|can|is|are|does|do|did|if|which|where|when|who|tell|show|explain)\b/i;
+
 /**
- * First square named in the guesses (for the square trainer). Guesses that
- * match one of the offered answers win over ones that don't.
+ * The one legal move a short phrase names, or null. A longer sentence or a
+ * question that happens to name a square ("what if I play e4?") is not a move.
  */
-export function firstSquare(alternatives, preferred = []) {
-  const found = alternatives.map((h) => parsePhrase(h).square).filter(Boolean);
-  return found.find((sq) => preferred.includes(sq)) || found[0] || null;
+export function spokenMove(legal, text) {
+  if (ASKING.test(text) || text.trim().split(/\s+/).length > 5) return null;
+  const { moves } = matchMoves(legal, [text]);
+  return moves.length === 1 ? moves[0] : null;
 }

@@ -8,6 +8,7 @@ import { drawGame, tryMove, applyUci, uci, lastMove, colorName, wait, showBoard 
 import * as insight from './insight.js';
 import { lessonHtml } from './pages.js';
 import { BOOK_COST, bookMark, openingHtml, readOpening } from './openings.js';
+import { LiveCoach } from './live-coach.js';
 import { TIME_CONTROLS, timeControl, describeControl, formatClock, lowTime, coachThinkTime, canWinOnTime } from './clock.js';
 
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
@@ -40,7 +41,9 @@ export class CoachMode {
     this.lastTick = 0;      // when the running clock was last updated
     this.clockTimer = null;
     this.warned = false;    // the low-time sound has played
+    this.active = false;    // this mode is the one on screen
     this.bind();
+    this.live = new LiveCoach(this);  // speaks up during the game
   }
 
   get s() {
@@ -55,6 +58,8 @@ export class CoachMode {
     }
     c.evalBar ??= true;
     c.time ??= 'none';
+    c.live ??= true;        // the live coach talks you through the game
+    c.liveVoice ??= true;   // and reads what it says aloud
     return c;
   }
 
@@ -81,6 +86,7 @@ export class CoachMode {
   enter() {
     this.engine ||= new EngineClient();
     this.player ||= new EngineClient();
+    this.active = true;
     $('coach-panel').hidden = false;
     document.body.classList.add('coach-board');
     this.chess = this.chessAt(this.g ? this.g.moves.length : 0);
@@ -100,6 +106,9 @@ export class CoachMode {
   }
 
   leave() {
+    this.active = false;
+    this.live.clear();
+    this.live.stopMic();
     this.pause();
     this.ctx.heads.show(null);
     clearInterval(this.clockTimer);
@@ -291,10 +300,16 @@ export class CoachMode {
 
   // ----- Game flow -----
 
-  newGame() {
+  /**
+   * Starts a game. book: the id of an opening to practice (js/opening-lessons.js): the player gets `side`,
+   * and the coach plays that opening's moves for as long as the game stays in its lines.
+   */
+  newGame({ book = null, side = null } = {}) {
     const s = this.s;
-    const color = s.color === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : s.color;
+    const color = side || (s.color === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : s.color);
     s.game = { id: crypto.randomUUID(), startFen: START, moves: [], color, level: s.level, result: null };
+    // The coach is steered, so the game isn't rated.
+    if (book) Object.assign(s.game, { book, helped: true });
     const tc = timeControl(s.time);
     if (tc.base) {
       s.game.tc = tc;
@@ -314,6 +329,7 @@ export class CoachMode {
     this.showGame();
     this.redraw();
     scrollTo(0, 0);
+    this.live.started();
     this.resume();
   }
 
@@ -358,7 +374,7 @@ export class CoachMode {
 
     if (g.tc) {
       // The coach's clock is running, so it doesn't wait for the tip.
-      if (this.s.tips) this.showTipWhenReady(m, ply);
+      if (this.s.tips || this.s.live) this.showTipWhenReady(m, ply);
       this.coachMove();
       return;
     }
@@ -366,10 +382,11 @@ export class CoachMode {
     this.thinking = true;
     this.ctx.board.setInteractive(false);
     this.update();
-    if (this.s.tips || this.s.evalBar) {
+    if (this.s.tips || this.s.evalBar || this.s.live) {
       const [before, after] = await Promise.all([this.analyzeAt(ply), this.analyzeAt(ply + 1)]);
       if (gen !== this.gen) return;
       if (this.s.tips) this.lastTip = this.tipFor(m, ply, before, after);
+      this.live.afterPlayer(m, ply, before, after);
       this.update();
     }
     this.coachMove();
@@ -382,7 +399,8 @@ export class CoachMode {
     // Too late if the game has moved on past the coach's reply.
     const now = g.moves.slice(0, ply + 1).join(' ');
     if (this.g !== g || !this.playing() || now !== key || g.moves.length > ply + 2) return;
-    this.lastTip = this.tipFor(m, ply, before, after);
+    if (this.s.tips) this.lastTip = this.tipFor(m, ply, before, after);
+    if (g.moves.length === ply + 1) this.live.afterPlayer(m, ply, before, after);
     this.update();
   }
 
@@ -396,7 +414,8 @@ export class CoachMode {
     const started = performance.now();
     let reply;
     try {
-      reply = await this.player.request('play', {
+      const fromBook = g.book && this.ctx.bookReply(g.book, g.moves);
+      reply = fromBook ? { move: fromBook } : await this.player.request('play', {
         startFen: g.startFen, moves: g.moves.slice(), level: g.level, timeMs: g.tc ? think : undefined,
       });
     } catch (err) {
@@ -427,6 +446,7 @@ export class CoachMode {
     else this.renderMoves();
     if (this.checkEnd()) return;
     this.startPlayerTurn();
+    this.live.afterCoach(m, g.moves.length - 1);
   }
 
   san(ply, u) {
@@ -465,12 +485,12 @@ export class CoachMode {
     if (drop <= 100) return { tone: 'turn', title: 'Okay move.', text: `${better} was a little better.` };
     const threat = after.best ? this.san(ply + 1, after.best) : null;
     if (drop <= 200) {
-      return { tone: 'bad', title: 'Inaccuracy', text: `${threat ? `This lets me play ${threat}. ` : ''}Better was ${better}.${idea}` };
+      return { tone: 'bad', title: insight.ratingWords('inaccuracy'), text: `${threat ? `This lets me play ${threat}. ` : ''}Better was ${better}.${idea}` };
     }
     const lost = drop > 700 ? 'That loses a lot.' : drop > 250 ? 'That loses a piece.' : 'That loses material.';
     return {
       tone: 'bad',
-      title: drop > 300 ? 'Blunder!' : 'Mistake',
+      title: insight.ratingWords(drop > 300 ? 'blunder' : 'mistake'),
       text: `${lost} ${threat ? `Watch out for ${threat}. ` : ''}Better was ${better}. You can take it back.${idea}`,
     };
   }
@@ -501,10 +521,12 @@ export class CoachMode {
     this.ctx.save();
     this.rateGame(g);
     g.id ||= crypto.randomUUID();
-    this.ctx.gameOver({ id: g.id, startFen: g.startFen, moves: g.moves.slice(), color: g.color, vs: 'the coach', result });
+    this.ctx.gameOver({ id: g.id, startFen: g.startFen, moves: g.moves.slice(), color: g.color, vs: 'the coach', result,
+      coach: { rating: this.level(g.level).rating, mine: this.ctx.ratings.get(this.ratingKind(g.tc)), fair: !g.helped && !g.takebacks } });
     this.thinking = false;
     this.gen++;
     this.ctx.board.setInteractive(false);
+    this.live.over(result);
     this.ctx.playEvent(result, reason === 'Checkmate' ? 1500 : /resigned|ran out of time/.test(reason) ? 0 : 600);
     this.renderSetup();
     this.showGame();
@@ -572,6 +594,7 @@ export class CoachMode {
     this.chess = this.chessAt(g.moves.length);
     this.ctx.save();
     this.lastTip = null;
+    this.live.clear();
     this.redraw();
     this.renderSetup();
     this.showGame();
@@ -690,7 +713,7 @@ export class CoachMode {
       }
       this.openIdea({
         ply: i,
-        title: `${you ? 'Your' : 'The coach’s'} move ${playedSan}: ${verdict.label.toLowerCase()}`,
+        title: `${you ? 'Your' : 'The coach’s'} move ${playedSan}: ${insight.ratingWords(verdict.id)}`,
         tone: ['best', 'good', 'book'].includes(verdict.id) ? 'good' : verdict.id === 'inaccuracy' ? 'turn' : 'bad',
         tabs,
         tab: 0,
@@ -785,13 +808,15 @@ export class CoachMode {
 
   /** How good move number `i` was. Known opening moves are "book" unless they lose a lot. */
   verdict(i, drop, wasBest) {
-    if (drop <= BOOK_COST && this.isBook(i)) return { id: 'book', label: 'Book move' };
+    if (drop <= BOOK_COST && this.isBook(i)) return insight.rating('book');
     return insight.classify(drop, wasBest);
   }
 
   async review() {
     const g = this.g;
     if (!g || this.reviewing || g.moves.length === 0) return;
+    // A finished game gets the full review: every move, the big moments and the tactics landed (js/analysis.js).
+    if (g.result) return this.ctx.analyze({ ...this.forAnalysis(), me: g.color, ply: 0, review: true });
     this.reviewing = true;
     const gen = this.gen;
     const n = g.moves.length;
@@ -840,8 +865,8 @@ export class CoachMode {
     const names = this.names();
     const row = (c) => {
       const k = counts[c];
-      const bits = [['blunder', 'blunder'], ['mistake', 'mistake'], ['inaccuracy', 'inaccuracy']]
-        .filter(([id]) => k[id]).map(([id, w]) => `<span class="tag ${id}">${k[id]} ${k[id] > 1 ? (w === 'inaccuracy' ? 'inaccuracies' : w + 's') : w}</span>`);
+      const bits = ['blunder', 'mistake', 'inaccuracy']
+        .filter((id) => k[id]).map((id) => `<span class="tag ${id}">${insight.RATINGS[id].name} ×${k[id]}</span>`);
       const good = (k.best || 0) + (k.good || 0);
       return `<div class="rv-row"><b>${names[c]}</b> ${k.book ? `<span class="tag book">${k.book} book</span> ` : ''}${good || !k.book ? `<span class="tag good">${good} good</span>` : ''} ${bits.join(' ') || '<span class="muted">no mistakes</span>'}</div>`;
     };
@@ -853,7 +878,7 @@ export class CoachMode {
       .slice(0, 12)
       .map(({ l, i }) => {
         const num = Math.floor(i / 2) + 1;
-        return `<button class="moment ${l}" data-i="${i}">${num}${this.turnAt(i) === 'w' ? '.' : '…'} ${this.san(i, g.moves[i])} <small>${names[this.turnAt(i)] === 'You' ? 'you' : 'coach'} · ${l}</small></button>`;
+        return `<button class="moment ${l}" data-i="${i}">${num}${this.turnAt(i) === 'w' ? '.' : '…'} ${this.san(i, g.moves[i])} <small>${names[this.turnAt(i)] === 'You' ? 'you' : 'coach'} · ${insight.RATINGS[l].name}</small></button>`;
       }).join('');
     box.innerHTML = `
       <h3>Game review</h3>
@@ -985,6 +1010,7 @@ export class CoachMode {
 
   update() {
     this.showHeads();
+    this.live.render();
     const g = this.g;
     const L = this.level(g?.level ?? this.s.level);
     const busy = this.thinking || Boolean(this.idea);
@@ -1077,6 +1103,10 @@ export class CoachMode {
     $('coach-time-note').textContent = describeControl(tc) + (mine === null ? ''
       : ` Counts toward your ${kind} rating (${mine}), unless you use a hint, a take-back, “The idea” or the analysis board.`);
     $('coach-tips').checked = s.tips;
+    $('coach-live').checked = s.live;
+    $('coach-live-note').textContent = mine !== null && s.live
+      ? `With the live coach on, a timed game is practice and won’t change your ${kind} rating. Turn it off to play for your rating.`
+      : 'The coach talks you through the game as you play. No microphone needed.';
   }
 
   onKey(e) {

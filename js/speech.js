@@ -108,6 +108,9 @@ export async function say(text, { rate = 0.95 } = {}) {
   });
 }
 
+/** Whether something is being read aloud right now. */
+export const speaking = () => Boolean(stopCurrent) || Boolean(synth?.speaking);
+
 export function stop() {
   if (!supported) return;
   const done = stopCurrent;

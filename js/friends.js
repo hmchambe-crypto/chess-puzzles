@@ -1,10 +1,11 @@
-// "Friends": games against other people, played over days. Log in with an
-// emailed code, add friends, send challenges or invite links, and see who's ahead.
+// "Friends": games against other people, live with a chess clock or played over
+// days. Log in with an emailed code, add friends, send challenges or invite
+// links, and see who's ahead.
 
 import { Chess } from './vendor/chess.js';
 import { drawGame, drawPosition, tryMove, applyUci, uci, lastMove, colorName } from './chess-util.js';
 import { materialHtml } from './insight.js';
-import { canWinOnTime } from './clock.js';
+import { TIME_CONTROLS, timeControl, describeControl, formatClock, lowTime, canWinOnTime } from './clock.js';
 import * as online from './online.js';
 import { lessonHtml } from './pages.js';
 import { bookMark, openingHtml, readOpening } from './openings.js';
@@ -15,7 +16,7 @@ const PENDING_JOIN = 'chess-join-code';
 const PENDING_GAMES = 'chess-coach-games';
 const LESSON_AGE = 14 * DAY;  // finished games older than this don't get a lesson
 
-/** Each type of game has its own rating. Daily is against friends; the rest are timed games against the coach. */
+/** Each type of game has its own rating. Daily is against friends, over days; the rest are games with a clock, live against friends or against the coach. */
 const KINDS = [['daily', 'Daily'], ['bullet', 'Bullet'], ['blitz', 'Blitz'], ['rapid', 'Rapid'], ['classical', 'Classical']];
 const KIND_NOTES = { daily: 'days for each move', bullet: '1 or 2 minutes', blitz: '3 to 5 minutes', rapid: '10 to 15 minutes', classical: '30 minutes' };
 const STARTS = [[400, 'New to chess'], [700, 'Beginner'], [1000, 'Casual'], [1400, 'Club player']];
@@ -28,7 +29,23 @@ const REASONS = {
 // Usernames can only hold letters, numbers and _, but nothing from the server goes into the page unescaped.
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
 const CHOICE_TIME = 3 * DAY;  // to answer when the other player runs out of time (internal.expire in supabase/migrations)
+/** The sign-in buttons. The logos are each company's own mark, drawn the way their rules ask. */
+const SIGN_IN = {
+  google: {
+    name: 'Google',
+    logo: '<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>',
+  },
+  apple: {
+    name: 'Apple',
+    logo: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M17.05 12.54c-.03-2.7 2.2-4 2.3-4.06-1.25-1.83-3.2-2.08-3.9-2.11-1.66-.17-3.24.98-4.08.98-.84 0-2.14-.96-3.52-.93-1.81.03-3.48 1.05-4.41 2.67-1.88 3.26-.48 8.09 1.35 10.74.9 1.3 1.96 2.75 3.36 2.7 1.35-.05 1.86-.87 3.49-.87 1.63 0 2.09.87 3.52.84 1.45-.03 2.37-1.32 3.26-2.62 1.03-1.5 1.45-2.96 1.48-3.03-.03-.01-2.83-1.09-2.85-4.31zM14.37 4.6c.74-.9 1.24-2.15 1.1-3.4-1.07.04-2.36.71-3.13 1.61-.69.8-1.29 2.07-1.13 3.3 1.19.09 2.41-.61 3.16-1.51z"/></svg>',
+  },
+};
+
 const days = (n) => `${n} day${n === 1 ? '' : 's'}`;
+const LIVE_WAIT = 15;  // minutes a live challenge stays open (internal.live_wait in supabase/migrations)
+const CLOCKS = TIME_CONTROLS.filter((t) => t.base);
+/** Is this a game with a chess clock, played in one sitting? */
+const isLive = (m) => Boolean(m.kind) && m.kind !== 'daily';
 
 function timeLeft(ms) {
   if (ms <= 0) return 'no time';
@@ -42,7 +59,7 @@ export class FriendsMode {
   constructor(ctx) {
     this.ctx = ctx;
     this.active = false;     // is the Friends tab showing?
-    this.view = 'loading';   // loading | error | login | code | username | ratings | home | game
+    this.view = 'loading';   // loading | error | login | code | browser | username | ratings | home | game
     this.data = null;        // what home() returned
     this.clockSkew = 0;      // server time minus this device's time
     this.openId = null;
@@ -52,7 +69,8 @@ export class FriendsMode {
     this.busy = false;       // some other action is on its way
     this.message = '';
     this.email = '';
-    this.pick = { friend: '', color: 'random', days: 3 };
+    this.pick = { friend: '', color: 'random', days: 3, type: 'live', tc: '10+0' };
+    this.rung = new Set();   // live games and challenges this device has already brought up
     this.board = 'daily';    // which rating the leaderboard shows
     this.unwatch = null;
     if (online.available) this.bind();
@@ -69,10 +87,20 @@ export class FriendsMode {
   /** Time ran out, and the other player hasn't chosen yet whether to pause the game or end it. */
   late(m) { return m.status === 'active' && !m.paused && this.left(m) < 0; }
   /** That choice is yours. */
-  choosing(m) { return this.late(m) && this.turnOf(m) !== this.myColor(m); }
-  needsMe(m) { return this.isMyTurn(m) || this.incoming(m) || this.choosing(m); }
+  choosing(m) { return this.late(m) && !isLive(m) && this.turnOf(m) !== this.myColor(m); }
+  needsMe(m) { return this.isMyTurn(m) || this.incoming(m) || this.choosing(m) || this.liveNow(m); }
+  /** A live game that is being played right now. */
+  liveNow(m) { return isLive(m) && m.status === 'active'; }
+  serverNow() { return Date.now() + this.clockSkew; }
+  /** What a player's clock shows in a live game, in ms. */
+  clockOf(m, color) {
+    const ms = color === 'w' ? m.white_ms : m.black_ms;
+    if (m.status === 'finished' && m.reason === 'time' && this.turnOf(m) === color) return 0;
+    if (m.status !== 'active' || this.turnOf(m) !== color) return Math.max(0, ms);
+    return Math.max(0, ms - (this.serverNow() - new Date(m.turn_started)));
+  }
   incoming(m) { return m.status === 'pending' && m.created_by !== this.me.id; }
-  left(m) { return new Date(m.deadline) - (Date.now() + this.clockSkew); }
+  left(m) { return new Date(m.deadline) - this.serverNow(); }
 
   /** Loads everything again. Quiet refreshes keep what's on screen if they fail. */
   async refresh({ quiet = false } = {}) {
@@ -82,12 +110,20 @@ export class FriendsMode {
         this.data = null;
         this.stopWatching();
         this.badge();
-        if (!['login', 'code'].includes(this.view)) this.show('login');
+        if (!['login', 'code', 'browser'].includes(this.view)) this.show('login');
+        // A sign-in button appears once its sign-in is switched on for the project.
+        online.loadProviders().then((changed) => changed && this.view === 'login' && this.show('login')).catch(() => {});
         return;
       }
       const data = await online.rpc('home');
       if (n !== this.refreshes) return;  // a newer refresh is on its way
       this.clockSkew = new Date(data.now) - Date.now();
+      // A live update can be ahead of this answer: don't step a game back a move.
+      for (const [i, m] of data.matches.entries()) {
+        const had = this.data?.matches.find((x) => x.id === m.id);
+        if (had && m.status === 'active' && had.status === 'active' && had.moves.length > m.moves.length && !this.reverting) data.matches[i] = had;
+      }
+      this.reverting = false;
       this.data = data;
       this.badge();
       this.syncStatue();
@@ -98,6 +134,7 @@ export class FriendsMode {
       this.sendCoachGames();
       if (!Object.keys(data.me.ratings).length || (quiet && this.view === 'ratings')) return this.show('ratings');
       if (await this.joinPending()) return;
+      if (this.ring()) return;
       this.showData();
     } catch (err) {
       console.warn(err);
@@ -117,7 +154,8 @@ export class FriendsMode {
     this.unwatch = () => {};
     let timer = null;
     try {
-      const stop = await online.watch(() => {
+      const stop = await online.watch((change) => {
+        this.patch(change?.new);
         clearTimeout(timer);
         timer = setTimeout(() => !this.sending && this.refresh({ quiet: true }), 150);
       });
@@ -126,6 +164,36 @@ export class FriendsMode {
       console.warn(err);  // tick() still checks every minute
       this.unwatch = null;
     }
+  }
+
+  /**
+   * A live update carries the game's new row, so a move shows up without asking
+   * the server again. The refresh that follows fills in the rest.
+   */
+  patch(row) {
+    const m = row?.id && this.data?.matches.find((x) => x.id === row.id);
+    if (!m || !Array.isArray(row.moves) || !isLive(m) || m.status !== 'active') return;
+    if (row.moves.length < m.moves.length || (this.sending && row.moves.length === m.moves.length)) return;  // old news
+    Object.assign(m, row);
+    this.badge();
+    if (this.view === 'game' && this.openId === m.id) this.syncGame();
+  }
+
+  /**
+   * A live game that has just started, or a live challenge that has just come in,
+   * is brought up wherever you are in the app: it can't wait. True if it opened one.
+   */
+  ring() {
+    const m = this.data?.me && this.data.matches.find((x) => isLive(x) && !this.rung.has(x.id) && (this.liveNow(x) || this.incoming(x)));
+    if (!m) return false;
+    this.rung.add(m.id);
+    if (this.openId === m.id && this.view === 'game') return false;
+    if (this.active) {
+      if (this.isTyping()) return false;
+      this.openGame(m.id);
+      return true;
+    }
+    return this.ctx.openLive(m.id);
   }
 
   stopWatching() {
@@ -179,7 +247,7 @@ export class FriendsMode {
     if (!this.me) return [];
     return this.data.matches.filter((m) => this.isMyTurn(m) || this.choosing(m)).map((m) => ({
       id: m.id, title: `Your move against ${this.opponent(m)}`,
-      note: m.paused ? 'Clock paused' : this.choosing(m) ? 'Their time ran out' : `${timeLeft(this.left(m))} left`,
+      note: isLive(m) ? 'Live game, the clock is running' : m.paused ? 'Clock paused' : this.choosing(m) ? 'Their time ran out' : `${timeLeft(this.left(m))} left`,
     }));
   }
 
@@ -266,6 +334,23 @@ export class FriendsMode {
     if (this.active && this.view !== 'login' && this.view !== 'code') this.refresh();
   }
 
+  /** The app started again after a trip to Google's or Apple's sign-in page. */
+  async finishSignIn(params) {
+    this.signingIn = true;  // enter() waits for this instead of showing the login form
+    this.view = 'loading';
+    try {
+      await online.finishSignIn(params);
+    } catch (err) {
+      console.warn(err);
+      this.message = err.message;
+      // Someone may still be logged in from before; refresh() shows the login form only if not.
+    }
+    this.signingIn = false;
+    await this.refresh();
+    this.showMessage();
+    online.keepNotifications().catch((err) => console.warn(err));
+  }
+
   async joinPending() {
     const code = localStorage.getItem(PENDING_JOIN);
     if (!code || !this.active) return false;
@@ -290,14 +375,17 @@ export class FriendsMode {
     document.body.classList.add('coach-board');  // room for the captured pieces
     $('evalbar').hidden = true;
     this.clock = setInterval(() => this.tick(), 20000);
+    this.liveClock = setInterval(() => this.liveTick(), 200);
     if (this.data?.me) this.showData();
-    else this.show(this.view === 'code' ? 'code' : 'loading');
-    if (this.view !== 'code') this.refresh({ quiet: true });
+    else this.show(['code', 'browser'].includes(this.view) ? this.view : 'loading');
+    if (!['code', 'browser'].includes(this.view) && !this.signingIn) this.refresh({ quiet: true });
   }
 
   leave() {
     this.active = false;
     clearInterval(this.clock);
+    clearInterval(this.liveClock);
+    this.renderClocks();
     this.ctx.heads.show(null);
     $('friends-panel').hidden = true;
     document.body.classList.remove('coach-board', 'no-game');
@@ -314,6 +402,52 @@ export class FriendsMode {
     if (this.view === 'game') this.update();
     this.ticks = (this.ticks || 0) + 1;
     if (this.data && this.ticks % 3 === 0 && !this.sending && !this.busy && !this.isTyping()) this.refresh({ quiet: true });
+    // The server couldn't be reached a moment ago: keep trying, so the games come back by themselves.
+    else if (this.view === 'error' && !this.data && online.remembered()) this.refresh();
+  }
+
+  /** Five times a second while the Friends tab is open: runs the clocks of a live game. */
+  liveTick() {
+    const g = this.view === 'game' && this.game;
+    if (!g || !this.liveNow(g)) return;
+    this.renderClocks();
+    const now = Date.now();
+    if (this.left(g) < 0) {
+      // A clock has run out. The server's own clock decides; ask until it has.
+      if (now - (this.claimed || 0) > 2000 && !this.sending) {
+        this.claimed = now;
+        this.update();
+        online.act('claim_time', { match: g.id }).then(() => this.refresh({ quiet: true })).catch((err) => console.warn(err));
+      }
+    } else if (!document.hidden && !this.sending && !this.busy && this.turnOf(g) !== this.myColor(g) && now - (this.asked || 0) > 5000
+      && now - new Date(g.turn_started) + this.clockSkew > 5000) {
+      // In case a live update went missing while waiting for their move.
+      this.asked = now;
+      this.refresh({ quiet: true });
+    }
+  }
+
+  /** The two clocks above the board, in live games. They're the same ones the coach uses. */
+  renderClocks() {
+    const g = this.active && this.view === 'game' && this.game;
+    const on = Boolean(g) && isLive(g) && g.status !== 'pending';
+    $('clocks').hidden = !on;
+    $('clock-pause').hidden = on;
+    document.body.classList.toggle('coach-clock', on);
+    $('clock-coach').querySelector('.who').textContent = on ? this.opponent(g) : 'Coach';
+    if (!on) return;
+    const mine = this.myColor(g);
+    const turn = g.status === 'active' ? this.turnOf(g) : null;
+    const low = lowTime(timeControl(g.tc));
+    for (const [id, color] of [['clock-me', mine], ['clock-coach', mine === 'w' ? 'b' : 'w']]) {
+      const el = $(id);
+      const ms = this.clockOf(g, color);
+      const text = formatClock(ms);
+      const time = el.querySelector('.time');
+      if (time.textContent !== text) time.textContent = text;
+      el.classList.toggle('active', color === turn);
+      el.classList.toggle('low', g.status === 'active' && ms <= low);
+    }
   }
 
   isTyping() {
@@ -356,6 +490,15 @@ export class FriendsMode {
     this.sending = true;
     this.ctx.board.setInteractive(false);
     this.ctx.playSound(m);
+    const clocks = { white_ms: g.white_ms, black_ms: g.black_ms, turn_started: g.turn_started, deadline: g.deadline };
+    if (isLive(g)) {
+      // Stop your clock at once; the server's answer has the exact times.
+      const key = this.myColor(g) === 'w' ? 'white_ms' : 'black_ms';
+      const now = this.serverNow();
+      g[key] = this.clockOf(g, this.myColor(g)) + g.inc_ms;
+      g.turn_started = new Date(now).toISOString();
+      g.deadline = new Date(now + (key === 'white_ms' ? g.black_ms : g.white_ms)).toISOString();
+    }
     g.moves = [...g.moves, uci(m)];
     this.redraw(m);
     this.update();
@@ -364,6 +507,8 @@ export class FriendsMode {
     } catch (err) {
       this.message = err.message;
       g.moves = g.moves.slice(0, ply);
+      Object.assign(g, clocks);
+      this.reverting = true;
       if (this.openId === g.id) this.shownMoves = -1;  // put the piece back
     }
     this.sending = false;
@@ -512,7 +657,7 @@ export class FriendsMode {
 
   update() {
     if (!this.active) return;
-    this.ctx.refreshVoice();
+    this.renderClocks();
     this.showHeads();
     if (this.view === 'game') this.ctx.board.setInteractive(this.myTurn());
     // Don't wipe out what someone is typing when a live update comes in.
@@ -546,6 +691,7 @@ export class FriendsMode {
         ? ['You’re invited to a game!', 'Log in or make an account to join. All you need is an email address.', 'turn']
         : ['Play against friends', 'Log in or make an account. It also saves your puzzle rating.', ''];
     }
+    if (this.view === 'browser') return ['Finish in your browser', 'Your browser opened so you can sign in. Come back here when you’re done.', 'turn'];
     if (this.view === 'code') return ['Check your email', `We sent a code to ${this.email}.`, 'turn'];
     if (this.view === 'username') return ['Pick a username', 'It’s the name your friends see and add you by.', 'turn'];
     if (this.view === 'ratings') return ['Your ratings', 'Put in what you’re rated now. You enter each one once, and your games move it up and down from there.', 'turn'];
@@ -556,8 +702,17 @@ export class FriendsMode {
     const g = this.game;
     const who = this.opponent(g);
     if (this.viewPly !== null) return ['Looking back', 'Tap a move, use the arrows, or go back to the game.', ''];
+    if (g.status === 'pending' && isLive(g)) {
+      return this.incoming(g) ? [`${who} wants to play live`, `${this.terms(g)} The game starts as soon as you accept.`, 'turn']
+        : [`Waiting for ${g.invite_code ? 'someone to open your link' : who}`, `${this.terms(g)} Stay here: the game starts as soon as they ${g.invite_code ? 'join' : 'accept'}. The ${g.invite_code ? 'link' : 'challenge'} works for ${LIVE_WAIT} minutes.`, ''];
+    }
     if (g.status === 'pending') return this.incoming(g) ? [`${who} challenged you`, this.terms(g), 'turn'] : [`Waiting for ${g.invite_code ? 'someone to open your link' : `${who} to accept`}`, this.terms(g), ''];
     if (g.status === 'finished') return this.resultText(g);
+    if (isLive(g)) {
+      if (this.left(g) < 0) return ['Time is up', 'Checking the clocks…', ''];
+      if (this.isMyTurn(g)) return ['Your move', `${this.chess.inCheck() ? 'You are in check! ' : ''}You play ${colorName(this.myColor(g))} against ${who}.`, 'turn'];
+      return [`${who}’s move`, 'Your clock keeps running if you leave the app.', ''];
+    }
     if (this.sending) return ['Sending your move…', `Against ${who}`, ''];
     if (this.choosing(g)) return [`${who} ran out of time`, `Pause the game to give them longer, or end it now. If you do nothing, it ends in ${timeLeft(this.left(g) + CHOICE_TIME)}.`, 'turn'];
     if (this.late(g)) return ['Your time ran out', `${who} can pause the game or end it. If they do nothing, it ends in ${timeLeft(this.left(g) + CHOICE_TIME)}.`, 'bad'];
@@ -572,6 +727,7 @@ export class FriendsMode {
   }
 
   terms(g) {
+    if (isLive(g)) return `You play ${colorName(this.myColor(g))}. ${describeControl(timeControl(g.tc))}`;
     return `You play ${colorName(this.myColor(g))}, with ${days(g.days_per_move)} for each move.`;
   }
 
@@ -591,12 +747,25 @@ export class FriendsMode {
   errorHtml() { return '<button class="btn primary wide" data-do="retry">Try again</button>'; }
 
   loginHtml() {
-    return `<form class="card" data-form="email">
+    const others = online.providers();
+    return `${others.length ? `<div class="card">
+      ${others.map((p) => `<button class="btn wide signin" type="button" data-do="sign-in" data-id="${p}">${SIGN_IN[p].logo}<span>Continue with ${SIGN_IN[p].name}</span></button>`).join('')}
+      <p class="note">Use the same email address as before and you keep your account, games and ratings.</p>
+    </div>
+    <p class="fr-or">or</p>` : ''}
+    <form class="card" data-form="email">
       <label for="fr-email">Email address</label>
       <input class="field" id="fr-email" type="email" autocomplete="email" inputmode="email" required value="${esc(this.email)}">
       <button class="btn primary wide">Email me a code</button>
       <p class="note">There’s no password. Your email is only used to log in, and other players never see it.</p>
     </form>`;
+  }
+
+  browserHtml() {
+    return `<div class="card">
+      <p class="note">Nothing opened, or you closed it? Start over and try again, or use a code by email.</p>
+      <button class="btn wide" type="button" data-do="other-email">Start over</button>
+    </div>`;
   }
 
   codeHtml() {
@@ -645,8 +814,10 @@ export class FriendsMode {
 
   gameRow(m) {
     let note;
-    if (m.status === 'pending') note = this.incoming(m) ? `Challenge: ${days(m.days_per_move)} a move` : m.invite_code ? 'Waiting for someone to join' : 'Waiting for them to accept';
+    const what = isLive(m) ? `live, ${timeControl(m.tc).name.toLowerCase()} ${m.tc}` : `${days(m.days_per_move)} a move`;
+    if (m.status === 'pending') note = this.incoming(m) ? `Challenge: ${what}` : `${m.invite_code ? 'Waiting for someone to join' : 'Waiting for them to accept'}${isLive(m) ? ' (live)' : ''}`;
     else if (m.status === 'finished') note = m.result === 'draw' ? 'Draw' : m.result === this.myColor(m) ? 'You won' : 'You lost';
+    else if (isLive(m)) note = `Live game going on, ${this.isMyTurn(m) ? 'your turn' : 'their turn'}`;
     else if (this.late(m)) note = this.choosing(m) ? 'Their time ran out. Pause or end the game' : 'Your time ran out';
     else if (m.paused) note = `${this.isMyTurn(m) ? 'Your turn' : 'Their turn'}, clock paused`;
     else note = `${this.isMyTurn(m) ? 'Your turn' : 'Their turn'}, ${timeLeft(this.left(m))} left`;
@@ -656,10 +827,11 @@ export class FriendsMode {
 
   homeHtml() {
     const { matches, friends, requests } = this.data;
-    const urgent = matches.filter((m) => this.needsMe(m)).sort((a, b) => new Date(a.deadline || 0) - new Date(b.deadline || 0));
+    const pick = this.pick;
+    const urgent = matches.filter((m) => this.needsMe(m)).sort((a, b) => isLive(b) - isLive(a) || new Date(a.deadline || 0) - new Date(b.deadline || 0));
+    const live = this.data.live && pick.type === 'live';
     const waiting = matches.filter((m) => m.status !== 'finished' && !urgent.includes(m));
     const done = matches.filter((m) => m.status === 'finished');
-    const pick = this.pick;
     if (!friends.some((f) => f.id === pick.friend)) pick.friend = '';
     const seg = (key, options) => `<div class="segmented" data-seg="${key}">${options.map(([v, label]) => `<button data-v="${v}" class="${String(pick[key]) === String(v) ? 'active' : ''}">${label}</button>`).join('')}</div>`;
     return `
@@ -676,12 +848,16 @@ export class FriendsMode {
         <h3>New game</h3>
         <select class="field" id="fr-opponent" aria-label="Opponent">
           <option value="">Anyone with an invite link</option>
-          ${friends.map((f) => `<option value="${esc(f.id)}" ${pick.friend === f.id ? 'selected' : ''}>${esc(f.username)}${f.ratings.daily ? ` (${f.ratings.daily.rating})` : ''}</option>`).join('')}
+          ${friends.map((f) => `<option value="${esc(f.id)}" ${pick.friend === f.id ? 'selected' : ''}>${esc(f.username)}</option>`).join('')}
         </select>
+        ${this.data.live ? `<h3>When</h3>${seg('type', [['live', 'Live, right now'], ['daily', 'Over days']])}` : ''}
         <h3>You play</h3>
         ${seg('color', [['w', 'White'], ['random', 'Random'], ['b', 'Black']])}
-        <h3>Time for each move</h3>
-        ${seg('days', [[1, '1 day'], [3, '3 days'], [7, '7 days']])}
+        ${live ? `<h3>Clock</h3>
+        <select class="field" id="fr-tc" aria-label="Clock">${CLOCKS.map((t) => `<option value="${t.id}" ${t.id === pick.tc ? 'selected' : ''}>${t.name} ${t.id}</option>`).join('')}</select>
+        <p class="note" id="fr-tc-note">${describeControl(timeControl(pick.tc))} You both need to be in the app. It counts toward your ${timeControl(pick.tc).name.toLowerCase()} rating.</p>`
+    : `<h3>Time for each move</h3>
+        ${seg('days', [[1, '1 day'], [3, '3 days'], [7, '7 days']])}`}
         <button class="btn primary wide" data-do="new-game">${pick.friend ? 'Send challenge' : 'Make invite link'}</button>
       </div>
       <form class="card" data-form="friend">
@@ -691,7 +867,7 @@ export class FriendsMode {
         <p class="note">Anyone who joins with your invite link becomes your friend too.</p>
       </form>
       <div class="card"><h3>Leaderboard</h3>
-        <select class="field" id="fr-board" aria-label="Type of game">${KINDS.map(([k, label]) => `<option value="${k}" ${k === this.board ? 'selected' : ''}>${label} (${k === 'daily' ? 'against friends' : 'against the coach'})</option>`).join('')}</select>
+        <select class="field" id="fr-board" aria-label="Type of game">${KINDS.map(([k, label]) => `<option value="${k}" ${k === this.board ? 'selected' : ''}>${label} (${k === 'daily' ? 'against friends, over days' : 'live games and the coach'})</option>`).join('')}</select>
         <div id="fr-leaders">${this.leaderboardHtml()}</div>
         <p class="note">${friends.length ? '' : 'Add a friend and they’ll show up here. '}Everyone enters their own starting ratings.</p>
       </div>
@@ -760,7 +936,7 @@ export class FriendsMode {
         <span>Move ${Math.ceil(this.viewPly / 2)} of ${Math.ceil(sans.length / 2)}</span>
         <button class="btn" data-do="next" aria-label="Next move">▶</button><button class="btn primary" data-do="now">Back to game</button></div>`}
       <div class="moves">${list}</div>
-      ${g.status === 'finished' && g.moves.length ? '<button class="btn wide" data-do="analyze">🔭 Analyze</button>' : ''}
+      ${g.status === 'finished' && g.moves.length ? '<button class="btn primary wide" data-do="review">Review game</button><button class="btn wide" data-do="analyze">🔭 Analyze</button>' : ''}
       <button class="btn wide" data-do="home">All games</button>
     </div>`;
   }
@@ -787,17 +963,27 @@ export class FriendsMode {
   actions = {
     retry: () => { this.show('loading'); return this.refresh(); },
     'other-email': () => this.show('login'),
+    'sign-in': async (provider) => {
+      if (await online.signInWith(provider)) this.show('browser');
+    },
     home: () => { this.openId = null; this.show('home'); return this.refresh({ quiet: true }); },
     'friend-yes': (id) => this.act('answer_friend', { request: id, accept: true }),
     'friend-no': (id) => this.act('answer_friend', { request: id, accept: false }),
     unfriend: async (id) => { await online.rpc('remove_friend', { friend: id }); await this.refresh({ quiet: true }); },
     'new-game': async () => {
-      const { friend, color, days: d } = this.pick;
-      if (friend) {
+      const { friend, color, days: d, tc } = this.pick;
+      const live = this.data.live && this.pick.type === 'live';
+      if (friend && live) {
+        const { match } = await online.act('live_challenge', { friend, color, tc });
+        this.rung.add(match);
+        await this.refresh({ quiet: true });
+        this.openGame(match);
+      } else if (friend) {
         await this.act('challenge', { friend, color, days: d });
         this.message = 'Challenge sent.';
       } else {
-        const { match } = await online.rpc('create_invite', { color, days: d });
+        const { match } = live ? await online.rpc('live_invite', { color, tc }) : await online.rpc('create_invite', { color, days: d });
+        this.rung.add(match);
         await this.refresh({ quiet: true });
         this.openGame(match);
       }
@@ -821,7 +1007,9 @@ export class FriendsMode {
     rematch: async () => {
       const g = this.game;
       const mine = this.myColor(g);
-      const { match } = await online.act('challenge', { friend: mine === 'w' ? g.black : g.white, color: mine === 'w' ? 'b' : 'w', days: g.days_per_move });
+      const other = { friend: mine === 'w' ? g.black : g.white, color: mine === 'w' ? 'b' : 'w' };
+      const { match } = isLive(g) ? await online.act('live_challenge', { ...other, tc: g.tc }) : await online.act('challenge', { ...other, days: g.days_per_move });
+      this.rung.add(match);
       await this.refresh({ quiet: true });
       this.openGame(match);
     },
@@ -829,6 +1017,7 @@ export class FriendsMode {
     next: () => this.showPly(this.shownPly() + 1),
     now: () => this.showPly(Infinity),
     analyze: () => this.ctx.analyze({ ...this.forAnalysis(this.game), me: this.myColor(this.game), ply: this.shownPly() }),
+    review: () => this.ctx.analyze({ ...this.forAnalysis(this.game), me: this.myColor(this.game), ply: 0, review: true }),
     logout: async () => { await online.logOut(); await this.loggedOut(); },
     delete: async () => { await online.rpc('delete_account'); this.ctx.accountDeleted(); await online.logOut(); await this.loggedOut(); },
   };
@@ -903,6 +1092,7 @@ export class FriendsMode {
         const key = seg.dataset.seg;
         this.pick[key] = key === 'days' ? Number(btn.dataset.v) : btn.dataset.v;
         for (const b of seg.children) b.classList.toggle('active', b === btn);
+        if (key === 'type') this.update();
         return;
       }
       if (!btn.dataset.do) return;
@@ -920,6 +1110,10 @@ export class FriendsMode {
       if (e.target.id === 'fr-opponent') {
         this.pick.friend = e.target.value;
         body.querySelector('[data-do="new-game"]').textContent = this.pick.friend ? 'Send challenge' : 'Make invite link';
+      }
+      if (e.target.id === 'fr-tc') {
+        this.pick.tc = e.target.value;
+        this.update();
       }
       if (e.target.id === 'fr-board') {
         this.board = e.target.value;

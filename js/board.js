@@ -132,6 +132,7 @@ export class Board {
     this.drawSides();
     this.el.classList.add('still');
     for (const [sq, el] of Object.entries(this.pieceEls)) this.placeEl(el, sq);
+    this.placeBadge();
     cancelAnimationFrame(this.stillFrame);
     this.stillFrame = requestAnimationFrame(() => { this.stillFrame = requestAnimationFrame(() => this.el.classList.remove('still')); });
   }
@@ -236,6 +237,7 @@ export class Board {
     this.orientation = color;
     this.layoutSquares();
     for (const [sq, el] of Object.entries(this.pieceEls)) this.placeEl(el, sq);
+    this.placeBadge();
     this.renderShapes();
   }
 
@@ -565,6 +567,38 @@ export class Board {
     });
   }
 
+  /**
+   * A bubble beside the piece on a square, saying something about its move: { sq, html, cls }, or null for none.
+   * It hangs at the piece's shoulder and opens toward the middle of the board.
+   */
+  setBadge(badge) {
+    const same = badge && this.badge && badge.sq === this.badge.sq && badge.html === this.badge.html && badge.cls === this.badge.cls;
+    this.badge = badge || null;
+    if (same && this.badgeEl?.isConnected) return this.placeBadge();
+    this.badgeEl?.remove();
+    this.badgeEl = null;
+    if (!badge) return;
+    const el = (this.badgeEl = document.createElement('div'));
+    el.className = `move-badge ${badge.cls || ''}`;
+    el.innerHTML = `<div class="bubble">${badge.html}</div>`;
+    this.el.appendChild(el);
+    this.placeBadge();
+  }
+
+  placeBadge() {
+    const el = this.badgeEl;
+    if (!el) return;
+    const [u, v] = this.cell(this.badge.sq);
+    const art = this.art();
+    const [x, y, s] = this.proj.project(...this.proj.nearer(u + 0.5, v + 0.5, art.foot - 0.5));
+    const cell = this.proj.cell * s;
+    // Up by the piece's shoulder: higher for pieces that stand.
+    const up = (this.view.tilt || this.view.standing ? 0.82 : 0.4) * cell;
+    const left = x > this.el.clientWidth * 0.6;
+    el.classList.toggle('left', left);
+    el.style.transform = `translate(${x + (left ? -0.3 : 0.3) * cell}px, ${Math.max(14, y - up)}px)`;
+  }
+
   setMarks(marks) {
     this.marks = { ...this.marks, ...marks };
     this.renderMarks();
@@ -719,8 +753,11 @@ export class Board {
     }
     if (!this.interactive || this.promoEl || (e.button !== undefined && e.button !== 0)) return;
     const isDest = (s) => Boolean(this.selected) && this.dests.includes(s);
-    const sq = this.pickSquare(e.clientX, e.clientY, (s) => isDest(s) || this.opts.destsFor(s).length > 0);
+    let sq = this.pickSquare(e.clientX, e.clientY, (s) => isDest(s) || this.opts.destsFor(s).length > 0);
     if (!sq) return;
+    // The picked piece's own head can cover a square it may go to (a king stepping straight ahead): the tap means that square.
+    const under = this.squareAt(e.clientX, e.clientY);
+    if (sq === this.selected && isDest(under)) sq = under;
     // Tap on a highlighted destination completes a tap-tap move.
     if (this.selected && this.dests.includes(sq)) {
       const from = this.selected;

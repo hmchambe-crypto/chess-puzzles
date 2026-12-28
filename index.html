@@ -2,20 +2,31 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <!-- What this page may load and talk to. A script slipped into the page (say, through a game brought in from
+       elsewhere) can't run, and nothing can be sent anywhere but the game server and the two sites games are imported from.
+       A feature that needs another site has to be added here. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; connect-src 'self' https://gjcrruybvcieqkjdzcmr.supabase.co wss://gjcrruybvcieqkjdzcmr.supabase.co https://api.chess.com https://lichess.org; object-src 'none'; frame-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Chess</title>
+  <title>Knight Sky</title>
   <meta name="description" content="Chess puzzles that teach, games against a coach or friends, and lessons from your own games. Works offline.">
+  <meta name="application-name" content="Knight Sky">
   <meta name="theme-color" content="#1f1d1b">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="Puzzles">
+  <meta name="apple-mobile-web-app-title" content="Knight Sky">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/favicon.png" type="image/png" sizes="64x64">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
+  <div class="update-bar" id="update-bar" role="status" hidden>
+    <div><strong>Update available</strong><span id="update-how"></span></div>
+    <a class="btn primary" id="update-get" target="_blank" rel="noopener">Download</a>
+    <button class="btn" id="update-later">Later</button>
+  </div>
+
   <header class="topbar">
     <img class="brand" src="icons/logo.png" alt="" width="52" height="52">
     <nav class="tabs" id="mode-tabs" role="tablist">
@@ -23,11 +34,13 @@
       <button role="tab" data-tab="practice">Practice</button>
       <button role="tab" data-tab="play">Play<span class="tab-badge" id="play-badge" hidden></span></button>
       <button role="tab" data-tab="sky">My sky</button>
+      <button role="tab" data-tab="progress">Progress</button>
     </nav>
     <div class="segmented" id="play-switch" role="group" aria-label="Who to play" hidden>
       <button data-mode="coach">Coach</button>
       <button data-mode="friends">Friends<span class="tab-badge" id="friends-badge" hidden></span></button>
       <button data-mode="analysis">Analyze</button>
+      <button data-mode="history">Games</button>
     </div>
     <div class="stats" id="puzzle-stats">
       <button class="stat" id="rating-btn" aria-label="Your puzzle rating. Tap to change it"><span class="stat-label">Rating</span><span class="stat-value" id="rating">1200</span></button>
@@ -48,6 +61,11 @@
         <div class="clock" id="clock-me" role="timer" aria-label="Your time"><span class="who">You</span><span class="time"></span></div>
         <button class="btn" id="clock-pause">Pause</button>
         <div class="clock" id="clock-coach" role="timer" aria-label="The coach's time"><span class="who">Coach</span><span class="time"></span></div>
+      </div>
+      <div class="clocks speed-hud" id="speed-hud" hidden>
+        <div class="clock"><span class="who">Solved</span><span class="time" id="sp-score">0</span></div>
+        <div class="sp-lives" id="sp-lives" role="img"></div>
+        <div class="clock" id="sp-clock" role="timer"><span class="who" id="sp-time-label">Time</span><span class="time" id="sp-time"></span></div>
       </div>
       <div class="board-row">
         <div class="evalbar" id="evalbar" hidden aria-label="Who is winning">
@@ -77,15 +95,6 @@
         <div class="status-title" id="status-title">Loading puzzles…</div>
         <div class="status-sub" id="status-sub"></div>
         <div class="opening" id="opening" hidden></div>
-      </div>
-
-      <div class="voice-bar" id="voice-bar" hidden>
-        <button class="btn mic" id="mic-btn" aria-label="Say a move">
-          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2Z"/></svg>
-          <span id="mic-label">Say a move</span>
-        </button>
-        <div class="voice-help" id="voice-help">Say the square, like “e4” or “knight f3”. With a keyboard, hold space while you talk.</div>
-        <div class="voice-choices" id="voice-choices"></div>
       </div>
 
       <div class="explore" id="explore" hidden>
@@ -134,6 +143,14 @@
       <div id="today-panel" hidden></div>
       <div id="practice-panel" hidden></div>
       <div id="sky-panel" hidden></div>
+      <div id="openings-panel" hidden></div>
+      <div id="line-panel" hidden></div>
+      <div id="endgames-panel" hidden></div>
+      <div id="endgame-panel" hidden></div>
+      <div id="progress-panel" hidden></div>
+      <div id="badges-panel" hidden></div>
+      <div id="leagues-panel" hidden></div>
+      <div id="import-panel" hidden></div>
 
       <div id="drill-panel" hidden>
         <div class="actions" id="drill-answers"></div>
@@ -146,6 +163,16 @@
 
       <div id="coach-panel" hidden>
         <div class="card lesson" id="coach-lesson" hidden></div>
+        <div class="card live" id="coach-live-card">
+          <div class="an-head"><h3>🎓 Live coach</h3><div class="an-head-btns"><button class="btn" id="live-mic" aria-pressed="false" hidden>🎙 Mic off</button><button class="btn" id="live-voice" aria-pressed="true" hidden>🔊 Voice on</button><button class="btn" id="live-toggle" aria-pressed="true" aria-label="Live coach">On</button></div></div>
+          <div class="live-says" id="live-says" aria-live="polite"></div>
+          <p class="note" id="live-rated" hidden>Practice game: with the live coach on, it won’t change your rating.</p>
+          <form class="ai-row" id="live-ask" hidden>
+            <input class="field" id="live-q" aria-label="Ask the coach anything" placeholder="Ask the coach about this position" autocomplete="off" maxlength="300" required>
+            <button class="btn primary" id="live-send">Ask</button>
+          </form>
+          <p class="note" id="live-note" hidden></p>
+        </div>
         <div class="card" id="coach-game" hidden>
           <div class="actions three">
             <button class="btn" id="coach-hint">Hint</button>
@@ -200,7 +227,9 @@
           <h3>Time</h3>
           <div class="times" id="coach-time"></div>
           <p class="note" id="coach-time-note"></p>
-          <label class="row"><span>Coach tips after each move</span><input type="checkbox" id="coach-tips"></label>
+          <label class="row"><span>🎓 Live coach</span><input type="checkbox" id="coach-live"></label>
+          <p class="note" id="coach-live-note"></p>
+          <label class="row"><span>Short tips after each move</span><input type="checkbox" id="coach-tips"></label>
           <button class="btn primary wide" id="coach-start">Start game</button>
         </div>
       </div>
@@ -227,9 +256,22 @@
             <button class="btn" id="an-flip" aria-label="Turn the board around">⇅</button>
           </div>
 
+          <div id="an-rev">
+            <div class="an-row an-big" id="an-big" hidden>
+              <button class="btn" id="an-big-prev" aria-label="Back to the big moment before"><span aria-hidden="true">⏪</span> Big moment</button>
+              <button class="btn" id="an-big-next" aria-label="On to the next big moment">Big moment <span aria-hidden="true">⏩</span></button>
+            </div>
+            <div class="card an-move" id="an-move" hidden></div>
+          </div>
+
           <div class="card" id="an-ask-card">
-            <div class="an-head"><h3>Ask the coach</h3><button class="btn" id="an-voice" aria-pressed="true">🔊 Voice on</button></div>
+            <div class="an-head"><h3>Ask the coach</h3><div class="an-head-btns"><button class="btn" id="an-mic" aria-pressed="false" hidden>🎙 Mic off</button><button class="btn" id="an-voice" aria-pressed="true">🔊 Voice on</button></div></div>
             <div class="an-ask" id="an-ask"></div>
+            <form class="ai-row" id="an-ai" hidden>
+              <input class="field" id="an-ai-q" aria-label="Ask the coach anything" placeholder="Ask anything about this position" autocomplete="off" maxlength="300" required>
+              <button class="btn primary" id="an-ai-send">Ask</button>
+            </form>
+            <p class="note" id="an-ai-note" hidden></p>
           </div>
 
           <div class="card">
@@ -237,11 +279,17 @@
             <div class="an-lines" id="an-lines"></div>
           </div>
 
+          <div class="card" id="an-masters-card">
+            <label class="row"><span>Show what masters play</span><input type="checkbox" id="an-masters-on"></label>
+            <div class="an-masters" id="an-masters"></div>
+          </div>
+
           <div class="card">
             <h3 id="an-title"></h3>
             <div class="moves" id="an-moves" aria-label="Moves"></div>
-            <button class="btn wide" id="an-check">Find the mistakes</button>
+            <button class="btn primary wide" id="an-check">Review this game</button>
             <div class="review" id="an-report" hidden></div>
+            <div class="an-puzzles" id="an-puzzles" hidden></div>
             <button class="btn wide" id="an-clear" hidden>Remove my tries</button>
             <button class="btn wide" id="an-other">Open another game</button>
           </div>
@@ -257,7 +305,8 @@
         <div id="an-picker" hidden>
           <button class="btn wide" id="an-close">Back to the board</button>
           <button class="btn primary wide" id="an-empty">New board, move anything</button>
-          <div class="card"><h3>Your games</h3><div class="an-list" id="an-games"></div></div>
+          <div class="card"><h3>Your games</h3><div class="an-list" id="an-games"></div>
+            <button class="btn wide" id="an-import" type="button">Bring games from Chess.com or Lichess</button></div>
           <form class="card" id="an-paste">
             <h3>Paste a game or position</h3>
             <textarea class="field" id="an-text" rows="3" aria-label="PGN or FEN" placeholder="PGN or FEN, from Chess.com, Lichess or anywhere" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
@@ -267,6 +316,8 @@
           <div class="card"><h3>Famous games</h3><div class="an-list" id="an-famous"></div></div>
         </div>
       </div>
+
+      <div id="history-panel" hidden></div>
 
       <div id="friends-panel" hidden>
         <p class="fr-message" id="fr-message" role="status" hidden></p>
@@ -299,6 +350,30 @@
         </div>
       </div>
 
+      <div id="speed-panel" hidden>
+        <div class="card" id="sp-play" hidden>
+          <div class="sp-trail" id="sp-trail" aria-label="Puzzles so far"></div>
+          <button class="btn wide" id="sp-stop">Stop</button>
+        </div>
+        <div class="card" id="sp-over" hidden>
+          <div class="sq-result"><div class="big" id="sp-over-score">0</div><div class="stat-label" id="sp-over-label"></div></div>
+          <div class="sp-trail" id="sp-list" aria-label="The puzzles of this run"></div>
+          <p class="note" id="sp-list-note"></p>
+          <button class="btn primary wide" id="sp-again">Play again</button>
+          <button class="btn wide" id="sp-other">Choose another</button>
+        </div>
+        <div class="card" id="sp-setup">
+          <h3>Against the clock</h3>
+          <div class="levels" id="sp-kinds"></div>
+          <button class="btn primary wide" id="sp-start">Start</button>
+          <div class="tip">
+            <p><b>How it works:</b> solve as many puzzles as you can. They start easy, and each one is a little harder than the last.</p>
+            <p>One wrong move ends a puzzle, and you see the move it wanted. The third miss ends the run.</p>
+            <p>The clock only runs while it’s your move. Runs don’t change your puzzle rating, and you can try the ones you missed again afterwards.</p>
+          </div>
+        </div>
+      </div>
+
       <div id="squares-panel" hidden>
         <div class="card" id="sq-play" hidden>
           <div class="sq-head">
@@ -308,10 +383,6 @@
           </div>
           <div class="timebar"><div id="sq-bar"></div></div>
           <div class="sq-options" id="sq-options"></div>
-          <button class="btn mic wide" id="sq-mic" hidden>
-            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2Z"/></svg>
-            Say it
-          </button>
           <div class="sq-result" id="sq-result" hidden></div>
           <button class="btn primary wide" id="sq-next" hidden>Next</button>
           <button class="btn wide" id="sq-stop">Stop</button>
@@ -400,10 +471,10 @@
       <div id="capture-settings">
         <div class="row"><span>Captures</span>
           <div class="segmented" id="capture-choice" role="group" aria-label="Captures">
-            <button data-value="ufo">UFO</button><button data-value="normal">Normal</button>
+            <button data-value="sun">Sun</button><button data-value="ufo">UFO</button><button data-value="normal">Normal</button>
           </div>
         </div>
-        <p class="note">With the UFO, an asteroid smashes the captured piece, and a flying saucer carries yours over to its square. On your turn, tap the board to skip it. It's quicker in games with a clock.</p>
+        <p class="note">Sun: a beam of sunlight burns the captured piece to ash, and yours hops over. The beam comes from the sun when it's on, and from off the screen when it isn't. UFO: an asteroid smashes the captured piece, and a flying saucer carries yours over. On your turn, tap the board to skip either. Both are quicker in games with a clock.</p>
       </div>
 
       <h3>Statue heads</h3>
@@ -424,20 +495,36 @@
       <div class="sound-list" id="sound-list" aria-label="Hear each sound"></div>
       <p class="note" id="sound-note">Tap a sound to hear it. Sounds also play in silent mode, and may pause music from other apps.</p>
 
-      <h3>Voice</h3>
-      <label class="row"><span>Show the “Say a move” button</span><input type="checkbox" id="voice-toggle"></label>
-      <p class="note" id="voice-note">Tap the mic and say where a piece should go, like “e4”, “knight f3” or “castle”. If two pieces can reach that square, you pick which one.</p>
+      <div id="ai-settings" hidden>
+        <h3>Coach AI</h3>
+        <p class="note">Connect your own OpenAI account to ask the coach anything on the Analyze screen. The chess facts still come from the engine; the AI only puts them into words.</p>
+        <form id="ai-off">
+          <div class="ai-row" id="ai-form-row">
+            <input class="field" id="ai-key" type="password" aria-label="OpenAI API key" placeholder="OpenAI API key (sk-…)" autocomplete="off" spellcheck="false" required>
+            <button class="btn primary" id="ai-connect">Connect</button>
+          </div>
+        </form>
+        <div id="ai-on" hidden>
+          <label class="row"><span>Model</span><select id="ai-model"></select></label>
+          <button class="btn wide" id="ai-disconnect">Disconnect</button>
+        </div>
+        <p class="note" id="ai-status" aria-live="polite"></p>
+        <p class="note">Your key is saved only on this computer and is sent only to OpenAI, who bill your account for each question. Set a monthly limit at platform.openai.com.</p>
+      </div>
 
       <h3>Progress</h3>
       <button class="btn danger" id="reset-btn">Reset rating and history</button>
 
+      <div id="usage-stats" hidden></div>
+
       <p class="credits">
         Puzzles from the <a href="https://database.lichess.org/#puzzles" target="_blank" rel="noopener">Lichess puzzle database</a> (CC0).
         Move rules by <a href="https://github.com/jhlywa/chess.js" target="_blank" rel="noopener">chess.js</a> (BSD-2).
-        The analysis board thinks with <a href="https://github.com/nmrugg/stockfish.js" target="_blank" rel="noopener">Stockfish</a> (GPL-3).
+        The analysis board thinks with <a href="https://github.com/official-stockfish/Stockfish" target="_blank" rel="noopener">Stockfish</a>, in the unchanged <a href="https://github.com/nmrugg/stockfish.js/tree/v19.0.2" target="_blank" rel="noopener">Stockfish.js 19.0.2</a> build (its source), under the <a href="js/vendor/stockfish-LICENSE.txt" target="_blank" rel="noopener">GNU General Public License, version 3</a>.
         Videos are packed with <a href="https://github.com/Vanilagy/mp4-muxer" target="_blank" rel="noopener">mp4-muxer</a> (MIT).
         <span id="piece-credit"></span>
       </p>
+      <p class="credits">To know how many people use the app, it counts each device that opens it once a day, using a random number. It doesn’t know who you are.</p>
     </div>
   </div>
 
@@ -509,6 +596,7 @@
   </div>
 
   <div class="toast" id="toast" role="status" hidden></div>
+  <button class="toast badge-toast" id="badge-toast" aria-live="polite" hidden></button>
 
   <script type="module" src="js/app.js"></script>
 </body>

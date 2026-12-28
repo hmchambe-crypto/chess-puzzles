@@ -1,0 +1,38 @@
+/* Chess basics (js/basics-mode.js). Loaded by that file, and uses the colors and cards of css/app.css. */
+#basics-panel, #lesson-panel { display: flex; flex-direction: column; gap: 12px; }
+#basics-panel[hidden], #lesson-panel[hidden] { display: none; }
+
+.bs-num {
+  flex: none !important; width: 30px; height: 30px; border-radius: 50%; display: grid !important; place-items: center;
+  font-weight: 700; font-size: 14px; color: var(--muted); box-shadow: inset 0 0 0 2px var(--muted);
+}
+.bs-num.done { background: var(--good); color: var(--on-good); box-shadow: none; }
+.bs-name { flex: 1; min-width: 0; display: grid; gap: 1px; }
+
+.bs-top { display: flex; align-items: center; gap: 10px; }
+.bs-top progress { flex: 1; min-width: 0; }
+.bs-top small { color: var(--muted); font-size: 13px; white-space: nowrap; }
+.bs-where { display: none; }
+.bs-says { display: grid; gap: 8px; min-height: 132px; align-content: start; }
+.bs-says p { margin: 0; line-height: 1.45; font-size: 17px; }
+.bs-says p.note { font-size: 14px; }
+.bs-says .bs-warn, .bs-says .bs-good { padding: 6px 10px; background: var(--bg); border-radius: 0 10px 10px 0; }
+.bs-says .bs-warn { border-left: 5px solid var(--minus); }
+.bs-says .bs-good { border-left: 5px solid var(--good); font-weight: 600; }
+.bs-options { display: grid; gap: 8px; }
+.bs-options .btn { text-align: left; }
+.bs-options .btn.right { background: var(--good); color: var(--on-good); opacity: 1; }
+.bs-options .btn.wrong { opacity: .55; text-decoration: line-through; }
+.bs-values { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.bs-values span { background: var(--bg); border-radius: 8px; padding: 2px 9px; white-space: nowrap; }
+.bs-end .lesson-title { font-size: 18px; }
+
+@media (orientation: portrait) and (max-width: 560px) {
+  #basics-panel, #lesson-panel { gap: 8px; }
+  /* A lesson: the words and the buttons stay on the screen with the board. */
+  body[data-mode="lesson"] .board-area { --below: 310px; }
+  body[data-mode="lesson"] .status { display: none; }  /* the lesson's name moves next to the step count */
+  .bs-where { display: inline; }
+  .bs-says { min-height: 96px; }
+  .bs-says p { font-size: 16px; line-height: 1.35; }
+}
