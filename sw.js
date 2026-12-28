@@ -31,6 +31,7 @@ const SHELL = [
   'js/daily.js',
   'js/live-coach.js',
   'js/desktop-update.js',
+  'js/usage.js',
   'js/drills.js',
   'js/explain.js',
   'js/explorer.js',
