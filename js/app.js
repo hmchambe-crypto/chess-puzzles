@@ -5,7 +5,7 @@ import * as themes from './themes.js';
 import { moonPhase } from './moon.js';
 import * as store from './store.js';
 import { Progress, MIN_RATING, clampRating } from './progress.js';
-import { loadPuzzles, pickPuzzle, pickForSkill, ratingChange } from './puzzles.js';
+import { loadPuzzles, allPuzzles, pickPuzzle, pickForSkill, ratingChange } from './puzzles.js';
 import { Learn } from './learn.js';
 import { explain, skillOf } from './skills.js';
 import * as sessions from './session.js';
@@ -25,6 +25,8 @@ import { CoachMode } from './coach.js';
 import { loadOpenings } from './openings.js';
 import { SquaresMode } from './squares.js';
 import { AheadMode, loadAhead } from './ahead.js';
+import { SpeedMode } from './speed.js';
+import { dailyPuzzle, dailyDone, dailyStreak, dateWords, todayKey } from './daily.js';
 import { OpeningMode, dueLines, leftLineHtml } from './opening-mode.js';
 import { openingById, replies } from './study.js';
 import { BasicsMode } from './basics-mode.js';
@@ -54,7 +56,7 @@ let run = 0;           // goes up on every start or reset, so older timers know 
 let busy = false;      // opponent or solution moves are playing
 let autoNextTimer = null;
 let playerColor = 'w';
-let mode = 'today';    // 'today' | 'practice' | 'puzzles' | 'drill' | 'squares' | 'ahead' | 'openings' | 'line' | 'basics' | 'lesson' | 'coach' | 'friends' | 'analysis' | 'sky' | 'progress' | 'badges' | 'leagues' | 'import'
+let mode = 'today';    // 'today' | 'practice' | 'puzzles' | 'drill' | 'squares' | 'ahead' | 'speed' | 'openings' | 'line' | 'basics' | 'lesson' | 'coach' | 'friends' | 'analysis' | 'sky' | 'progress' | 'badges' | 'leagues' | 'import'
 
 let session = null;    // the practice going on (js/session.js), or null when playing freely
 let freePlay = {};      // where the sun is while playing puzzles freely (see stepSun)
@@ -77,6 +79,7 @@ const realBoard = new SunbeamBoard($('board'), {
   destsFor: (sq) => {
     if (explorer.on) return explorer.destsFor(sq);
     if (mode === 'line') return openings.destsFor(sq);
+    if (mode === 'speed') return speed.destsFor(sq);
     if (mode === 'lesson') return basics.destsFor(sq);
     if (gameMode()) return gameMode().destsFor(sq);
     if (!onPuzzle() || !puzzle || finished || busy) return [];
@@ -87,6 +90,7 @@ const realBoard = new SunbeamBoard($('board'), {
   onMove: (from, to) => {
     if (explorer.on) explorer.onMove(from, to);
     else if (mode === 'line') openings.onMove(from, to);
+    else if (mode === 'speed') speed.onMove(from, to);
     else if (mode === 'lesson') basics.onMove(from, to);
     else if (gameMode()) gameMode().onMove(from, to);
     else if (onPuzzle()) onUserMove(from, to);
@@ -100,7 +104,7 @@ const realBoard = new SunbeamBoard($('board'), {
   },
   tapPiece: (sq) => mode === 'ahead' && ahead.stands(sq),
   // The show for captures (the sun's beam, or the UFO): quicker while a clock runs, and it makes its own sounds.
-  hurry: () => mode === 'coach' && coach.timed(),
+  hurry: () => (mode === 'coach' && coach.timed()) || mode === 'speed',
   onCapture: (event, info) => playUfo(state.settings.sound, event, info),
 });
 
@@ -192,6 +196,13 @@ const ctx = {
     if (mode === 'coach') coach.renderSetup();
     else if (mode === 'today' && puzzlesReady) renderToday();  // games with friends waiting for a move
     else if (mode === 'progress') renderProgress();
+  },
+  // A live game against a friend has started, or a friend asks for one. A game on the coach's clock isn't interrupted.
+  openLive: (id) => {
+    if (mode === 'coach' && coach.timed()) return false;
+    friends.openLink({ game: id });
+    setMode('friends');
+    return true;
   },
   accountDeleted: () => { progress.forgetAccount(); learn.forgetAccount(); },
   iconUrl: (code) => themes.iconUrl(state.settings.pieces, code),
@@ -324,6 +335,7 @@ const pastGames = new HistoryMode(ctx);
 const explorer = new Explorer({ board: realBoard, playSound: moveSound });
 const drills = new DrillMode({ ...ctx, explorer });
 const ahead = new AheadMode({ ...ctx, explorer });
+const speed = new SpeedMode({ ...ctx, puzzles: allPuzzles, review: (p) => startSession(sessions.reviewSession(p, 'speed')) });
 const openings = new OpeningMode({
   ...ctx,
   gameRating,
@@ -554,6 +566,7 @@ async function startPuzzle(p, { rated = true } = {}) {
 function prompt() {
   const find = `Find the best move for ${colorName(playerColor)}.`;
   if (puzzle.own) return `From your game against ${puzzle.own.vs}. ${find}`;
+  if (puzzle.daily) return `${puzzle.daily === todayKey() ? 'Today’s puzzle' : `The puzzle of ${dateWords(puzzle.daily)}`}, the same for everyone. ${find}`;
   return puzzleRated ? find : `You missed this one before. ${find}`;
 }
 
@@ -657,6 +670,7 @@ function lastMove() {
 function grade(result) {
   graded = true;
   levelUp(skillOf(puzzle), learn.puzzleDone(puzzle, result));
+  if (puzzle.daily) dailyDone(learn, puzzle.daily, result);
   stepDone(result !== 'loss');
   if (!puzzleRated) return 0;
   const delta = ratingChange(state, puzzle, result);
@@ -678,7 +692,7 @@ function finish(solved) {
   if (replay) {
     setStatus(solved ? 'Solved again' : 'Solution shown', "Your rating didn't change.", solved ? 'good' : '');
   } else if (!puzzleRated) {
-    setStatus(solved ? (delta === null || usedHint ? 'Solved in the end' : 'Solved!') : 'Solution shown', 'This one doesn’t change your rating.', solved ? 'good' : 'bad');
+    setStatus(solved ? (delta === null || usedHint ? 'Solved in the end' : 'Solved!') : 'Solution shown', puzzle.daily ? dailyNote() : 'This one doesn’t change your rating.', solved ? 'good' : 'bad');
   } else if (solved && delta !== null) {
     const sign = delta > 0 ? '+' : '';
     setStatus(usedHint ? 'Solved with a hint' : 'Solved!', `Rating ${sign}${delta} · ${state.streak} in a row`, 'good');
@@ -695,6 +709,12 @@ function finish(solved) {
   if (state.settings.autoNext && solved && !replay) {
     autoNextTimer = setTimeout(nextPuzzle, 1500 + realBoard.showLeft());
   }
+}
+
+/** Under a finished daily puzzle: how many days in a row it has been played. */
+function dailyNote() {
+  const days = dailyStreak(learn);
+  return `The daily puzzle doesn’t change your rating.${days > 1 ? ` ${days} days in a row.` : ''}`;
 }
 
 /** A finished puzzle can be stepped through, and other moves tried in it. */
@@ -847,7 +867,7 @@ function endSession({ stopped = false } = {}) {
   session = null;
   stepBusy = false;
   if (kind === 'today') return setMode('today');
-  if (data.i && !['coach', 'friends', 'analysis'].includes(home)) {
+  if (data.i && kind !== 'daily' && !['coach', 'friends', 'analysis'].includes(home)) {
     const squares = data.steps[0].k === 'squares';
     practice.note = { title, text: squares ? 'Round done.' : `${data.right} of ${data.i} right.`, again: stopped ? null : id };
   }
@@ -952,9 +972,29 @@ function renderProgress() {
   noteRatings();
   const sums = Object.entries(state.imports || {}).filter(([site]) => SITES[site]);
   ratingShown = report.renderProgress({
-    learn, state, kind: ratingShown, extra: ratingLines(state.imports), badges: leagues.cardHtml() + badges.cardHtml(),
+    learn, state, kind: ratingShown, play: gameStats, extra: ratingLines(state.imports), badges: leagues.cardHtml() + badges.cardHtml(),
     imported: sums.map(([site, sum]) => `${SITES[site].name}: ${sum.count.toLocaleString()} game${sum.count === 1 ? '' : 's'}`).join(' · '),
   });
+}
+
+/** The games behind "Your games" on the Progress page: null until they've been fetched, and which kind is counted. */
+const gameStats = { games: null, src: '' };
+
+/** The player's own finished games, as game store records (see js/play-stats.js). */
+async function statGames() {
+  // The game store has every finished game, also the ones brought over from Chess.com or Lichess.
+  const all = new Map((await gameStore.listGames().catch(() => [])).map((g) => [g.id, g]));
+  // Games the store may not have yet: finished on another device, or before the store existed.
+  for (const g of [...(state.library || []), ...friends.finished()]) {
+    if (g.result && !all.has(g.id)) all.set(g.id, { ...g, src: g.src || (g.vs === 'the coach' ? 'coach' : 'friend') });
+  }
+  return [...all.values()];
+}
+
+async function loadPlay() {
+  await loadOpenings();  // openings are named from the moves
+  gameStats.games = await statGames().catch((err) => { console.warn('Could not read the games', err); return []; });
+  if (mode === 'progress') renderProgress();
 }
 
 /** What the buttons on these pages do, by their data-act. */
@@ -967,6 +1007,11 @@ const act = {
   owns: () => startSession(sessions.ownSession(learn.fromGames().map((b) => b.p), 'practice')),
   squares: () => { session = null; setMode('squares'); },
   ahead: () => { session = null; setMode('ahead'); },
+  speed: (id) => { session = null; speed.choose(id); setMode('speed'); },
+  daily: (date) => {
+    const p = dailyPuzzle(date || undefined);
+    if (p) startSession(sessions.dailySession(p, mode === 'practice' ? 'practice' : 'today', date && date !== todayKey() ? `Daily puzzle, ${dateWords(date)}` : undefined));
+  },
   openings: () => { session = null; openings.show(null); setMode('openings'); },
   basics: () => { session = null; setMode('basics'); },
   opening: (id) => { session = null; openings.show(id); setMode('openings'); },
@@ -996,6 +1041,8 @@ function bindPages() {
   $('progress-panel').addEventListener('click', (e) => {
     const pick = e.target.closest('[data-rating]');
     if (pick) { ratingShown = pick.dataset.rating; renderProgress(); }
+    const src = e.target.closest('[data-src]');
+    if (src) { gameStats.src = src.dataset.src; renderProgress(); }
   });
   $('progress-panel').addEventListener('change', (e) => {
     if (e.target.id !== 'goal-input') return;
@@ -1346,6 +1393,7 @@ const PAGES = {
     squares.enter();
   }, leave: () => squares.leave() },
   ahead: { tab: null, enter: () => ahead.enter(), leave: () => ahead.leave() },
+  speed: { tab: null, enter: () => speed.enter(), leave: () => speed.leave() },
   openings: { tab: 'practice', enter: () => openings.enterPage(), leave: () => openings.leavePage() },
   line: { tab: null, enter: () => openings.enterLine(), leave: () => openings.leaveLine() },
   basics: { tab: 'practice', enter: () => basics.enterPage(), leave: () => basics.leavePage() },
@@ -1355,7 +1403,7 @@ const PAGES = {
   analysis: { tab: 'play', enter: () => analysis.enter(), leave: () => analysis.leave() },
   history: { tab: 'play', enter: () => pastGames.enter(), leave: () => pastGames.leave() },
   sky: { tab: 'sky', enter: () => { $('sky-panel').hidden = false; renderSky(); showStatus('My sky', '', ''); }, leave: () => { $('sky-panel').hidden = true; } },
-  progress: { tab: 'progress', enter: () => { $('progress-panel').hidden = false; renderProgress(); showStatus('Progress', '', ''); }, leave: () => { $('progress-panel').hidden = true; } },
+  progress: { tab: 'progress', enter: () => { $('progress-panel').hidden = false; renderProgress(); loadPlay(); showStatus('Progress', '', ''); }, leave: () => { $('progress-panel').hidden = true; } },
   leagues: { tab: 'progress', enter: () => { $('leagues-panel').hidden = false; leagues.render(); showStatus('Leagues', '', ''); }, leave: () => { $('leagues-panel').hidden = true; } },
   badges: { tab: 'progress', enter: () => { $('badges-panel').hidden = false; badges.render(); showStatus('Badges', '', ''); }, leave: () => { $('badges-panel').hidden = true; } },
   import: { tab: 'progress', enter: () => importPage.enter(), leave: () => importPage.leave() },
@@ -1366,7 +1414,7 @@ const NO_BOARD = ['practice', 'openings', 'basics', 'history'];
 /** The tab that is lit: for a puzzle or drill, the one it was started from. */
 function tabOf(m) {
   const home = session?.home;
-  return PAGES[m].tab || (home ? PAGES[home].tab : 'practice');
+  return PAGES[m].tab || (home && PAGES[home].tab) || 'practice';
 }
 
 function setMode(next) {
