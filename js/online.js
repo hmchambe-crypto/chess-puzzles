@@ -127,8 +127,11 @@ const base64url = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, 
  * page is left, and the app starts again when they come back. The desktop app opens the computer's
  * browser instead (Google refuses to sign people in inside an app's own window) and stays open;
  * then this returns true.
+ *
+ * With `link`, the Google or Apple login is added to the account that is logged in now, whatever
+ * its email address (Apple can hide the real one). Needs "manual linking" switched on for the project.
  */
-export async function signInWith(provider) {
+export async function signInWith(provider, { link = false } = {}) {
   if (!PROVIDERS.includes(provider)) throw new Error('That sign-in is not set up.');
   const verifier = base64url(crypto.getRandomValues(new Uint8Array(48)));
   const challenge = base64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))));
@@ -140,15 +143,41 @@ export async function signInWith(provider) {
     back.searchParams.set('to', 'desktop');
     back.searchParams.set('port', await window.desktop.signIn());
   }
-  const url = new URL(`${ONLINE.url}/auth/v1/authorize`);
+  let url = new URL(`${ONLINE.url}/auth/v1/${link ? 'user/identities/authorize' : 'authorize'}`);
   url.search = new URLSearchParams({ provider, redirect_to: back.href, code_challenge: challenge, code_challenge_method: 's256' });
-  localStorage.setItem(SIGNIN_KEY, JSON.stringify({ verifier, at: Date.now() }));
+  if (link) url = await linkPage(url, provider);
+  localStorage.setItem(SIGNIN_KEY, JSON.stringify({ verifier, at: Date.now(), link: link ? provider : undefined }));
   if (window.desktop) {
     window.open(url.href);
     return true;
   }
   location.assign(url.href);
   return false;
+}
+
+const NAMES = { google: 'Google', apple: 'Apple' };
+
+/** Asks the server, as the logged-in player, for the page where the other login is added. */
+async function linkPage(url, provider) {
+  const s = await session();
+  if (!s) throw new Error('Log in first.');
+  url.searchParams.set('skip_http_redirect', 'true');
+  let res;
+  try {
+    res = await fetch(url, { headers: { apikey: ONLINE.key, Authorization: `Bearer ${s.access_token}` } });
+  } catch (err) {
+    throw friendly(err);
+  }
+  const body = await res.json().catch(() => ({}));
+  if (res.ok && body.url) return new URL(body.url);
+  if (body.error_code === 'manual_linking_disabled' || /manual linking/i.test(body.msg || '')) throw new Error(`Connecting ${NAMES[provider]} to an account isn’t switched on yet.`);
+  throw new Error(`Couldn’t connect ${NAMES[provider]}. Try again.`);
+}
+
+/** The ways the logged-in player can sign in to this account, such as ['email', 'google']. */
+export async function linked() {
+  const user = (await session())?.user;
+  return [...new Set((user?.identities || []).map((i) => i.provider).concat(user?.app_metadata?.providers || []))];
 }
 
 /**
@@ -160,7 +189,7 @@ export function desktopHandoff(params) {
   const port = Number(params.get('port'));
   if (!Number.isInteger(port) || port < 1024 || port > 65535) return null;
   const to = new URL(`http://127.0.0.1:${port}/`);
-  for (const key of ['code', 'error', 'error_description']) if (params.has(key)) to.searchParams.set(key, params.get(key));
+  for (const key of ['code', 'error', 'error_code', 'error_description']) if (params.has(key)) to.searchParams.set(key, params.get(key));
   return to.href;
 }
 
@@ -175,7 +204,12 @@ export async function finishSignIn(params) {
   try { started = JSON.parse(localStorage.getItem(SIGNIN_KEY)); } catch { /* treated as too old */ }
   localStorage.removeItem(SIGNIN_KEY);
   const code = params.get('code');
+  const linking = NAMES[started?.link];
   if (!code) {
+    if (linking && (params.get('error_code') === 'identity_already_exists' || /already linked/i.test(params.get('error_description') || ''))) {
+      throw new Error(`That ${linking} login already has its own account here, so it can’t be connected to this one yet. Log out, sign in with ${linking}, and delete that account. Then log back in here and connect ${linking} again.`);
+    }
+    if (linking) throw new Error(`Couldn’t connect ${linking}. Nothing changed in your account. Try again.`);
     if (params.get('error') === 'access_denied') throw new Error('You left before signing in. Try again when you’re ready.');
     throw new Error(`Signing in didn’t work: ${params.get('error_description') || 'no reason was given'}. Try again, or use a code by email.`);
   }
@@ -193,12 +227,13 @@ export async function finishSignIn(params) {
   const body = await res.json().catch(() => ({}));
   if (!res.ok || !body.access_token) {
     // The same code can arrive twice (an iPhone sometimes loads the page again). The first one already signed in.
-    if (await userId().catch(() => null)) return;
-    throw new Error('Signing in didn’t work. Try again, or use a code by email.');
+    if (!linking && await userId().catch(() => null)) return;
+    throw new Error(linking ? `Couldn’t connect ${linking}. Nothing changed in your account. Try again.` : 'Signing in didn’t work. Try again, or use a code by email.');
   }
   const c = await client();
   const { error } = await c.auth.setSession({ access_token: body.access_token, refresh_token: body.refresh_token });
   if (error) throw friendly(error);
+  return linking ? `${linking} is connected. You can sign in to this account with it from now on.` : '';
 }
 
 // ---------- Games and friends ----------

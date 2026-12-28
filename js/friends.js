@@ -115,7 +115,13 @@ export class FriendsMode {
         online.loadProviders().then((changed) => changed && this.view === 'login' && this.show('login')).catch(() => {});
         return;
       }
-      const data = await online.rpc('home');
+      const [data, linked] = await Promise.all([online.rpc('home'), online.linked()]);
+      this.linked = linked;
+      if (!this.askedProviders) {
+        // Which of Google and Apple can be connected to this account.
+        this.askedProviders = true;
+        online.loadProviders().then((changed) => changed && this.view === 'home' && this.show('home')).catch(() => {});
+      }
       if (n !== this.refreshes) return;  // a newer refresh is on its way
       this.clockSkew = new Date(data.now) - Date.now();
       // A live update can be ahead of this answer: don't step a game back a move.
@@ -338,8 +344,9 @@ export class FriendsMode {
   async finishSignIn(params) {
     this.signingIn = true;  // enter() waits for this instead of showing the login form
     this.view = 'loading';
+    let done = '';
     try {
-      await online.finishSignIn(params);
+      done = await online.finishSignIn(params);
     } catch (err) {
       console.warn(err);
       this.message = err.message;
@@ -347,6 +354,7 @@ export class FriendsMode {
     }
     this.signingIn = false;
     await this.refresh();
+    this.message ||= done || '';
     this.showMessage();
     online.keepNotifications().catch((err) => console.warn(err));
   }
@@ -784,7 +792,28 @@ export class FriendsMode {
       <input class="field" id="fr-name" autocomplete="off" autocapitalize="off" spellcheck="false" pattern="[A-Za-z0-9_]{3,16}" maxlength="16" required>
       <button class="btn primary wide">Save</button>
       <p class="note">Use 3 to 16 letters, numbers or underscores.</p>
-    </form>`;
+    </form>${this.newByOther() ? `<div class="card">
+      <h3>Played here before?</h3>
+      <p class="note">This is a new, empty account. If you already had one, ${this.newByOther()} gave a different email address than your old login. To keep your old account: delete this new one, log in the way you used to, and connect ${this.newByOther()} under “Your account”.</p>
+      <button class="btn wide" type="button" data-do="delete" data-arm="Tap again to delete">Delete this new account</button>
+    </div>` : ''}`;
+  }
+
+  /** "Google" or "Apple" if this account can only be signed in to that way, which is how a second account gets made by accident. */
+  newByOther() {
+    const ways = this.linked || [];
+    return ways.length === 1 && SIGN_IN[ways[0]] ? SIGN_IN[ways[0]].name : '';
+  }
+
+  /** Buttons to add Google or Apple to this account, and which are connected already. */
+  connectHtml() {
+    const ways = this.linked || [];
+    const all = online.providers();
+    if (!all.length) return '';
+    const on = all.filter((p) => ways.includes(p)), off = all.filter((p) => !ways.includes(p));
+    return `${on.length ? `<p class="note">✓ Connected: ${on.map((p) => SIGN_IN[p].name).join(' and ')}. You can sign in to this account with ${on.length > 1 ? 'either' : 'it'}.</p>` : ''}
+      ${off.map((p) => `<button class="btn wide signin" type="button" data-do="connect" data-id="${p}">${SIGN_IN[p].logo}<span>Connect ${SIGN_IN[p].name}</span></button>`).join('')}
+      ${off.length ? `<p class="note">Connect a login to sign in to this account with it, even if it uses a different email address. Your games, friends and ratings stay.</p>` : ''}`;
   }
 
   /** Types of game without a rating yet. */
@@ -877,6 +906,7 @@ export class FriendsMode {
         <div id="fr-notify"></div>
         <form data-form="join" class="fr-inline"><input class="field" id="fr-join" aria-label="Invite code" placeholder="Have an invite code?" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="10" required><button class="btn">Join</button></form>
         ${friends.length ? `<details><summary>Remove a friend</summary>${friends.map((f) => `<div class="fr-req"><b>${esc(f.username)}</b><button class="btn" data-do="unfriend" data-id="${esc(f.id)}" data-arm="Tap again">Remove</button></div>`).join('')}</details>` : ''}
+        ${this.connectHtml()}
         <div class="actions"><button class="btn" data-do="logout">Log out</button><button class="btn" data-do="delete" data-arm="Tap again to delete">Delete account</button></div>
       </div>`;
   }
@@ -965,6 +995,9 @@ export class FriendsMode {
     'other-email': () => this.show('login'),
     'sign-in': async (provider) => {
       if (await online.signInWith(provider)) this.show('browser');
+    },
+    connect: async (provider) => {
+      if (await online.signInWith(provider, { link: true })) this.message = 'Your browser opened so you can connect it. Come back here when you’re done.';
     },
     home: () => { this.openId = null; this.show('home'); return this.refresh({ quiet: true }); },
     'friend-yes': (id) => this.act('answer_friend', { request: id, accept: true }),
