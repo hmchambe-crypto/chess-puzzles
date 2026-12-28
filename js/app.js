@@ -12,6 +12,7 @@ import * as sessions from './session.js';
 import * as pages from './pages.js';
 import * as report from './report.js';
 import { Badges } from './badges.js';
+import { Leagues } from './leagues.js';
 import * as gameStore from './game-store.js';
 import { ImportPage } from './import-page.js';
 import { SITES, ratingLines, importedRating } from './importer.js';
@@ -55,7 +56,7 @@ let run = 0;           // goes up on every start or reset, so older timers know 
 let busy = false;      // opponent or solution moves are playing
 let autoNextTimer = null;
 let playerColor = 'w';
-let mode = 'today';    // 'today' | 'practice' | 'puzzles' | 'drill' | 'squares' | 'ahead' | 'speed' | 'openings' | 'line' | 'basics' | 'lesson' | 'coach' | 'friends' | 'analysis' | 'sky' | 'progress' | 'badges' | 'import'
+let mode = 'today';    // 'today' | 'practice' | 'puzzles' | 'drill' | 'squares' | 'ahead' | 'speed' | 'openings' | 'line' | 'basics' | 'lesson' | 'coach' | 'friends' | 'analysis' | 'sky' | 'progress' | 'badges' | 'leagues' | 'import'
 
 let session = null;    // the practice going on (js/session.js), or null when playing freely
 let freePlay = {};      // where the sun is while playing puzzles freely (see stepSun)
@@ -317,6 +318,8 @@ function gameRating() {
 const coach = new CoachMode(ctx);
 const squares = new SquaresMode(ctx);
 const friends = new FriendsMode(ctx);
+
+const leagues = new Leagues({ learn });
 
 badges = new Badges({
   learn,
@@ -969,7 +972,7 @@ function renderProgress() {
   noteRatings();
   const sums = Object.entries(state.imports || {}).filter(([site]) => SITES[site]);
   ratingShown = report.renderProgress({
-    learn, state, kind: ratingShown, play: gameStats, extra: ratingLines(state.imports), badges: badges.cardHtml(),
+    learn, state, kind: ratingShown, play: gameStats, extra: ratingLines(state.imports), badges: leagues.cardHtml() + badges.cardHtml(),
     imported: sums.map(([site, sum]) => `${SITES[site].name}: ${sum.count.toLocaleString()} game${sum.count === 1 ? '' : 's'}`).join(' · '),
   });
 }
@@ -1015,6 +1018,7 @@ const act = {
   weak: (id) => { practice.shown = practice.shown === id ? '' : id; renderPractice(); },
   star: (id) => { skyShown = skyShown === id ? null : id; renderSky(); },
   badges: () => setMode('badges'),
+  leagues: () => setMode('leagues'),
   progress: () => setMode('progress'),
   'coach-game': () => setMode('coach'),
   import: () => { session = null; setMode('import'); },
@@ -1022,7 +1026,7 @@ const act = {
 };
 
 function bindPages() {
-  for (const id of ['today-panel', 'practice-panel', 'sky-panel', 'progress-panel', 'badges-panel']) {
+  for (const id of ['today-panel', 'practice-panel', 'sky-panel', 'progress-panel', 'badges-panel', 'leagues-panel']) {
     $(id).addEventListener('click', (e) => {
       const btn = e.target.closest('[data-act]');
       if (btn) act[btn.dataset.act](btn.dataset.id);
@@ -1400,6 +1404,7 @@ const PAGES = {
   history: { tab: 'play', enter: () => pastGames.enter(), leave: () => pastGames.leave() },
   sky: { tab: 'sky', enter: () => { $('sky-panel').hidden = false; renderSky(); showStatus('My sky', '', ''); }, leave: () => { $('sky-panel').hidden = true; } },
   progress: { tab: 'progress', enter: () => { $('progress-panel').hidden = false; renderProgress(); loadPlay(); showStatus('Progress', '', ''); }, leave: () => { $('progress-panel').hidden = true; } },
+  leagues: { tab: 'progress', enter: () => { $('leagues-panel').hidden = false; leagues.render(); showStatus('Leagues', '', ''); }, leave: () => { $('leagues-panel').hidden = true; } },
   badges: { tab: 'progress', enter: () => { $('badges-panel').hidden = false; badges.render(); showStatus('Badges', '', ''); }, leave: () => { $('badges-panel').hidden = true; } },
   import: { tab: 'progress', enter: () => importPage.enter(), leave: () => importPage.leave() },
 };
