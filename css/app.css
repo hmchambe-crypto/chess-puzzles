@@ -800,6 +800,11 @@ body:is(.coach-board, [data-mode="puzzles"], [data-mode="today"]) .material {
   background: var(--bg); color: var(--text); font: inherit; font-size: 17px;  /* under 16px, iPad zooms in when you tap it */
 }
 .field.code { font-size: 26px; letter-spacing: .2em; text-align: center; font-variant-numeric: tabular-nums; }
+/* Google's and Apple's own buttons: white with dark text, their logo on the left. */
+.card .btn.signin { display: flex; align-items: center; justify-content: center; gap: 12px; background: #fff; color: #1f1f1f; }
+.btn.signin svg { width: 22px; height: 22px; flex: none; }
+.fr-or { display: flex; align-items: center; gap: 12px; margin: 0; color: var(--muted); font-size: 14px; }
+.fr-or::before, .fr-or::after { content: ""; flex: 1; border-top: 1px solid var(--muted); opacity: .5; }
 .fr-inline { display: flex; gap: 8px; }
 .fr-inline .btn { flex: none; }
 .fr-row {

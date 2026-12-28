@@ -1535,6 +1535,10 @@ function reloadWhenUpdated() {
 }
 
 async function init() {
+  // The browser, on the way back from a sign-in that the desktop app started: pass it on to the app.
+  const handoff = online.desktopHandoff(new URLSearchParams(location.search));
+  if (handoff) return location.replace(handoff);
+
   for (const type of ['pointerdown', 'keydown']) addEventListener(type, () => { touched = true; }, { once: true, capture: true });
 
   bindSettings();
@@ -1570,8 +1574,14 @@ async function init() {
     console.error('Theme loading failed', err);
   }
   // After the themes, which say where the piece images are.
-  if (openLink(new URLSearchParams(location.search))) history.replaceState(null, '', location.pathname);
-  else setMode('today');
+  const params = new URLSearchParams(location.search);
+  if (online.returning(params)) {
+    // Back from Google's or Apple's sign-in page.
+    touched = true;  // reloading would lose the sign-in
+    friends.finishSignIn(params);
+    setMode('friends');
+  } else if (!openLink(params)) setMode('today');
+  if (['join', 'game', 'code', 'error_description'].some((key) => params.has(key))) history.replaceState(null, '', location.pathname);
   if (online.available && mode !== 'friends') friends.startQuietly();
   progress.start();
   learn.start();
