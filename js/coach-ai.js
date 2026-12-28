@@ -180,7 +180,7 @@ async function factSheet(q) {
     const m = applyUci(new Chess(q.last.fen), q.last.move);
     if (m && before?.lines.length) {
       const after = seen?.lines.length ? -seen.lines[0].score : 0;
-      facts.last_move = { move: m.san, by: side(m.color), how_good: judge(before.lines[0], q.last.move, after, q.book).label, engine_preferred: sanLine(q.last.fen, before.lines[0].line, 1) };
+      facts.last_move = { move: m.san, by: side(m.color), how_good: judge(before.lines[0], q.last.move, after, q.book).plain, engine_preferred: sanLine(q.last.fen, before.lines[0].line, 1) };
     }
   }
   // The built-in coach's own answers, which are already checked against the engine.

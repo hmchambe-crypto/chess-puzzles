@@ -25,6 +25,11 @@ and can be added to the iPad Home Screen like a normal app.
   Each line is learned in three steps: watch it, copy it with arrows, then play it from memory. Known lines come back after
   1, 3, 7 and 21 days and join Today. Suggestions follow your game rating (under 800, 800 to 1200, 1200 and up), you can
   play any opening against the coach, and after a game the app shows where you left your line. In Practice
+- **Daily puzzle:** one puzzle a day, the same for everyone who has the app. Monday's is the easiest and they get harder
+  until Sunday. A star for solving it on the first try, and you can catch up on the last seven days. On Today and in Practice
+- **Against the clock:** as many puzzles as you can, each a little harder than the last, until the third miss.
+  *Before dawn* gives you 3 or 5 minutes, and *Night watch* has no clock. The clock only runs while it's your move.
+  Your best score of each is kept, and afterwards you can try the ones you missed again. In Practice
 - **Opening explorer:** on the Analyze screen, *Show what masters play* lists the moves played in master tournament games
   from the position on the board, how often each was played, and how often White won, drew or lost. Tap a move to play it.
   No account or key is needed, and it works offline once opened

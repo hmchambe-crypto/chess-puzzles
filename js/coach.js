@@ -485,12 +485,12 @@ export class CoachMode {
     if (drop <= 100) return { tone: 'turn', title: 'Okay move.', text: `${better} was a little better.` };
     const threat = after.best ? this.san(ply + 1, after.best) : null;
     if (drop <= 200) {
-      return { tone: 'bad', title: 'Inaccuracy', text: `${threat ? `This lets me play ${threat}. ` : ''}Better was ${better}.${idea}` };
+      return { tone: 'bad', title: insight.ratingWords('inaccuracy'), text: `${threat ? `This lets me play ${threat}. ` : ''}Better was ${better}.${idea}` };
     }
     const lost = drop > 700 ? 'That loses a lot.' : drop > 250 ? 'That loses a piece.' : 'That loses material.';
     return {
       tone: 'bad',
-      title: drop > 300 ? 'Blunder!' : 'Mistake',
+      title: insight.ratingWords(drop > 300 ? 'blunder' : 'mistake'),
       text: `${lost} ${threat ? `Watch out for ${threat}. ` : ''}Better was ${better}. You can take it back.${idea}`,
     };
   }
@@ -713,7 +713,7 @@ export class CoachMode {
       }
       this.openIdea({
         ply: i,
-        title: `${you ? 'Your' : 'The coach’s'} move ${playedSan}: ${verdict.label.toLowerCase()}`,
+        title: `${you ? 'Your' : 'The coach’s'} move ${playedSan}: ${insight.ratingWords(verdict.id)}`,
         tone: ['best', 'good', 'book'].includes(verdict.id) ? 'good' : verdict.id === 'inaccuracy' ? 'turn' : 'bad',
         tabs,
         tab: 0,
@@ -808,13 +808,15 @@ export class CoachMode {
 
   /** How good move number `i` was. Known opening moves are "book" unless they lose a lot. */
   verdict(i, drop, wasBest) {
-    if (drop <= BOOK_COST && this.isBook(i)) return { id: 'book', label: 'Book move' };
+    if (drop <= BOOK_COST && this.isBook(i)) return insight.rating('book');
     return insight.classify(drop, wasBest);
   }
 
   async review() {
     const g = this.g;
     if (!g || this.reviewing || g.moves.length === 0) return;
+    // A finished game gets the full review: every move, the big moments and the tactics landed (js/analysis.js).
+    if (g.result) return this.ctx.analyze({ ...this.forAnalysis(), me: g.color, ply: 0, review: true });
     this.reviewing = true;
     const gen = this.gen;
     const n = g.moves.length;
@@ -863,8 +865,8 @@ export class CoachMode {
     const names = this.names();
     const row = (c) => {
       const k = counts[c];
-      const bits = [['blunder', 'blunder'], ['mistake', 'mistake'], ['inaccuracy', 'inaccuracy']]
-        .filter(([id]) => k[id]).map(([id, w]) => `<span class="tag ${id}">${k[id]} ${k[id] > 1 ? (w === 'inaccuracy' ? 'inaccuracies' : w + 's') : w}</span>`);
+      const bits = ['blunder', 'mistake', 'inaccuracy']
+        .filter((id) => k[id]).map((id) => `<span class="tag ${id}">${insight.RATINGS[id].name} ×${k[id]}</span>`);
       const good = (k.best || 0) + (k.good || 0);
       return `<div class="rv-row"><b>${names[c]}</b> ${k.book ? `<span class="tag book">${k.book} book</span> ` : ''}${good || !k.book ? `<span class="tag good">${good} good</span>` : ''} ${bits.join(' ') || '<span class="muted">no mistakes</span>'}</div>`;
     };
@@ -876,7 +878,7 @@ export class CoachMode {
       .slice(0, 12)
       .map(({ l, i }) => {
         const num = Math.floor(i / 2) + 1;
-        return `<button class="moment ${l}" data-i="${i}">${num}${this.turnAt(i) === 'w' ? '.' : '…'} ${this.san(i, g.moves[i])} <small>${names[this.turnAt(i)] === 'You' ? 'you' : 'coach'} · ${l}</small></button>`;
+        return `<button class="moment ${l}" data-i="${i}">${num}${this.turnAt(i) === 'w' ? '.' : '…'} ${this.san(i, g.moves[i])} <small>${names[this.turnAt(i)] === 'You' ? 'you' : 'coach'} · ${insight.RATINGS[l].name}</small></button>`;
       }).join('');
     box.innerHTML = `
       <h3>Game review</h3>

@@ -17,6 +17,7 @@ const DEFS = `<svg class="badge-defs" width="0" height="0" aria-hidden="true" fo
 <radialGradient id="bdSun" cx=".4" cy=".35" r=".8"><stop offset="0" stop-color="#fffbe0"/><stop offset=".5" stop-color="#ffcf55"/><stop offset="1" stop-color="#e8892a"/></radialGradient>
 <radialGradient id="bdMoon" cx=".38" cy=".32" r=".8"><stop offset="0" stop-color="#ffffff"/><stop offset=".6" stop-color="#dfe3ee"/><stop offset="1" stop-color="#a4acc4"/></radialGradient>
 <clipPath id="bdClipA"><circle cx="100" cy="100" r="86"/></clipPath>
+<clipPath id="bdClipJ"><circle cx="100" cy="100" r="52"/></clipPath>
 <clipPath id="bdClipP"><circle cx="100" cy="100" r="80"/></clipPath>
 <filter id="bdSoft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="5"/></filter>
 </defs></svg>`;
@@ -254,7 +255,27 @@ const SHIELD = {
     <path d="M70 100 H130 L122 116 H78Z" ${gold}/><path d="M84 116 H116 L106 168 H94Z" ${gold}/><path d="M88 128 H112 M90 142 H110 M92 156 H108" stroke="${EDGE}" stroke-width="1.8" opacity=".7"/>`),
 };
 
-const ART = { ...NIGHT, ...MARBLE, ...SHIELD };
+// ---------- Leagues (js/leagues.js): the seven wanderers of the Greek sky, then the fixed stars ----------
+
+const planet = (r, from, to) => `<circle cx="100" cy="100" r="${r + 8}" fill="${from}" opacity=".3" filter="url(#bdSoft)"/><circle cx="100" cy="100" r="${r}" fill="${to}"/><circle cx="${100 - r * 0.28}" cy="${100 - r * 0.3}" r="${r * 0.72}" fill="${from}" opacity=".85" filter="url(#bdSoft)"/>`;
+
+const LEAGUE = {
+  'league-0': () => night(`${glow(100, 100, 56, '#dfe6ff', 0.3)}<circle cx="100" cy="100" r="50" fill="url(#bdMoon)"/>${dots([[82, 84, 12], [118, 112, 9], [108, 78, 5], [84, 120, 6.5], [128, 90, 4], [98, 102, 3.5]], '#aeb5cb', 0.75)}`),
+  'league-1': () => night(`<circle cx="-20" cy="100" r="78" fill="url(#bdSun)"/>${glow(30, 100, 40, '#ffd36a', 0.5)}<g transform="translate(22 0)">${planet(28, '#e6d6ba', '#7a6a54')}${dots([[90, 92, 5.5], [108, 108, 4.5], [104, 86, 3]], '#5a4c3a', 0.6)}</g>`),
+  'league-2': () => night(`${planet(46, '#fff6d0', '#d9a85a')}<g clip-path="url(#bdClipJ)" fill="none" stroke="#fffdf6" stroke-width="5" stroke-linecap="round" opacity=".7"><path d="M52 84 q24 -12 48 0 t48 0"/><path d="M52 104 q24 12 48 0 t48 0"/><path d="M52 124 q24 -10 48 0 t48 0"/></g>${glow(150, 52, 10, '#fff', 0.7)}${star(150, 52, 14, '#fff')}`),
+  'league-3': () => night(`${glow(100, 100, 56, '#ffd36a', 0.6)}${burst(100, 100, 24, 78, 62, 4.5, 'url(#bdSun)')}<circle cx="100" cy="100" r="44" fill="url(#bdSun)" stroke="#fff3c0" stroke-width="1.5"/><circle cx="88" cy="88" r="16" fill="#fffbe0" opacity=".7" filter="url(#bdSoft)"/>`, []),
+  'league-4': () => night(`${planet(44, '#f6b070', '#a0401a')}<path d="M74 66 Q100 54 126 66 Q112 74 100 73 Q88 74 74 66Z" fill="#fff" opacity=".95"/>
+    <path d="M70 104 q14 -10 26 0 q10 8 22 -2 q8 -6 16 2 q-10 14 -24 10 q-10 10 -22 2 q-12 2 -18 -12Z" fill="#6a2610" opacity=".55"/><circle cx="158" cy="64" r="5" fill="#cfc0aa"/><circle cx="40" cy="134" r="3.5" fill="#cfc0aa"/>`),
+  'league-5': () => night(`${planet(52, '#f6dcb4', '#b88a5a')}<g clip-path="url(#bdClipJ)"><path d="M40 72 H160 M40 112 H160" stroke="#8a5a34" stroke-width="9" opacity=".7"/><path d="M40 90 H160 M40 132 H160" stroke="#fff3dc" stroke-width="6" opacity=".6"/>
+    <ellipse cx="122" cy="113" rx="13" ry="8" fill="#b84a20" stroke="#fff3dc" stroke-width="1.5"/></g>${dots([[30, 66, 3], [166, 80, 2.5], [172, 130, 3], [26, 118, 2.5]], '#dfe6ff', 0.9)}`),
+  'league-6': () => night(`<g transform="rotate(-18 100 100)"><ellipse cx="100" cy="100" rx="74" ry="20" fill="none" stroke="#f6e2a0" stroke-width="9"/><ellipse cx="100" cy="100" rx="74" ry="20" fill="none" stroke="#8a6a2c" stroke-width="1.2"/>
+    ${planet(38, '#fff3c0', '#c99a4a')}<path d="M62 92 H138 M64 108 H136" stroke="#a87a34" stroke-width="4" opacity=".6"/>
+    <path d="M26 100 A74 20 0 0 0 174 100" fill="none" stroke="#f6e2a0" stroke-width="9"/><path d="M26 100 A74 20 0 0 0 174 100" fill="none" stroke="#8a6a2c" stroke-width="1.2"/></g>`),
+  'league-7': () => night(`<circle cx="100" cy="100" r="70" fill="none" stroke="#f6d77a" stroke-width="1.4"/>${spokes(100, 100, 64, 76, Array.from({ length: 12 }, (_, i) => i * 30), '#f6d77a', 2.2)}
+    ${[[100, 100, 26], [66, 74, 12], [134, 78, 14], [72, 128, 10], [128, 126, 12], [100, 56, 8], [100, 146, 7], [52, 102, 6], [148, 104, 6]].map(([x, y, r], i) => glow(x, y, r * 0.7, '#ffe9a0', 0.5) + star(x, y, r, i ? '#fff6d0' : 'url(#bdSun)')).join('')}${star(100, 100, 10, '#fff')}`, []),
+};
+
+const ART = { ...NIGHT, ...MARBLE, ...SHIELD, ...LEAGUE };
 const cache = new Map();
 
 const LOCK = `<circle cx="100" cy="100" r="98" fill="#080c20" opacity=".55"/><circle cx="100" cy="100" r="97" fill="none" stroke="#aab3d0" stroke-width="2" stroke-dasharray="5 5"/><circle cx="100" cy="104" r="34" fill="#080c20" opacity=".8"/>
@@ -271,4 +292,3 @@ export function badgeSvg(art, { locked = false, label = '' } = {}) {
   return `<svg class="badge-art ${locked ? 'locked' : ''}" viewBox="0 0 200 200" ${name}><g class="badge-pic">${cache.get(art)}</g>${locked ? LOCK : ''}</svg>`;
 }
 
-export const ART_KEYS = Object.keys(ART);
