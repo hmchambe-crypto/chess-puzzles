@@ -192,6 +192,13 @@ const ctx = {
     else if (mode === 'today' && puzzlesReady) renderToday();  // games with friends waiting for a move
     else if (mode === 'progress') renderProgress();
   },
+  // A live game against a friend has started, or a friend asks for one. A game on the coach's clock isn't interrupted.
+  openLive: (id) => {
+    if (mode === 'coach' && coach.timed()) return false;
+    friends.openLink({ game: id });
+    setMode('friends');
+    return true;
+  },
   accountDeleted: () => { progress.forgetAccount(); learn.forgetAccount(); },
   iconUrl: (code) => themes.iconUrl(state.settings.pieces, code),
   // Practice sessions
@@ -949,9 +956,29 @@ function renderProgress() {
   noteRatings();
   const sums = Object.entries(state.imports || {}).filter(([site]) => SITES[site]);
   ratingShown = report.renderProgress({
-    learn, state, kind: ratingShown, extra: ratingLines(state.imports), badges: badges.cardHtml(),
+    learn, state, kind: ratingShown, play: gameStats, extra: ratingLines(state.imports), badges: badges.cardHtml(),
     imported: sums.map(([site, sum]) => `${SITES[site].name}: ${sum.count.toLocaleString()} game${sum.count === 1 ? '' : 's'}`).join(' · '),
   });
+}
+
+/** The games behind "Your games" on the Progress page: null until they've been fetched, and which kind is counted. */
+const gameStats = { games: null, src: '' };
+
+/** The player's own finished games, as game store records (see js/play-stats.js). */
+async function statGames() {
+  // The game store has every finished game, also the ones brought over from Chess.com or Lichess.
+  const all = new Map((await gameStore.listGames().catch(() => [])).map((g) => [g.id, g]));
+  // Games the store may not have yet: finished on another device, or before the store existed.
+  for (const g of [...(state.library || []), ...friends.finished()]) {
+    if (g.result && !all.has(g.id)) all.set(g.id, { ...g, src: g.src || (g.vs === 'the coach' ? 'coach' : 'friend') });
+  }
+  return [...all.values()];
+}
+
+async function loadPlay() {
+  await loadOpenings();  // openings are named from the moves
+  gameStats.games = await statGames().catch((err) => { console.warn('Could not read the games', err); return []; });
+  if (mode === 'progress') renderProgress();
 }
 
 /** What the buttons on these pages do, by their data-act. */
@@ -992,6 +1019,8 @@ function bindPages() {
   $('progress-panel').addEventListener('click', (e) => {
     const pick = e.target.closest('[data-rating]');
     if (pick) { ratingShown = pick.dataset.rating; renderProgress(); }
+    const src = e.target.closest('[data-src]');
+    if (src) { gameStats.src = src.dataset.src; renderProgress(); }
   });
   $('progress-panel').addEventListener('change', (e) => {
     if (e.target.id !== 'goal-input') return;
@@ -1351,7 +1380,7 @@ const PAGES = {
   analysis: { tab: 'play', enter: () => analysis.enter(), leave: () => analysis.leave() },
   history: { tab: 'play', enter: () => pastGames.enter(), leave: () => pastGames.leave() },
   sky: { tab: 'sky', enter: () => { $('sky-panel').hidden = false; renderSky(); showStatus('My sky', '', ''); }, leave: () => { $('sky-panel').hidden = true; } },
-  progress: { tab: 'progress', enter: () => { $('progress-panel').hidden = false; renderProgress(); showStatus('Progress', '', ''); }, leave: () => { $('progress-panel').hidden = true; } },
+  progress: { tab: 'progress', enter: () => { $('progress-panel').hidden = false; renderProgress(); loadPlay(); showStatus('Progress', '', ''); }, leave: () => { $('progress-panel').hidden = true; } },
   badges: { tab: 'progress', enter: () => { $('badges-panel').hidden = false; badges.render(); showStatus('Badges', '', ''); }, leave: () => { $('badges-panel').hidden = true; } },
   import: { tab: 'progress', enter: () => importPage.enter(), leave: () => importPage.leave() },
 };
