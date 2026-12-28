@@ -72,13 +72,35 @@ export function whiteShare(white) {
   return 50 + 50 * (2 / (1 + Math.exp(-white / 350)) - 1);
 }
 
+/**
+ * The app's own names for how good a move was, from the night sky: bright for
+ * good, dark for bad. `plain` is the usual chess word, shown next to the name.
+ * tone: 'good' is drawn in blue and 'bad' in yellow. big: a moment worth stopping at.
+ */
+export const RATINGS = {
+  brilliant: { name: 'Supernova', plain: 'brilliant move', what: 'You gave something up, and it was the best move on the board.', tone: 'good', big: true },
+  great: { name: 'North Star', plain: 'the only good move', what: 'The one move that worked. Everything else was clearly worse.', tone: 'good', big: true },
+  best: { name: 'Bright star', plain: 'best move', what: 'The engine’s favorite move.', tone: 'good' },
+  good: { name: 'Steady star', plain: 'good move', what: 'A solid move that gives nothing away.', tone: 'good' },
+  book: { name: 'Star chart', plain: 'opening move', what: 'A known opening move.', tone: 'good' },
+  inaccuracy: { name: 'Haze', plain: 'inaccuracy', what: 'Not the clearest move. There was something a little better.', tone: 'bad' },
+  miss: { name: 'Passing comet', plain: 'missed chance', what: 'There was a chance to get well ahead, and it flew by.', tone: 'bad', big: true },
+  mistake: { name: 'Storm', plain: 'mistake', what: 'This move made things clearly worse.', tone: 'bad', big: true },
+  blunder: { name: 'Black hole', plain: 'blunder', what: 'This move gave away a lot.', tone: 'bad', big: true },
+};
+
+/** A rating by id: { id, label: the sky name, plain, what, tone, big }. */
+export const rating = (id) => ({ id, label: RATINGS[id].name, ...RATINGS[id] });
+/** "Bright star (best move)" */
+export const ratingWords = (id) => `${RATINGS[id].name} (${RATINGS[id].plain})`;
+
 /** How good a move was, from the drop in the mover's evaluation (centipawns). */
 export function classify(drop, wasBest) {
-  if (wasBest) return { id: 'best', label: 'Best move' };
-  if (drop <= 40) return { id: 'good', label: 'Good move' };
-  if (drop <= 120) return { id: 'inaccuracy', label: 'Inaccuracy' };
-  if (drop <= 300) return { id: 'mistake', label: 'Mistake' };
-  return { id: 'blunder', label: 'Blunder' };
+  if (wasBest) return rating('best');
+  if (drop <= 40) return rating('good');
+  if (drop <= 120) return rating('inaccuracy');
+  if (drop <= 300) return rating('mistake');
+  return rating('blunder');
 }
 
 /** Plays a UCI line from a FEN. Returns the chess.js moves (stops at the first illegal one). */
