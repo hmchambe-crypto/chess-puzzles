@@ -7,6 +7,8 @@ import { parts, isDone } from './session.js';
 import { lessonText } from './games.js';
 import { FOCUS_OPTIONS, countForFocus } from './puzzles.js';
 import { fillWatch } from './videos.js';
+import { dailyPuzzle, dailyResult, dailyStreak, dailyWeek, dayName, todayKey, RESULT_WORDS } from './daily.js';
+import { SPEED_KINDS, speedBest } from './speed.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
@@ -28,6 +30,35 @@ export function weekHtml(learn) {
   const marks = { done: star('on'), today: star(), rest: '<i class="rest">–</i>', missed: '<i class="gap"></i>', ahead: '<i class="gap"></i>' };
   return `<div class="week">${learn.week().map((d) => `<div class="${d.state}" aria-label="${d.label}: ${DAY_WORDS[d.state]}">${marks[d.state]}<small>${d.label}</small></div>`).join('')}</div>
     <p class="note">${streak ? `<b>${streak} day${streak === 1 ? '' : 's'} in a row.</b> One puzzle a day keeps it going, and two rest days a week don’t break it.` : 'Finish one puzzle to start a streak. You get two rest days a week.'}</p>`;
+}
+
+/**
+ * The daily puzzle: today's, and the last seven days to catch up on.
+ * A filled star is solved on the first try, a ring is solved with help or after a miss, and a dot hasn't been played.
+ */
+export function dailyHtml(learn) {
+  if (!dailyPuzzle()) return '';
+  const result = dailyResult(learn)?.r;
+  const days = dailyStreak(learn);
+  const mark = (r) => (r === 'win' ? star('on') : r ? '<i class="rest">✓</i>' : '<i class="gap"></i>');
+  const words = (d) => `${dayName(d.date)}${d.today ? ', today' : ''}: ${d.result ? RESULT_WORDS[d.result].toLowerCase() : 'not played'}`;
+  return `<div class="card daily">
+    <div class="today-game"><span><b>Daily puzzle</b><small>${result ? `${RESULT_WORDS[result]}.` : `${dayName(todayKey())}’s puzzle, the same for everyone.`}${days > 1 ? ` ${days} days in a row.` : ''}</small></span>
+      <button class="btn ${result ? '' : 'primary'}" data-act="daily">${result ? 'Look again' : 'Play'}</button></div>
+    <div class="week daily-week">${dailyWeek(learn).map((d) => `<button class="${d.today ? 'today' : ''}" data-act="daily" data-id="${d.date}" aria-label="${words(d)}">${mark(d.result)}<small>${d.label}</small></button>`).join('')}</div>
+    <p class="note">Monday’s is the easiest, and they get harder until Sunday. Tap a day you missed to catch up.</p>
+  </div>`;
+}
+
+/** Puzzles against the clock (js/speed.js), with the best score of each kind. */
+function speedHtml(learn) {
+  return `<div class="card"><h3>Against the clock</h3>
+    ${SPEED_KINDS.map((k) => {
+      const best = speedBest(learn, k.id);
+      return `<button class="skill-row" data-act="speed" data-id="${k.id}"><span><b>${k.name}</b><small>${k.blurb}</small></span>
+        <span class="lv"><small>${best ? `Best ${best}` : 'Not played'}</small></span></button>`;
+    }).join('')}
+    <p class="note">As many puzzles as you can, each a little harder than the last. Three misses end the run.</p></div>`;
 }
 
 /** games: cards for games waiting for a move, [{ title, note, act, id }]. */
@@ -52,6 +83,7 @@ export function renderToday({ session, learn, games }) {
       ? `<div class="card"><h3>Done for today</h3><p class="lead">You got ${right} of ${i} right.</p>
           <button class="btn primary wide" data-act="free">Keep going</button></div>`
       : `<button class="btn primary wide" data-act="today">${i ? 'Carry on' : 'Start'}</button>`}
+    ${dailyHtml(learn)}
     ${games.map((g) => `<div class="card today-game"><span><b>${esc(g.title)}</b><small>${esc(g.note)}</small></span>
       <button class="btn" data-act="${g.act}" data-id="${esc(g.id || '')}">Open</button></div>`).join('')}
     <div class="card">${weekHtml(learn)}</div>`;
@@ -123,6 +155,8 @@ export function renderPractice({ learn, state, shown, note, studying, openings, 
       }).join('')}</select></label>
       <button class="btn wide" data-act="free">Play puzzles</button>
     </div>
+    ${dailyHtml(learn)}
+    ${speedHtml(learn)}
     <div class="card"><h3>Mini games</h3>
       <button class="skill-row" data-act="ahead"><span><b>Look ahead</b><small>${aheadNote(learn)}</small></span><span class="lv"><small>Step ${learn.ahead.step}</small></span></button>
       <button class="skill-row" data-act="squares"><span><b>Squares trainer</b><small>Find and name squares on the board</small></span></button>

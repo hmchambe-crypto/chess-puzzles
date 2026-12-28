@@ -1010,6 +1010,34 @@ body:is([data-mode="sky"], [data-mode="progress"], [data-mode="badges"], [data-m
 #puzzle-panel .summary { grid-template-columns: repeat(4, 1fr); }
 .untimed .timebar { display: none; }
 
+/* ---------- The daily puzzle (js/daily.js) ---------- */
+.daily .today-game { display: flex; align-items: center; gap: 12px; }
+.daily-week button { display: grid; justify-items: center; gap: 4px; padding: 4px 0; border: 0; border-radius: 10px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.daily-week button.today { background: var(--bg); }
+.daily-week i.rest { color: var(--text); font-size: 14px; box-shadow: inset 0 0 0 2px var(--good); }
+
+/* ---------- Against the clock (js/speed.js) ---------- */
+body[data-mode="speed"] .board-area { --extra-h: 52px; }
+.speed-hud .clock { border-color: transparent; color: var(--text); }
+.speed-hud .clock.low { background: var(--minus); color: var(--on-minus); }
+.sp-lives { display: flex; align-items: center; gap: 4px; padding: 0 6px; }
+.sp-lives .star { width: 26px; height: 26px; }
+.sp-trail { display: flex; flex-wrap: wrap; gap: 6px; }
+.sp-trail > small { color: var(--muted); font-size: 14px; }
+.sp-tile {
+  display: grid; justify-items: center; gap: 1px; min-width: 46px; padding: 5px 4px; border: 2px solid transparent; border-radius: 9px;
+  background: var(--bg); color: var(--text); font: inherit; line-height: 1.1;
+}
+.sp-tile b { font-size: 17px; }
+.sp-tile small { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.sp-tile.ok b { color: var(--good); }
+.sp-tile.miss b { color: var(--bad); }
+.sp-tile.miss { border-color: var(--bad); }
+.sp-tile.open { border-color: var(--muted); border-style: dashed; }
+button.sp-tile { cursor: pointer; min-height: 46px; }
+#sp-over .sq-result .big { line-height: 1; }
+#speed-panel { display: flex; flex-direction: column; gap: 12px; }
+
 [hidden] { display: none !important; }
 
 /* ---------- Badges (js/badges.js) ---------- */
@@ -1385,6 +1413,19 @@ button.tile.picked { box-shadow: inset 0 0 0 2px var(--text); }
 /* For people who asked their device for less movement. */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
+@media (orientation: portrait) and (max-width: 560px) {
+  body[data-mode="speed"] .board-area { --extra-h: 52px; --below: 256px; }
+  #speed-panel { gap: 8px; }
+  /* The latest puzzles and Stop share a row, so Stop stays on the screen however long the run gets. */
+  #sp-play { flex-direction: row; align-items: center; }
+  #sp-trail { flex: 1; min-width: 0; flex-wrap: nowrap; justify-content: flex-end; overflow: hidden; }
+  #sp-trail > small { flex: 1; }
+  #sp-stop { width: auto; flex: none; }
+  .sp-lives .star { width: 22px; height: 22px; }
+}
+@media (orientation: landscape) and (max-height: 480px) {
+  body[data-mode="speed"] .board-area { --extra-h: 48px; }
 }
 
 /* ---------- Live coach (coach games) ---------- */
