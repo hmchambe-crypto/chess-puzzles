@@ -60,6 +60,16 @@ export function lessonSession(puzzle, home) {
   return { ...describe('From your game', home), kind: 'lesson', data: { steps: [{ k: 'own', p: puzzle }], i: 0, right: 0 } };
 }
 
+/** The daily puzzle (js/daily.js), or an earlier day's. */
+export function dailySession(puzzle, home, title = 'Daily puzzle') {
+  return { ...describe(title, home), kind: 'daily', data: { steps: [{ k: 'own', p: puzzle }], i: 0, right: 0 } };
+}
+
+/** A puzzle missed against the clock (js/speed.js), tried again without one. */
+export function reviewSession(puzzle, home) {
+  return { ...describe('Missed puzzle', home), kind: 'review', data: { steps: [{ k: 'own', p: puzzle }], i: 0, right: 0 } };
+}
+
 /** The coach's puzzles from the player's games, one after another. */
 export function ownSession(puzzles, home) {
   return { ...describe('From your games', home), kind: 'own', data: { steps: puzzles.slice(0, 10).map((p) => ({ k: 'own', p })), i: 0, right: 0 } };

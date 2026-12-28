@@ -31,6 +31,11 @@ and can be added to the iPad Home Screen like a normal app.
   best defence, because the app works out every position of these endgames on your device, so it works offline and a move
   is only called a mistake when it really gives the result away. Positions are new each time, and known endgames come back
   after 1, 3, 7 and 21 days. In Practice
+- **Daily puzzle:** one puzzle a day, the same for everyone who has the app. Monday's is the easiest and they get harder
+  until Sunday. A star for solving it on the first try, and you can catch up on the last seven days. On Today and in Practice
+- **Against the clock:** as many puzzles as you can, each a little harder than the last, until the third miss.
+  *Before dawn* gives you 3 or 5 minutes, and *Night watch* has no clock. The clock only runs while it's your move.
+  Your best score of each is kept, and afterwards you can try the ones you missed again. In Practice
 - **Opening explorer:** on the Analyze screen, *Show what masters play* lists the moves played in master tournament games
   from the position on the board, how often each was played, and how often White won, drew or lost. Tap a move to play it.
   No account or key is needed, and it works offline once opened
@@ -87,15 +92,16 @@ and can be added to the iPad Home Screen like a normal app.
   - **Ask the coach** with a tap: the best move, why a move was good or bad, the threat, what's in danger, who's winning, what's next, or about any piece.
     It plays the answer out slowly on the board, with arrows drawn as constellations, and can read it aloud
   - It all runs on your device. The answers come from the engine and the rules of chess: there is no AI service or account behind them
-- **Play, Friends:** play people you know, over days. Log in with a code sent to your email (no password), add friends by
-  username or send an invite link, and pick 1, 3 or 7 days for each move. If someone runs out of time, the other player can pause the game or end it.
+- **Play, Friends:** play people you know, live or over days. Log in with a code sent to your email (no password), and add friends by
+  username or send an invite link. A live game has a chess clock for each player, from 1 minute to 30, and starts the moment your friend
+  accepts; the server keeps the clocks, and a game ends when one runs out. Or pick 1, 3 or 7 days for each move. In those games, if someone runs out of time, the other player can pause the game or end it.
   Ending it is a win, or a draw if they could never checkmate; without an answer it ends after 3 days.
   Games are saved online, there's a leaderboard for you and your friends, and you can turn on "your turn" notifications
 - **Statue heads:** you and the other player each have a Greek statue beside the board, in games with friends and the coach. Pick one of
   twelve by tapping your own. They think, gloat, worry and get angry at what's on the board (captures, checks, checkmate),
   but never show whether a move was good or bad. They can be switched off in Settings
-- **A rating for each type of game:** you enter your current ratings once, when you make an account. Games with friends move your
-  daily rating; timed coach games move your bullet, blitz, rapid or classical one, unless you use a hint, a take-back, The idea or the analysis board
+- **A rating for each type of game:** you enter your current ratings once, when you make an account. Games with friends over days move your
+  daily rating. Live games with friends and timed coach games move your bullet, blitz, rapid or classical one; coach games don't count if you use a hint, a take-back, The idea or the analysis board
 - **Draw on the board:** arrows and circles with Apple Pencil, or by two-finger clicking and dragging on a trackpad
 - **Squares:** a game for learning square names, from the center 4 up to all 64. The ones you miss come up more often, and a 30-second timer is optional. *Find it* shows a name and you tap the
   square; *Name it* lights a square and you pick its name. Play from White's side, Black's or both
