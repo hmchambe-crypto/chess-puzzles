@@ -2,6 +2,10 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <!-- What this page may load and talk to. A script slipped into the page (say, through a game brought in from
+       elsewhere) can't run, and nothing can be sent anywhere but the game server and the two sites games are imported from.
+       A feature that needs another site has to be added here. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; connect-src 'self' https://gjcrruybvcieqkjdzcmr.supabase.co wss://gjcrruybvcieqkjdzcmr.supabase.co https://api.chess.com https://lichess.org; object-src 'none'; frame-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Knight Sky</title>
   <meta name="description" content="Chess puzzles that teach, games against a coach or friends, and lessons from your own games. Works offline.">
@@ -514,7 +518,7 @@
       <p class="credits">
         Puzzles from the <a href="https://database.lichess.org/#puzzles" target="_blank" rel="noopener">Lichess puzzle database</a> (CC0).
         Move rules by <a href="https://github.com/jhlywa/chess.js" target="_blank" rel="noopener">chess.js</a> (BSD-2).
-        The analysis board thinks with <a href="https://github.com/nmrugg/stockfish.js" target="_blank" rel="noopener">Stockfish</a> (GPL-3).
+        The analysis board thinks with <a href="https://github.com/official-stockfish/Stockfish" target="_blank" rel="noopener">Stockfish</a>, in the unchanged <a href="https://github.com/nmrugg/stockfish.js/tree/v19.0.2" target="_blank" rel="noopener">Stockfish.js 19.0.2</a> build (its source), under the <a href="js/vendor/stockfish-LICENSE.txt" target="_blank" rel="noopener">GNU General Public License, version 3</a>.
         Videos are packed with <a href="https://github.com/Vanilagy/mp4-muxer" target="_blank" rel="noopener">mp4-muxer</a> (MIT).
         <span id="piece-credit"></span>
       </p>

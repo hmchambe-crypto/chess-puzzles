@@ -210,7 +210,7 @@ export class ImportPage {
     const speed = (g) => SPEEDS.find(([s]) => s === g.speed)?.[1];
     return `<div class="card"><h3>Latest games</h3>
       <div class="an-list">${list.map((g) => `<button class="fr-row" data-open="${esc(g.id)}">
-        <b>You against ${esc(g.vs)}${g[g.color === 'w' ? 'black' : 'white']?.rating ? ` (${g[g.color === 'w' ? 'black' : 'white'].rating})` : ''}</b>
+        <b>You against ${esc(g.vs)}${g[g.color === 'w' ? 'black' : 'white']?.rating ? ` (${esc(g[g.color === 'w' ? 'black' : 'white'].rating)})` : ''}</b>
         <small>${esc([words[g.result], speed(g), `${Math.ceil(g.moves.length / 2)} moves`, date(g.at), g.opening?.name].filter(Boolean).join(' · '))}</small></button>`).join('')}</div>
       <p class="note">Tap a game to open it on the analysis board.</p>
       ${this.ctx.openGames ? '<button class="btn wide" data-go="all">See all games</button>' : ''}</div>`;
