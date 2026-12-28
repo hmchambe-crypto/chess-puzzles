@@ -1151,7 +1151,7 @@ body:is([data-mode="sky"], [data-mode="progress"], [data-mode="badges"], [data-m
 /* Captured pieces: a line for each side, sorted into groups. */
 /* ---------- Progress ---------- */
 #progress-panel { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; max-width: 1100px; width: 100%; margin: 0 auto; padding-top: 6px; }
-#progress-panel > .report-head { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 12px; padding: 0 4px; }
+#progress-panel > .report-head { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; padding: 0 4px; min-width: 0; }
 .report-head h2 { margin: 0; font-size: 22px; }
 .report-head span { color: var(--muted); font-size: 14px; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -1192,6 +1192,23 @@ button.tile.picked { box-shadow: inset 0 0 0 2px var(--text); }
 .chart-tip { position: absolute; z-index: 2; pointer-events: none; background: var(--bg); color: var(--text); border-radius: 8px; padding: 6px 9px; font-size: 13px; line-height: 1.35; white-space: nowrap; box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 25%, transparent), 0 4px 14px rgb(0 0 0 / .4); }
 .chart-tip b { font-size: 15px; }
 #progress-panel .row span { flex: 1; }
+.report-head .play-src { margin-left: auto; }
+.report-head .play-src button { min-height: 36px; padding: 4px 12px; }
+#progress-panel > .card.wide { grid-column: 1 / -1; }
+.wdl-row { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: baseline; padding: 6px 0; }
+.wdl-name { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.wdl-name b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wdl-name small, .wdl-score { color: var(--muted); font-size: 13px; }
+.wdl-nums { font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.wdl-row.empty .wdl-nums { color: var(--muted); }
+.wdl-bar { grid-column: 1 / -1; display: flex; gap: 2px; height: 12px; border-radius: 4px; overflow: hidden; background: var(--bg); }
+.wdl-score { grid-column: 1 / -1; }
+.wdl-bar i, .wdl-key i { background: var(--muted); }
+.wdl-bar .won, .wdl-key .won { background: var(--good); }
+.wdl-bar .lost, .wdl-key .lost { background: var(--bad); }
+.wdl-key { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 14px; }
+.wdl-key i { width: 12px; height: 12px; border-radius: 3px; margin-left: 10px; }
+.wdl-key i:first-child { margin-left: 0; }
 #goal-input { width: 92px; flex: none; font: inherit; color: inherit; background: var(--surface); border: 0; border-radius: 8px; padding: 8px 10px; text-align: right; }
 @media (max-width: 760px) { #progress-panel { grid-template-columns: minmax(0, 1fr); } }
 

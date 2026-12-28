@@ -5,6 +5,7 @@
 // Blue is for good news and yellow for bad, and an arrow or a word always says
 // the same thing, so nothing depends on telling two colors apart.
 
+import { playStats, score, SOURCES } from './play-stats.js';
 import { RATING_KINDS, ratingName, ratingSeries, ratingChange, recentGames, weekly, summary, dateLabel } from './trends.js';
 
 const $ = (id) => document.getElementById(id);
@@ -209,9 +210,58 @@ function fill(panel, name, html) {
   if (el) el.innerHTML = html;
 }
 
-/** Draws the page. `kind` is the rating whose chart is open; returns the one that was shown. */
-/** badges: the Badges card (cardHtml in js/badges.js). */
-export function renderProgress({ learn, state, kind, extra = [], imported = '', badges = '', now = Date.now() }) {
+// ---------- Your games: by color, time of day and opening ----------
+
+const OPENINGS_SHOWN = 6;
+const games = (n) => `${n} game${n === 1 ? '' : 's'}`;
+
+/** One group's games as a bar: won, then drawn, then lost, with the same three numbers in words above it. */
+function wdlRow(t) {
+  const parts = [[t.won, 'won'], [t.drawn, 'drawn'], [t.lost, 'lost']].filter(([n]) => n);
+  return `<div class="wdl-row ${t.games ? '' : 'empty'}">
+    <span class="wdl-name"><b>${esc(t.name)}</b>${t.note ? `<small>${t.note}</small>` : ''}</span>
+    <span class="wdl-nums">${t.games ? parts.map(([n, word]) => `${n} ${word}`).join(', ') : 'No games yet'}</span>
+    <span class="wdl-bar" aria-hidden="true">${parts.map(([n, word]) => `<i class="${word}" style="flex:${n}"></i>`).join('')}</span>
+    ${t.games ? `<small class="wdl-score">${games(t.games)}, ${score(t)} points out of 100</small>` : ''}
+  </div>`;
+}
+
+function openingsCard(title, list) {
+  const more = list.length - OPENINGS_SHOWN;
+  return `<div class="card"><h3>${title}</h3>
+    ${list.length ? list.slice(0, OPENINGS_SHOWN).map(wdlRow).join('') : '<p class="note">No games yet.</p>'}
+    ${more > 0 ? `<p class="note">And ${more} more that you played less often.</p>` : ''}</div>`;
+}
+
+/** list: finished games, or null while they load. src: the kind of game shown, or '' for all of them. */
+function playHtml(list, src) {
+  const head = (side) => `<div class="report-head"><h2>Your games</h2>${side}</div>`;
+  if (!list) return `${head('')}<div class="card wide"><p class="note">Counting your games…</p></div>`;
+  if (!list.length) return `${head('')}<div class="card wide"><p class="note">Finish a game against the coach or a friend, and how you do by color, time of day and opening shows up here.</p></div>`;
+  const kinds = [...new Set(list.map((g) => g.src || 'coach'))].filter((k) => SOURCES[k]);
+  const picked = kinds.includes(src) ? src : '';
+  const stats = playStats(picked ? list.filter((g) => (g.src || 'coach') === picked) : list);
+  const chips = kinds.length > 1 ? `<div class="segmented play-src" role="group" aria-label="Which games to count">
+    ${[['', 'All'], ...kinds.map((k) => [k, SOURCES[k]])].map(([k, name]) => `<button data-src="${k}" class="${k === picked ? 'active' : ''}" aria-pressed="${k === picked}">${name}</button>`).join('')}</div>` : '';
+  return `${head(`<span>${games(stats.total)}</span>${chips}`)}
+    <div class="card wide">
+      ${stats.notes.length ? `<ul class="report-list">${stats.notes.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`
+      : '<p class="note">Not enough games yet to say what stands out. It takes about 3 in a group.</p>'}
+      <p class="wdl-key" aria-hidden="true"><i class="won"></i>Won<i class="drawn"></i>Drawn<i class="lost"></i>Lost</p>
+      <p class="note">Each bar is won, drawn, lost from left to right. Points out of 100 count a win as one and a draw as half.</p>
+    </div>
+    <div class="card"><h3>By color</h3>${wdlRow(stats.color.w)}${wdlRow(stats.color.b)}</div>
+    <div class="card"><h3>By time of day</h3>${stats.times.map(wdlRow).join('')}</div>
+    ${openingsCard('Openings as White', stats.openings.w)}
+    ${openingsCard('Openings as Black', stats.openings.b)}`;
+}
+
+/**
+ * Draws the page. `kind` is the rating whose chart is open; returns the one that was shown.
+ * play: { games: finished games or null while loading, src: which kind to count }.
+ * badges: the Badges card (cardHtml in js/badges.js).
+ */
+export function renderProgress({ learn, state, kind, play = { games: null, src: '' }, extra = [], imported = '', badges = '', now = Date.now() }) {
   const panel = $('progress-panel');
   const d = learn.d;
   const words = summary(learn, now);
@@ -237,7 +287,8 @@ export function renderProgress({ learn, state, kind, extra = [], imported = '', 
       ${weeks.some((w) => w.tries) ? '' : '<p class="note">How often you get puzzles right first try shows up here, week by week.</p>'}</div>
     <div class="card"><h3>Costly moves in your games</h3>
       ${games.length ? '<div class="chart" data-chart="games"></div><p class="note">One bar for each of your last games, oldest on the left. Shorter is better. W, L and D are how each one ended.</p>'
-      : '<p class="note">Finish a game against the coach or a friend, and the moves that cost you are counted here, game by game.</p>'}</div>`;
+      : '<p class="note">Finish a game against the coach or a friend, and the moves that cost you are counted here, game by game.</p>'}</div>
+    ${playHtml(play.games, play.src)}`;
   const row = rows.find((r) => r.kind === shown);
   if (row) fill(panel, 'rating', ratingChart(panel.querySelector('[data-chart="rating"]').clientWidth, row, shown === 'puzzle' ? 0 : goal, now));
   practiceCharts(panel, weeks);
