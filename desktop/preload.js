@@ -8,6 +8,9 @@ const version = process.argv.find((a) => a.startsWith('--app-version='))?.split(
 contextBridge.exposeInMainWorld('desktop', {
   platform: process.platform,  // 'darwin' on a Mac, 'win32' on Windows
   version,
+  // Signing in with Google or Apple happens in the computer's browser. This opens the way back
+  // (see main.js) and answers with the port the browser should return to.
+  signIn: () => ipcRenderer.invoke('signin:listen'),
   // The coach's AI (see ai.js). The key goes in through connect() and never comes back out.
   ai: {
     status: () => ipcRenderer.invoke('ai:status'),

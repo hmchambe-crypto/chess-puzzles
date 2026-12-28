@@ -808,6 +808,11 @@ body:is(.coach-board, [data-mode="puzzles"], [data-mode="today"]) .material {
   background: var(--bg); color: var(--text); font: inherit; font-size: 17px;  /* under 16px, iPad zooms in when you tap it */
 }
 .field.code { font-size: 26px; letter-spacing: .2em; text-align: center; font-variant-numeric: tabular-nums; }
+/* Google's and Apple's own buttons: white with dark text, their logo on the left. */
+.card .btn.signin { display: flex; align-items: center; justify-content: center; gap: 12px; background: #fff; color: #1f1f1f; }
+.btn.signin svg { width: 22px; height: 22px; flex: none; }
+.fr-or { display: flex; align-items: center; gap: 12px; margin: 0; color: var(--muted); font-size: 14px; }
+.fr-or::before, .fr-or::after { content: ""; flex: 1; border-top: 1px solid var(--muted); opacity: .5; }
 .fr-inline { display: flex; gap: 8px; }
 .fr-inline .btn { flex: none; }
 .fr-row {
@@ -1007,6 +1012,16 @@ progress::-moz-progress-bar { background: var(--accent); }
 .ol-says .ol-ask { font-weight: 600; }
 .ol-says .ol-warn { border-left: 5px solid var(--minus); padding: 6px 10px; background: var(--bg); border-radius: 0 10px 10px 0; }
 .sky-openings { margin-top: 4px; }
+
+/* ---------- Endgames (js/endgame-mode.js). They share the look of the opening lessons above. ---------- */
+#endgames-panel, #endgame-panel { display: flex; flex-direction: column; gap: 12px; }
+#endgames-panel[hidden], #endgame-panel[hidden] { display: none; }
+.eg-group { margin: -4px 0 0; }
+.eg-quiet { color: var(--muted); }
+.eg-method summary { cursor: pointer; font-weight: 700; min-height: 32px; display: flex; align-items: center; }
+.eg-method summary::after { content: "+"; margin-left: auto; font-size: 22px; color: var(--muted); }
+.eg-method[open] summary::after { content: "–"; }
+.eg-method ol { margin: 4px 0 0; padding-left: 22px; display: grid; gap: 6px; line-height: 1.4; }
 
 /* My sky is always a night sky, whatever the app's style. */
 body:is([data-mode="sky"], [data-mode="progress"], [data-mode="badges"], [data-mode="leagues"], [data-mode="import"]) :is(.board-area, .status, .straighten) { display: none; }
@@ -1427,10 +1442,13 @@ button.tile.picked { box-shadow: inset 0 0 0 2px var(--text); }
   .op-move.in .op-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }  /* the book icon says it */
   .op-name { font-size: 14px; }
   .op-moves { font-size: 13px; margin-top: 0; }
-  #puzzle-panel, #coach-panel, #squares-panel, #ahead-panel, #friends-panel, #fr-body, #today-panel, #practice-panel, #drill-panel, #an-main, #an-picker, #openings-panel, #line-panel, #history-panel { gap: 8px; }
+  #puzzle-panel, #coach-panel, #squares-panel, #ahead-panel, #friends-panel, #fr-body, #today-panel, #practice-panel, #drill-panel, #an-main, #an-picker, #openings-panel, #line-panel, #history-panel, #endgames-panel, #endgame-panel { gap: 8px; }
   /* An opening line: the words and the buttons stay on the screen with the board. */
   body[data-mode="line"] .board-area { --below: 300px; }
   body[data-mode="line"] .status:not(.good, .bad) .status-sub, body[data-mode="line"] .ol-moves { display: none; }
+  /* An endgame: the same, so the words about a move can be read without scrolling. */
+  body[data-mode="endgame"] .board-area { --below: 330px; }
+  body[data-mode="endgame"] .ol-moves, body[data-mode="endgame"]:has(.ol-moves) .status:not(.good, .bad) .status-sub { display: none; }
   .ol-says { min-height: 66px; }
   .ol-says p { font-size: 16px; line-height: 1.35; }
   .ol-stages button { font-size: 13px; min-height: 34px; }
