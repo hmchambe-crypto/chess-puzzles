@@ -152,11 +152,13 @@ function showStatus(title, sub = '', tone = '') {
 const learn = new Learn({
   getState: () => state,
   save: () => store.save(state),
-  onChange: () => { $('day-streak').textContent = learn.streak(); badges?.checkSoon(); },
+  onChange: () => { $('day-streak').textContent = learn.streak(); badges?.checkSoon(); leagues?.tickSoon(); },
 });
 
 /** Badges (js/badges.js): looked at again after anything about the player's learning changes. */
 let badges = null;
+/** Leagues and XP (js/leagues.js): the day's starlight is banked after every change. */
+let leagues = null;
 
 function levelUp(id, level) {
   if (!level) return;
@@ -322,7 +324,10 @@ const coach = new CoachMode(ctx);
 const squares = new SquaresMode(ctx);
 const friends = new FriendsMode(ctx);
 
-const leagues = new Leagues({ learn });
+leagues = new Leagues({
+  learn,
+  onLevel: (level, title) => badges.note({ custom: { art: 'starburst', kicker: 'Level up', title: `Level ${level} · ${title}`, text: 'Your starlight keeps adding up' }, open: () => { session = null; stepBusy = false; setMode('leagues'); } }),
+});
 
 badges = new Badges({
   learn,
@@ -934,7 +939,10 @@ function enterToday() {
   renderToday();
 }
 
-const renderToday = () => pages.renderToday({ session, learn, games: waitingGames() });
+const renderToday = () => {
+  pages.renderToday({ session, learn, games: waitingGames() });
+  $('today-panel').insertAdjacentHTML('afterbegin', leagues.eventHtml());  // a bonus day in the real sky (js/events.js)
+};
 
 let puzzlesReady = false;
 let previewed = false;  // is the puzzle on the board the current step of today's session?
@@ -1082,6 +1090,7 @@ function bindPages() {
   });
   $('toast').addEventListener('click', () => { $('toast').hidden = true; });
   badges.bind();
+  leagues.tickSoon(3500);
 }
 
 // ---------- Settings ----------

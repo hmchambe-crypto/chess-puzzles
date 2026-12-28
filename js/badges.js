@@ -200,6 +200,7 @@ export class Badges {
 
   // ---------- The note when one is earned ----------
 
+  /** item: { id } for a badge, { many, first, art } for several, or { custom: { art, kicker, title, text }, open } for another kind of news. */
   note(item) {
     this.queue.push(item);
     if (!this.showing) this.nextNote();
@@ -212,7 +213,9 @@ export class Badges {
     el.hidden = !item;
     if (!item) return;
     const b = badge(item.id);
-    el.innerHTML = item.many
+    el.innerHTML = item.custom
+      ? `<span class="badge-pic-box">${badgeSvg(item.custom.art)}</span><span><small>${esc(item.custom.kicker)}</small><b>${esc(item.custom.title)}</b><small>${esc(item.custom.text)}</small></span>`
+      : item.many
       ? `<span class="badge-pic-box">${badgeSvg(item.art)}</span><span><small>${item.first ? 'Badges are here' : 'Badges earned'}</small><b>${item.first ? `You’ve already earned ${item.many}` : `${item.many} new badges`}</b><small>Tap to see them</small></span>`
       : `<span class="badge-pic-box">${badgeSvg(b.id)}</span><span><small>Badge earned</small><b>${esc(b.name)}</b><small>${esc(b.how)}</small></span>`;
     el.dataset.id = item.id || '';
@@ -278,11 +281,12 @@ export class Badges {
       if (btn) this.show(btn.dataset.badge);
     });
     $('badge-toast').addEventListener('click', () => {
+      const go = this.showing?.open || this.open;
       this.shown = $('badge-toast').dataset.id || null;
       clearTimeout(this.timer);
       this.queue = [];
       this.nextNote();
-      this.open();
+      go();
     });
     // Questions to the coach on the analysis board, and finished games opened there.
     document.addEventListener('click', (e) => {
