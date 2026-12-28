@@ -5,6 +5,7 @@
 
 import { SITES, SPEEDS, ImportError, cleanUser, importGames, summarize } from './importer.js';
 import * as gameStore from './game-store.js';
+import { SitePuzzlesCard } from './site-puzzles-card.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
@@ -16,7 +17,7 @@ const SHOWN = 8;           // latest games listed
 const MIN_PLIES = 8;       // shorter games have nothing to learn from (see js/games.js)
 
 const NOT_HERE = {
-  chesscom: 'Chess.com doesn’t hand out your puzzle history, lessons, friends, messages, its own game reviews or games against its bots.',
+  chesscom: 'Chess.com doesn’t hand out your lessons, friends, messages, its own game reviews or games against its bots. Your puzzle times come over from a screen recording you make yourself (see above).',
   lichess: 'Lichess doesn’t hand out your puzzle history, friends or private studies without logging in there.',
 };
 
@@ -33,6 +34,7 @@ export class ImportPage {
     this.latest = [];     // the newest games, for the list
     this.confirm = null;  // the site whose games are about to be removed
     this.usable = true;
+    this.puzzles = new SitePuzzlesCard();   // Chess.com puzzle times, from the player's own recording
     $('import-panel').addEventListener('click', (e) => this.onClick(e));
     $('import-panel').addEventListener('submit', (e) => { e.preventDefault(); this.start(); });
   }
@@ -228,6 +230,7 @@ export class ImportPage {
       ${this.formHtml()}
       ${Object.keys(SITES).map((s) => this.accountHtml(s)).join('')}
       ${this.latestHtml()}
+      <div id="site-puzzles"></div>
       <div class="card"><h3>What comes over</h3>
         <ul class="import-list">
           <li>Every finished game of normal chess: the moves, both names and ratings, the result, the time control and the date.</li>
@@ -245,6 +248,7 @@ export class ImportPage {
     const field = $('import-user');
     if (field && typed !== undefined && !this.imports[this.site]) field.value = typed;
     if (field && focused) field.focus();
+    this.puzzles.mount($('site-puzzles'));
     this.renderRun();
   }
 }

@@ -3,12 +3,12 @@
 // so a new version shows up the next time the app is opened
 // (or right away, if nothing has been touched yet: see js/app.js).
 // Bump VERSION when you want every device to drop its old cache.
-const VERSION = 'v51';
+const VERSION = 'v52';
 const CACHE = `chess-puzzles-${VERSION}`;
 
 // Not js/vendor/supabase.js: it's large and only needed online, so it's saved the first time it's used.
 // The same goes for the big engine (js/vendor/stockfish*) and the sun's pictures (themes/sun, themes/pieces/*/sun):
-// several megabytes that only Analyze and the sun view need. The fetch handler below saves them on first use.
+// several megabytes that only Analyze and the sun view need, and for the text reader for screenshots (js/vendor/tesseract). The fetch handler below saves them on first use.
 const SHELL = [
   './',
   'index.html',
@@ -51,6 +51,12 @@ const SHELL = [
   'js/heads.js',
   'js/history.js',
   'js/import-page.js',
+  'js/ocr.js',
+  'js/puzzle-shots.js',
+  'js/shot-digits.js',
+  'js/shot-source.js',
+  'js/site-puzzles.js',
+  'js/site-puzzles-card.js',
   'js/importer.js',
   'js/insight.js',
   'js/leagues.js',
