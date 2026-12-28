@@ -57,6 +57,7 @@ const SHELL = [
   'js/opening-mode.js',
   'js/online-config.js',
   'js/pages.js',
+  'js/play-stats.js',
   'js/session.js',
   'js/skills.js',
   'js/speech.js',
