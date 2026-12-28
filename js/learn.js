@@ -35,6 +35,8 @@ const FRESH = {
   openings: { mine: [], rating: null, at: 0, lines: {} },
   landed: {},   // game id -> { at, t: { fork: 2, pin: 1 } }: tactics the player landed in that game (js/review.js)
   earned: {},   // skill id -> when its tactic had been landed LAND_GOAL times in games
+  daily: {},    // '2026-12-27' -> { r: 'win' | 'assist' | 'loss', at }: the first result of that day's daily puzzle (js/daily.js)
+  speed: {},    // puzzles against the clock (js/speed.js): kind -> { best, n: runs, at }
   basics: { done: {}, at: 0 },  // lessons for new players (js/basics-mode.js). done: lesson id -> when it was finished
   trend: {},    // '2026-12-25' -> { at, puzzle: 1450, blitz: 480, … }: each rating at the end of that day (js/trends.js)
 };
@@ -547,6 +549,15 @@ export function merge(a, b) {
   const best = Math.max(out.ahead?.best || 0, b.ahead?.best || 0);
   if (b.ahead && !(out.ahead?.at >= b.ahead.at)) out.ahead = structuredClone(b.ahead);
   if (out.ahead) out.ahead.best = best;
+  // The daily puzzle: the first result of each day. Against the clock: the best score of both.
+  for (const [day, v] of Object.entries(b.daily || {})) {
+    const mine = (out.daily ||= {})[day];
+    if (!mine || v.at < mine.at) out.daily[day] = v;
+  }
+  for (const [kind, v] of Object.entries(b.speed || {})) {
+    const mine = (out.speed ||= {})[kind];
+    out.speed[kind] = mine ? { ...(v.at > mine.at ? v : mine), best: Math.max(v.best || 0, mine.best || 0) } : v;
+  }
   // Openings: each line from the device that practiced it last, and the list and rating from the one that changed them last.
   if (b.openings) {
     const o = (out.openings ||= structuredClone(FRESH.openings));

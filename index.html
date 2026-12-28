@@ -58,6 +58,11 @@
         <button class="btn" id="clock-pause">Pause</button>
         <div class="clock" id="clock-coach" role="timer" aria-label="The coach's time"><span class="who">Coach</span><span class="time"></span></div>
       </div>
+      <div class="clocks speed-hud" id="speed-hud" hidden>
+        <div class="clock"><span class="who">Solved</span><span class="time" id="sp-score">0</span></div>
+        <div class="sp-lives" id="sp-lives" role="img"></div>
+        <div class="clock" id="sp-clock" role="timer"><span class="who" id="sp-time-label">Time</span><span class="time" id="sp-time"></span></div>
+      </div>
       <div class="board-row">
         <div class="evalbar" id="evalbar" hidden aria-label="Who is winning">
           <div class="eval-fill" id="eval-fill"></div>
@@ -334,6 +339,30 @@
             <p><b>How it works:</b> strong players see moves ahead without touching the pieces. Here the board stays still while you enter the whole line: your move, their reply, your next move, until it’s checkmate. Then the board plays it out.</p>
             <p>Step 1 is a checkmate in one move, step 2 in two, and so on. Get it right and you go up a step. A miss, or <b>Show the answer</b>, takes you down one.</p>
             <p>Any line that checkmates in time counts. For their replies, pick the move you expect: your line has to work against it.</p>
+          </div>
+        </div>
+      </div>
+
+      <div id="speed-panel" hidden>
+        <div class="card" id="sp-play" hidden>
+          <div class="sp-trail" id="sp-trail" aria-label="Puzzles so far"></div>
+          <button class="btn wide" id="sp-stop">Stop</button>
+        </div>
+        <div class="card" id="sp-over" hidden>
+          <div class="sq-result"><div class="big" id="sp-over-score">0</div><div class="stat-label" id="sp-over-label"></div></div>
+          <div class="sp-trail" id="sp-list" aria-label="The puzzles of this run"></div>
+          <p class="note" id="sp-list-note"></p>
+          <button class="btn primary wide" id="sp-again">Play again</button>
+          <button class="btn wide" id="sp-other">Choose another</button>
+        </div>
+        <div class="card" id="sp-setup">
+          <h3>Against the clock</h3>
+          <div class="levels" id="sp-kinds"></div>
+          <button class="btn primary wide" id="sp-start">Start</button>
+          <div class="tip">
+            <p><b>How it works:</b> solve as many puzzles as you can. They start easy, and each one is a little harder than the last.</p>
+            <p>One wrong move ends a puzzle, and you see the move it wanted. The third miss ends the run.</p>
+            <p>The clock only runs while it’s your move. Runs don’t change your puzzle rating, and you can try the ones you missed again afterwards.</p>
           </div>
         </div>
       </div>
