@@ -180,6 +180,7 @@ Plain HTML, CSS and JavaScript with no build step, so GitHub Pages serves the fi
 | `js/coach.js`, `js/clock.js`, `js/insight.js` | Play coach, its clocks, and turning engine output into tips, ideas and reviews |
 | `js/analysis.js`, `js/explain.js`, `js/analyst.js` | The analysis board, what the coach says there, and the strong engine it uses |
 | `js/star-arrows.js`, `js/speech.js`, `js/famous.js` | Constellation arrows, reading aloud, and the famous games |
+| `js/natural-voice.js`, `js/natural-voice-worker.js`, `voice-test/` | A natural voice that runs on the device (Supertonic model), and the page that tests its speed. Not used by the coach yet |
 | `js/board.js`, `js/projection.js`, `js/orbit.js`, `js/effects.js` | The board: input and pieces, the 3D view, turning it, and move effects |
 | `js/sunboard.js` | The sun that goes around the 3D board, and the light and shadows it makes |
 | `js/ufo.js` | The asteroid and the UFO that come for captures on the 3D board |
