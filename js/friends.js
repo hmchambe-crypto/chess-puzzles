@@ -891,7 +891,7 @@ export class FriendsMode {
         <span>Move ${Math.ceil(this.viewPly / 2)} of ${Math.ceil(sans.length / 2)}</span>
         <button class="btn" data-do="next" aria-label="Next move">▶</button><button class="btn primary" data-do="now">Back to game</button></div>`}
       <div class="moves">${list}</div>
-      ${g.status === 'finished' && g.moves.length ? '<button class="btn wide" data-do="analyze">🔭 Analyze</button>' : ''}
+      ${g.status === 'finished' && g.moves.length ? '<button class="btn primary wide" data-do="review">Review game</button><button class="btn wide" data-do="analyze">🔭 Analyze</button>' : ''}
       <button class="btn wide" data-do="home">All games</button>
     </div>`;
   }
@@ -969,6 +969,7 @@ export class FriendsMode {
     next: () => this.showPly(this.shownPly() + 1),
     now: () => this.showPly(Infinity),
     analyze: () => this.ctx.analyze({ ...this.forAnalysis(this.game), me: this.myColor(this.game), ply: this.shownPly() }),
+    review: () => this.ctx.analyze({ ...this.forAnalysis(this.game), me: this.myColor(this.game), ply: 0, review: true }),
     logout: async () => { await online.logOut(); await this.loggedOut(); },
     delete: async () => { await online.rpc('delete_account'); this.ctx.accountDeleted(); await online.logOut(); await this.loggedOut(); },
   };

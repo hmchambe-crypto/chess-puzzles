@@ -61,6 +61,7 @@ const SHELL = [
   'js/pages.js',
   'js/play-stats.js',
   'js/session.js',
+  'js/review.js',
   'js/skills.js',
   'js/speech.js',
   'js/speed.js',
