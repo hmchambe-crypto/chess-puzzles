@@ -33,6 +33,9 @@ const PATTERNS = [
   ['d', 'sd', 'dd', 'sdd', 'ddd', 'sddd'],
 ];
 
+/** Thrown out of a reading that was stopped (see ShotReader.stop). */
+export class Stopped extends Error {}
+
 const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /** A row of four cells, by how many shapes each has: rating, moves, target / time, change. */
@@ -92,7 +95,11 @@ export class ShotReader {
     this.frames = 0;
   }
 
+  /** Ends the reading at the next frame: the read… call then throws Stopped. */
+  stop() { this.stopped = true; }
+
   async frameAt(t) {
+    if (this.stopped) throw new Stopped();
     const shot = await this.grab(t);
     if (!shot) return null;
     const frame = inkOf(shot.rgba, shot.width, shot.height);
@@ -116,6 +123,8 @@ export class ShotReader {
       if (rows.length < 2) continue;
       sizes.push(f.size);
       frames.push(f);
+      // Once every digit has been named, later frames are only kept to learn each column's look from (below).
+      if (enough() && frames.length > 2) continue;
       for (const line of rows) {
         const [rating, moves, time, change] = line.cells;
         // Known from where they stand.
@@ -125,15 +134,22 @@ export class ShotReader {
         // The rating is read by the general reader, which does well with a plain four-digit number.
         const text = await this.readCell(f, line, rating, DIGITS);
         if (text.length === rating.glyphs.length) [...text].forEach((ch, i) => samples.push({ ch, ...rating.glyphs[i] }));
+        // The points are often in smaller, coloured print, so their digits are learned from the points themselves.
+        if (change.tint && change.glyphs.length >= 2 && change.glyphs.length <= 3) {
+          const points = await this.readCell(f, line, change, `${DIGITS}+-`);
+          if (points.length === change.glyphs.length && /^[+-]\d+$/.test(points)) [...points.slice(1)].forEach((ch, i) => samples.push({ ch, style: change.tint, ...change.glyphs[i + 1] }));
+        }
       }
       this.onProgress?.({ stage: 'learn', done: frames.length, total: Math.min(times.length, LEARN_FRAMES) });
-      if (enough() && frames.length >= 2) break;
     }
     if (!frames.length) return false;
     // Digits the ratings never showed are looked for in the other columns.
     if (!enough()) {
       const missing = new Set(Object.entries(have()).filter(([, n]) => n < NEED).map(([d]) => d));
       for (const f of frames) {
+        // The frame is fetched again: the drawing it came from has been used for others since.
+        f.image = (await this.grab(f.t))?.image;
+        if (!f.image) continue;
         for (const line of f.lines.filter(looksLikeRow)) {
           for (const cell of line.cells.slice(1)) {
             const text = (await this.readCell(f, line, cell, `${DIGITS}/:+-`)).replace(/\s/g, '');
@@ -175,7 +191,7 @@ export class ShotReader {
 
   // ---------- Reading a frame ----------
 
-  /** The frame as rows in order: [{ puzzle or null, key, line, head: the heading line right above, if any }] with nulls for rows that were skipped over. */
+  /** The frame as runs of rows, longest first: [[{ puzzle or null, key, unsure, line, head: the heading line right above, if any }]]. */
   itemsOf(f) {
     const rows = [];
     let head = null;
@@ -185,24 +201,24 @@ export class ShotReader {
       const cells = looksLikeRow(line) ? line.cells.map((cell, i) => this.model.readAs(cell.glyphs, PATTERNS[i])) : [null];
       const unsure = cells.some((c) => c && c.sure < UNSURE);
       const puzzle = cells.every(Boolean) ? puzzleOf(cells.map((c) => c.text), line.cells[3].tint) : null;
-      rows.push({ puzzle, key: puzzle ? keyOf(puzzle) : null, unsure, line, head });
+      rows.push({ puzzle, key: puzzle ? keyOf(puzzle) : null, unsure, line, head, top: !rows.length });
       head = null;
     }
-    // A step of two where the others step one, with no heading between, is a row that wasn't made out.
-    const steps = rows.slice(1).map((r, i) => r.line.y0 - rows[i].line.y0).sort((a, b) => a - b);
+    // Rows that follow one another at the usual step (or across a heading) make a run. A bigger step with no
+    // heading seen may hide a row or a heading, so what comes after it is a run of its own, placed by itself.
+    const steps = rows.slice(1).map((r, i) => r.line.y0 - rows[i].line.y0).sort((x, y) => x - y);
     const pitch = steps[steps.length >> 1] || 0;
-    const items = [];
+    const runs = [[]];
     rows.forEach((r, i) => {
-      if (i && pitch && !r.head) {
-        const missed = Math.round((r.line.y0 - rows[i - 1].line.y0) / pitch) - 1;
-        for (let k = 0; k < Math.min(missed, 3); k += 1) items.push(null);
-      }
-      items.push(r);
+      if (i && pitch && !r.head && Math.abs(r.line.y0 - rows[i - 1].line.y0 - pitch) > pitch * 0.3) runs.push([]);
+      runs.at(-1).push(r);
     });
     // Lines above the first row that reads and below the last (the page's own headings, a row half off the screen) aren't rows.
-    while (items.length && !items[0]?.key) items.shift();
-    while (items.length && !items.at(-1)?.key) items.pop();
-    return items;
+    for (const run of runs) {
+      while (run.length && !run[0].key) run.shift();
+      while (run.length && !run.at(-1).key) run.pop();
+    }
+    return runs.filter((run) => run.length).sort((x, y) => y.length - x.length);
   }
 
   /** Where the frame's rows sit in the list: the index of its first row, or null when nothing fits. */
@@ -234,6 +250,7 @@ export class ShotReader {
     if (start < 0) {
       list.unshift(...Array.from({ length: -start }, () => ({ votes: new Map(), seen: 0, unsure: 0 })));
       if (this.prev) this.prev.start -= start;
+      if (this.main) this.main.start -= start;
       start = 0;
     }
     items.forEach((it, i) => {
@@ -247,22 +264,29 @@ export class ShotReader {
     return start;
   }
 
-  /** Takes in the frame at t. Resolves to true when it was placed (or had nothing to place), false when it shares nothing with what's known. */
+  /** Takes in a frame. Resolves to true when it was placed (or had nothing to place), false when it shares nothing with what's known. */
   async take(f, { force = false } = {}) {
-    const items = this.itemsOf(f);
-    const readable = items.filter((it) => it?.key).length;
-    if (!readable) return true;
-    let start = this.list.length ? this.place(items) : 0;
-    if (start === null) {
-      if (!force) return false;
-      // Too fast to follow: what comes now goes after a gap.
-      this.gaps += 1;
-      start = this.put(f, items, this.list.length);
-      this.list[start].gap = true;
-    } else start = this.put(f, items, start);
-    this.frames += 1;
-    await this.readDays(f, items, start);
-    return true;
+    const runs = this.itemsOf(f);
+    if (!runs.length) return true;
+    let placed = false;
+    this.main = null;
+    for (const items of runs) {
+      let start = this.list.length ? this.place(items) : 0;
+      if (start === null) {
+        // Only the longest run may start a new stretch, and only when there's no way round it.
+        if (placed || !force || items !== runs[0]) continue;
+        // Too fast to follow: what comes now goes after a gap.
+        this.gaps += 1;
+        start = this.put(f, items, this.list.length);
+        this.list[start].gap = true;
+      } else start = this.put(f, items, start);
+      if (!placed) this.main = { ...this.prev };
+      placed = true;
+      await this.readDays(f, items, start);
+    }
+    // The next frame is looked for near the longest run of this one.
+    if (placed) { this.frames += 1; this.prev = this.main; }
+    return placed;
   }
 
   // ---------- Days ----------
@@ -277,15 +301,15 @@ export class ShotReader {
       // The heading stuck to the top of the screen belongs to whichever row is first just now: it's only
       // needed where nothing above says the day (the very top, and after a gap).
       const above = this.list[start + i - 1];
-      if (i === 0 && above && !entry.gap && this.dayAbove(start + i - 1) && entry.stuck !== false) { entry.stuck = true; continue; }
-      if (i > 0) entry.stuck = false;
+      if (it.top && above && !entry.gap && this.dayAbove(start + i - 1) && entry.stuck !== false) { entry.stuck = true; continue; }
+      if (!it.top) entry.stuck = false;
       const line = it.head;
       const pad = Math.round(f.size * 0.7);
       const x0 = Math.max(0, line.cells[0].x0 - pad), x1 = Math.min(f.width, line.cells.at(-1).x1 + pad);
       const { words } = await this.reader.read(f.image, { crop: { x: x0, y: Math.max(0, line.y0 - pad), w: x1 - x0, h: line.y1 - line.y0 + 1 + pad * 2 }, psm: '7', zoom: Math.min(8, Math.max(2, 40 / f.size)) });
       const day = dayOf(words.map((w) => w.text).join(' '));
       entry.dayTries = (entry.dayTries || 0) + 1;
-      if (day) { entry.day = day; entry.dayInline = i > 0; }
+      if (day) { entry.day = day; entry.stuckDay = it.top; }
     }
   }
 
@@ -361,6 +385,12 @@ export class ShotReader {
     const holes = [];
     let unread = 0;
     let day = null;
+    // A day read off the heading stuck to the top of the screen also holds for the rows just above that
+    // had no day yet: they were under the same heading.
+    this.list.forEach((entry, i) => {
+      if (!entry.day || !entry.stuckDay) return;
+      for (let k = i - 1; k >= 0 && !this.list[k].day && !this.list[k + 1].gap; k -= 1) this.list[k].day = entry.day;
+    });
     for (const entry of this.list) {
       if (entry.gap) { gaps.push({ after: puzzles.length - 1, from: day, to: null }); day = null; }
       if (entry.day) day = entry.day;
@@ -369,7 +399,8 @@ export class ShotReader {
       const total = ranked.reduce((sum, v) => sum + v.n, 0);
       const { puzzle } = ranked[0];
       let check = '';
-      if (ranked[0].n / total < 0.6 || total < 1) check = 'The frames didn’t agree on this one.';
+      if (ranked[0].n / total < 0.6) check = 'The frames didn’t agree on this one.';
+      else if (total < 1) check = 'A digit wasn’t clear.';
       else if ((puzzle.got === puzzle.of) !== (puzzle.change > 0) && puzzle.change !== 0) check = 'Solved and rating change don’t fit together.';
       puzzles.push({ ...puzzle, day, check, agree: ranked[0].n / total, seen: entry.seen });
     }

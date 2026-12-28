@@ -7,6 +7,7 @@
 // pixels: no network, nothing kept.
 
 const INK = 38;            // how far from the background a dot must be to count as part of a letter
+const FULL = 0.62;         // a shape this tall, next to a digit, is a whole letter (small capitals in a heading are)
 const GW = 8, GH = 12;     // every shape is brought to this size to compare
 
 /**
@@ -102,13 +103,13 @@ export function linesOf(frame, { top = 0, bottom = frame.height, size = 0 } = {}
     if (line && mid - line.mid < h * 0.75) {
       line.parts.push(b);
       // Only full-height shapes say where the line is; dots and dashes would pull it about.
-      if (b.y1 - b.y0 + 1 >= h * 0.8) { line.sum += mid; line.count += 1; line.mid = line.sum / line.count; }
-    } else lines.push({ parts: [b], mid, sum: b.y1 - b.y0 + 1 >= h * 0.8 ? mid : 0, count: b.y1 - b.y0 + 1 >= h * 0.8 ? 1 : 0 });
+      if (b.y1 - b.y0 + 1 >= h * FULL) { line.sum += mid; line.count += 1; line.mid = line.sum / line.count; }
+    } else lines.push({ parts: [b], mid, sum: b.y1 - b.y0 + 1 >= h * FULL ? mid : 0, count: b.y1 - b.y0 + 1 >= h * FULL ? 1 : 0 });
   }
   const out = [];
   for (const line of lines) {
     if (!line.count) continue;
-    const full = line.parts.filter((b) => b.y1 - b.y0 + 1 >= h * 0.8);
+    const full = line.parts.filter((b) => b.y1 - b.y0 + 1 >= h * FULL);
     const y0 = Math.round(median(full.map((b) => b.y0))), y1 = Math.round(median(full.map((b) => b.y1)));
     const inLine = line.parts.filter((b) => b.y1 >= y0 - h * 0.25 && b.y0 <= y1 + h * 0.25).sort((a, b) => a.x0 - b.x0);
     // Shapes above one another (the two dots of a colon) are one glyph.
