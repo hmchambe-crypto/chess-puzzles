@@ -38,6 +38,7 @@ import { Heads } from './heads.js';
 import { AnalysisMode } from './analysis.js';
 import { HistoryMode } from './history.js';
 import * as coachAI from './coach-ai.js';
+import * as desktopVoice from './desktop-voice.js';
 import { checkForUpdate } from './desktop-update.js';
 import * as online from './online.js';
 import { startCounting, showStats } from './usage.js';
@@ -1563,6 +1564,7 @@ async function init() {
   bindRating();
   bindKeys();
   coachAI.bindSettings((connected) => { analysis.setAI(connected); coach.live.setAI(connected); });
+  desktopVoice.bindSettings();
   checkForUpdate();
   startCounting();
   bindLinks();

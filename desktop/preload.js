@@ -20,4 +20,14 @@ contextBridge.exposeInMainWorld('desktop', {
     chat: (request) => ipcRenderer.invoke('ai:chat', request),
     transcribe: (clip) => ipcRenderer.invoke('ai:transcribe', clip),
   },
+  // The coach's natural voice (see voice.js). speak() answers with { audio, rate }.
+  voice: {
+    status: () => ipcRenderer.invoke('voice:status'),
+    download: () => ipcRenderer.invoke('voice:download'),
+    cancel: () => ipcRenderer.invoke('voice:cancel'),
+    remove: () => ipcRenderer.invoke('voice:remove'),
+    warm: () => ipcRenderer.invoke('voice:warm'),
+    speak: (text, speed) => ipcRenderer.invoke('voice:speak', text, speed),
+    onProgress: (fn) => { ipcRenderer.on('voice:progress', (_event, s) => fn(s)); },
+  },
 });

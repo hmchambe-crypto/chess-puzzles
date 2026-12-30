@@ -3,7 +3,7 @@
 // so a new version shows up the next time the app is opened
 // (or right away, if nothing has been touched yet: see js/app.js).
 // Bump VERSION when you want every device to drop its old cache.
-const VERSION = 'v53';
+const VERSION = 'v54';
 const CACHE = `chess-puzzles-${VERSION}`;
 
 // Not js/vendor/supabase.js: it's large and only needed online, so it's saved the first time it's used.
@@ -77,6 +77,7 @@ const SHELL = [
   'js/review.js',
   'js/skills.js',
   'js/speech.js',
+  'js/desktop-voice.js',
   'js/speed.js',
   'js/squares.js',
   'js/star-arrows.js',
@@ -174,7 +175,10 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const req = event.request;
-  if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
+  const url = new URL(req.url);
+  if (req.method !== 'GET' || url.origin !== self.location.origin) return;
+  // The natural voice's model (about 95 MB, once it lives on this site) keeps its own saved copy, which outlives app updates: see js/natural-voice-worker.js.
+  if (url.pathname.includes('/voice/')) return;
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
     const cached = await cache.match(req, { ignoreSearch: true });

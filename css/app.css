@@ -591,6 +591,7 @@ body:is(.coach-board, [data-mode="puzzles"], [data-mode="today"]) .material {
 .card .row { background: var(--bg); margin: 0; }
 .card .btn:not(.primary) { background: var(--bg); }
 .btn.wide { width: 100%; }
+#voice-have .btn { margin-top: 8px; }
 .actions.three { grid-template-columns: repeat(3, 1fr); }
 .actions.three .btn { padding: 12px 6px; font-size: 16px; }
 

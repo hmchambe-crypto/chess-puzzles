@@ -512,6 +512,19 @@
         <p class="note">Your key is saved only on this computer and is sent only to OpenAI, who bill your account for each question. Set a monthly limit at platform.openai.com.</p>
       </div>
 
+      <div id="voice-settings" hidden>
+        <h3>Coach voice</h3>
+        <p class="note">A natural, computer-generated voice for the coach. It downloads once, then works offline, and nothing the coach says leaves this computer.</p>
+        <button class="btn primary wide" id="voice-get" hidden></button>
+        <button class="btn wide" id="voice-cancel" hidden>Stop the download</button>
+        <div id="voice-have" hidden>
+          <label class="row"><span>Use the natural voice</span><input type="checkbox" id="voice-on"></label>
+          <button class="btn wide" id="voice-try">Hear it</button>
+          <button class="btn wide" id="voice-remove">Delete the voice from this computer</button>
+        </div>
+        <p class="note" id="voice-status" aria-live="polite"></p>
+      </div>
+
       <h3>Progress</h3>
       <button class="btn danger" id="reset-btn">Reset rating and history</button>
 

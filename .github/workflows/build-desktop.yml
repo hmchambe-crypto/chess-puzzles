@@ -69,6 +69,14 @@ jobs:
           sleep 15
           kill -0 "$pid"
           kill "$pid"
+      - name: Check that the packaged app can speak
+        shell: bash
+        env:
+          ELECTRON_RUN_AS_NODE: 1
+        run: |
+          if [ "$RUNNER_OS" = "macOS" ]; then app="dist/mac-arm64/Knight Sky.app/Contents/MacOS/Knight Sky"; res="dist/mac-arm64/Knight Sky.app/Contents/Resources"; else app="dist/win-unpacked/Knight Sky.exe"; res="dist/win-unpacked/resources"; fi
+          curl -fsSL --retry 3 -o voice.onnx https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.fp16.onnx
+          "$app" test/voice.js "$res/app.asar" voice.onnx
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.file }}

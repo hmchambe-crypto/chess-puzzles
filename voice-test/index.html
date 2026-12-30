@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Coach voice test</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 20px max(16px, env(safe-area-inset-left)) 48px; background: #0b1226; color: #e8ecf8;
+    font: 17px/1.45 -apple-system, system-ui, 'Segoe UI', sans-serif; }
+  main { max-width: 620px; margin: 0 auto; }
+  h1 { font-size: 26px; margin: 8px 0 4px; }
+  h2 { font-size: 18px; margin: 0 0 8px; }
+  p { margin: 0 0 12px; }
+  .muted { color: #9aa6c7; font-size: 15px; }
+  .card { background: #141d3a; border: 1px solid #263257; border-radius: 14px; padding: 16px; margin: 16px 0; }
+  button { font: inherit; font-weight: 600; color: #0b1226; background: #7db8ff; border: 0; border-radius: 12px;
+    padding: 13px 16px; width: 100%; min-height: 48px; cursor: pointer; }
+  button.plain { background: #263257; color: #e8ecf8; font-weight: 500; }
+  button:disabled { opacity: .45; cursor: default; }
+  button + button { margin-top: 10px; }
+  .bar { height: 10px; background: #263257; border-radius: 5px; overflow: hidden; margin: 12px 0 6px; }
+  .bar i { display: block; height: 100%; width: 0; background: #7db8ff; transition: width .2s; }
+  table { width: 100%; border-collapse: collapse; margin: 6px 0 10px; }
+  td { padding: 6px 0; border-bottom: 1px solid #263257; vertical-align: top; }
+  td:last-child { text-align: right; font-weight: 600; white-space: nowrap; padding-left: 12px; }
+  .verdict { font-size: 19px; font-weight: 700; margin: 10px 0; }
+  .good { color: #7db8ff; }
+  .slow { color: #ffd65a; }
+  label.row { display: flex; gap: 10px; align-items: center; margin: 0 0 12px; }
+  input[type=checkbox] { width: 22px; height: 22px; }
+  textarea { width: 100%; min-height: 86px; font: inherit; color: inherit; background: #0b1226; border: 1px solid #263257;
+    border-radius: 10px; padding: 10px; margin-bottom: 10px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Coach voice test</h1>
+  <p class="muted">Checks how fast the natural voice runs on this device. Nothing here changes the app.</p>
+
+  <section class="card" id="step-load">
+    <h2>1. Get the voice</h2>
+    <p>This downloads about <b id="mb">111</b> MB once. Use Wi-Fi, and keep this page open until it finishes.</p>
+    <button id="load">Download the voice</button>
+    <div class="bar" id="bar" hidden><i></i></div>
+    <p class="muted" id="load-note"></p>
+  </section>
+
+  <section class="card" id="step-test" hidden>
+    <h2>2. Run the speed test</h2>
+    <p>The coach reads three comments. Turn the sound up, and switch off silent mode on an iPhone.</p>
+    <label class="row"><input type="checkbox" id="quick"> <span>Quicker voice (a little less polished)</span></label>
+    <button id="run">Run the speed test</button>
+    <p class="muted" id="run-note"></p>
+    <div id="result" hidden>
+      <div class="verdict" id="verdict"></div>
+      <table>
+        <tr><td>Wait before the coach starts talking</td><td id="r-first"></td></tr>
+        <tr><td>Speed (1x is as fast as it is spoken)</td><td id="r-speed"></td></tr>
+        <tr><td>Slowest comment</td><td id="r-worst"></td></tr>
+        <tr><td>Getting the voice ready</td><td id="r-start"></td></tr>
+      </table>
+      <button class="plain" id="copy">Copy the result</button>
+      <p class="muted" id="copy-note">Paste the copied result into the project chat, or just tell Claude the numbers and how it sounded.</p>
+    </div>
+  </section>
+
+  <section class="card" id="step-try" hidden>
+    <h2>3. Try your own sentence</h2>
+    <textarea id="text">Bishop takes F seven, check. The king has to move, and then your queen comes to H five.</textarea>
+    <button class="plain" id="say">Say it</button>
+    <p class="muted" id="say-note"></p>
+    <button class="plain" id="forget">Delete the downloaded voice</button>
+  </section>
+</main>
+
+<script type="module">
+import * as voice from '../js/natural-voice.js';
+
+const $ = (id) => document.getElementById(id);
+const LINES = [
+  'Knight to F three. That attacks the queen, and your king is ready to castle.',
+  'Careful: your bishop on C four can be taken by the pawn, and nothing protects it.',
+  'There was a faster win: queen to H seven, checkmate. Look at every check first.',
+];
+// While the voice is on trial its files are not part of the site: they sit in a commit of the test's pull request.
+const FILES = 'https://raw.githubusercontent.com/hmchambe-crypto/chess-puzzles/c3514fbd7b21bd39882c9392203359559f1ea34e/voice/supertonic/';
+const secs = (ms) => `${(ms / 1000).toFixed(1)} s`;
+$('mb').textContent = voice.DOWNLOAD_MB;
+
+let audioCtx = null;
+let playUntil = 0;
+let info = null;
+let report = '';
+
+/** Must be called from a tap: iPhone and iPad only let a page make sound after one. */
+function wakeAudio() {
+  audioCtx ||= new (window.AudioContext || window.webkitAudioContext)();
+  audioCtx.resume?.();
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* not supported here */ }
+}
+
+/** Queues a piece of speech after whatever is already playing. Resolves when it has finished. */
+function play(samples) {
+  const buffer = audioCtx.createBuffer(1, samples.length, voice.SAMPLE_RATE);
+  buffer.copyToChannel(samples, 0);
+  const node = audioCtx.createBufferSource();
+  node.buffer = buffer;
+  node.connect(audioCtx.destination);
+  const at = Math.max(audioCtx.currentTime + 0.03, playUntil);
+  node.start(at);
+  playUntil = at + buffer.duration + 0.18;
+  return new Promise((resolve) => { node.onended = resolve; });
+}
+
+/** Reads a comment sentence by sentence, so the first sentence plays while the next is being made. */
+async function read(text, options) {
+  const started = performance.now();
+  let first = 0, making = 0, length = 0, last = Promise.resolve();
+  for (const part of voice.sentences(text)) {
+    const { audio, ms } = await voice.synthesize(part, options);
+    first ||= performance.now() - started;
+    making += ms;
+    length += (audio.length / voice.SAMPLE_RATE) * 1000;
+    last = play(audio);
+  }
+  return { first, making, length, done: last };
+}
+
+$('load').onclick = async () => {
+  wakeAudio();
+  if (!voice.supported) { $('load-note').textContent = 'This browser cannot run the voice.'; return; }
+  $('load').disabled = true;
+  $('bar').hidden = false;
+  const started = performance.now();
+  let downloadedAt = 0;
+  try {
+    info = await voice.load((p) => {
+      $('bar').firstElementChild.style.width = `${Math.round((p.got / p.total) * 100)}%`;
+      if (p.stage === 'download') $('load-note').textContent = p.fromNetwork ? `Downloading: ${Math.round(p.got / 1e6)} of ${Math.round(p.total / 1e6)} MB` : 'Reading the saved voice…';
+      else { downloadedAt ||= performance.now(); $('load-note').textContent = 'Getting the voice ready…'; }
+    }, FILES);
+    info.downloadMs = info.fromNetwork ? downloadedAt - started : 0;
+    info.startMs = performance.now() - (downloadedAt || started);
+    $('load-note').textContent = `The voice is ready. ${info.fromNetwork ? `Download took ${secs(info.downloadMs)}.` : 'It was already saved on this device.'}`;
+    $('load').textContent = 'Voice downloaded';
+    $('step-test').hidden = $('step-try').hidden = false;
+  } catch (err) {
+    $('load').disabled = false;
+    $('load-note').textContent = `That did not work: ${err.message}. Tap to try again.`;
+  }
+};
+
+$('run').onclick = async () => {
+  wakeAudio();
+  $('run').disabled = true;
+  $('result').hidden = true;
+  const options = { steps: $('quick').checked ? 5 : 8, speed: 0.95 };
+  const runs = [];
+  try {
+    // A short warm-up: the very first sentence after loading is always slower.
+    await voice.synthesize('Ready.', options);
+    for (const [i, line] of LINES.entries()) {
+      $('run-note').textContent = `Comment ${i + 1} of ${LINES.length}…`;
+      const run = await read(line, options);
+      runs.push(run);
+      await run.done;
+    }
+  } catch (err) {
+    $('run-note').textContent = `That did not work: ${err.message}`;
+    $('run').disabled = false;
+    return;
+  }
+  const first = runs.map((r) => r.first).sort((a, b) => a - b)[1];
+  const speed = runs.reduce((s, r) => s + r.length, 0) / runs.reduce((s, r) => s + r.making, 0);
+  const worst = Math.min(...runs.map((r) => r.length / r.making));
+  const good = speed >= 1.5 && first <= 2500;
+  const ok = speed >= 1 && first <= 4000;
+  $('verdict').className = `verdict ${good ? 'good' : 'slow'}`;
+  $('verdict').textContent = good ? 'Fast enough for the coach.' : ok ? 'Works, but the coach would lag a little.' : 'Too slow on this device.';
+  $('r-first').textContent = secs(first);
+  $('r-speed').textContent = `${speed.toFixed(1)}x`;
+  $('r-worst').textContent = `${worst.toFixed(1)}x`;
+  $('r-start').textContent = secs(info.startMs);
+  report = [
+    `Coach voice test: ${$('verdict').textContent}`,
+    `Wait before talking ${secs(first)}, speed ${speed.toFixed(1)}x, slowest ${worst.toFixed(1)}x, ready in ${secs(info.startMs)}`,
+    `${options.steps === 5 ? 'Quicker voice' : 'Normal voice'}, ${info.threads} thread${info.threads > 1 ? 's' : ''}${info.fromNetwork ? `, download ${secs(info.downloadMs)}` : ''}`,
+    `${screen.width}x${screen.height}, ${navigator.hardwareConcurrency || '?'} cores, ${navigator.userAgent}`,
+  ].join('\n');
+  $('run-note').textContent = '';
+  $('result').hidden = false;
+  $('run').disabled = false;
+  $('run').textContent = 'Run it again';
+};
+
+$('copy').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(report);
+    $('copy-note').textContent = 'Copied. Paste it into the project chat.';
+  } catch {
+    $('copy-note').textContent = report;
+  }
+};
+
+$('say').onclick = async () => {
+  wakeAudio();
+  $('say').disabled = true;
+  try {
+    const run = await read($('text').value, { steps: $('quick').checked ? 5 : 8, speed: 0.95 });
+    $('say-note').textContent = `Started talking after ${secs(run.first)}.`;
+    await run.done;
+  } catch (err) {
+    $('say-note').textContent = `That did not work: ${err.message}`;
+  }
+  $('say').disabled = false;
+};
+
+$('forget').onclick = async () => {
+  await voice.forget();
+  $('say-note').textContent = 'The downloaded voice was deleted from this device. Reload the page to download it again.';
+};
+</script>
+</body>
+</html>
