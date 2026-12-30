@@ -1,9 +1,15 @@
 // Reading the coach's words aloud with the device's own voices. Nothing is sent
 // anywhere: only voices that live on the device are used, where it says so.
+// The desktop app can also have the natural voice (js/desktop-voice.js). The
+// device's voice then steps in whenever the natural one can't speak.
+
+import * as natural from './desktop-voice.js';
 
 const synth = globalThis.speechSynthesis;
 
-export const supported = Boolean(synth && globalThis.SpeechSynthesisUtterance);
+const device = Boolean(synth && globalThis.SpeechSynthesisUtterance);
+
+export const supported = device || natural.available;
 
 let stopCurrent = null;
 
@@ -67,7 +73,8 @@ export function pickVoice(voices = synth.getVoices(), language = navigator.langu
 
 /** iPadOS only lets a page speak after a tap, so call this from the tap that will lead to speaking. */
 export function prime() {
-  if (!supported || synth.speaking) return;
+  if (natural.on()) natural.prime();
+  if (!device || synth.speaking) return;
   const u = new SpeechSynthesisUtterance(' ');
   u.volume = 0;
   synth.speak(u);
@@ -81,21 +88,28 @@ export async function say(text, { rate = 0.95 } = {}) {
   if (!supported) return;
   stop();
   let stopped = false;
-  stopCurrent = () => { stopped = true; };
-  await voicesReady();
-  if (stopped) return;
-  stopCurrent = null;
+  let hush = null;
+  const mine = () => { stopped = true; hush?.(); };
+  stopCurrent = mine;
+  let left = text;
+  if (natural.on()) {
+    // Answers with what it could not read: nothing, unless something went wrong.
+    left = await natural.say(text, { rate, stopped: () => stopped, onStop: (fn) => { hush = fn; } });
+  }
+  if (!stopped && left && device) await voicesReady();
+  if (stopCurrent === mine) stopCurrent = null;
+  if (stopped || !left || !device) return;
   const voice = pickVoice();
   if (!voice) return;
   await new Promise((resolve) => {
-    const u = new SpeechSynthesisUtterance(toSpoken(text));
+    const u = new SpeechSynthesisUtterance(toSpoken(left));
     u.voice = voice;
     u.lang = voice.lang;
     u.rate = rate;
     // A touch lower than the voice's own pitch: calmer, and a little more like a machine.
     u.pitch = 0.92;
     // Some browsers never say that they have finished.
-    const timer = setTimeout(done, 2500 + (text.length * 110) / rate);
+    const timer = setTimeout(done, 2500 + (left.length * 110) / rate);
     function done() {
       clearTimeout(timer);
       if (stopCurrent === done) stopCurrent = null;
@@ -115,6 +129,6 @@ export function stop() {
   if (!supported) return;
   const done = stopCurrent;
   stopCurrent = null;
-  if (done || synth.speaking) synth.cancel();
+  if (device && (done || synth.speaking)) synth.cancel();
   done?.();
 }

@@ -76,6 +76,7 @@ const SHELL = [
   'js/review.js',
   'js/skills.js',
   'js/speech.js',
+  'js/desktop-voice.js',
   'js/speed.js',
   'js/squares.js',
   'js/star-arrows.js',

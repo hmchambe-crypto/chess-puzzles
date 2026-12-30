@@ -11,6 +11,7 @@ const { app, BrowserWindow, ipcMain, Menu, session, shell, systemPreferences } =
 const http = require('node:http');
 const path = require('node:path');
 const ai = require('./ai');
+const voice = require('./voice');
 
 // CHESS_APP_URL points the window at another copy of the app, such as one served from this folder's parent while developing.
 const APP_URL = new URL(process.env.CHESS_APP_URL || 'https://hmchambe-crypto.github.io/chess-puzzles/');
@@ -136,6 +137,7 @@ if (!app.requestSingleInstanceLock()) {
     if (process.platform !== 'darwin') Menu.setApplicationMenu(null);
 
     ai.start(inApp);
+    voice.start(inApp);
     ipcMain.handle('signin:listen', (event) => {
       if (!inApp(event.senderFrame?.url ?? '')) throw new Error('Not allowed.');
       return openDoor();

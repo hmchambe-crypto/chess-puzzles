@@ -189,6 +189,7 @@ Plain HTML, CSS and JavaScript with no build step, so GitHub Pages serves the fi
 | `js/sound.js` | Sounds, made in code (no audio files) |
 | `js/squares.js` | The square trainer |
 | `js/coach-ai.js`, `desktop/ai.js` | Questions to the coach through the player's own AI (desktop app only) |
+| `js/desktop-voice.js`, `desktop/voice*.js`, `desktop/voice/` | The coach's natural voice, Kokoro's "Heart" (desktop app only): downloaded once from Settings, made on the computer |
 | `js/mic.js`, `js/mic-worklet.js`, `js/voice-moves.js` | The open mic: noticing speech, and reading a spoken move (desktop app only) |
 | `js/ahead.js`, `puzzles/ahead.json`, `scripts/build_ahead.mjs` | The look-ahead game, its checkmates with every line that mates in time, and the script that works those out |
 | `js/friends.js`, `js/online.js`, `js/online-config.js` | Games with friends: the screens, the connection, and which server to use |

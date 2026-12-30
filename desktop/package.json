@@ -1,7 +1,7 @@
 {
   "name": "chess-puzzles-desktop",
   "productName": "Knight Sky",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Knight Sky as an app for Mac and Windows",
   "private": true,
   "license": "GPL-3.0-or-later",
@@ -11,15 +11,25 @@
     "start": "electron .",
     "dist": "electron-builder --publish never"
   },
+  "dependencies": {
+    "onnxruntime-node": "1.31.1"
+  },
   "devDependencies": {
     "electron": "^45.8.2",
     "electron-builder": "^26.18.0"
   },
   "build": {
     "appId": "io.github.hmchambe-crypto.chess-puzzles",
-    "files": ["main.js", "keep-data.js", "ai.js", "preload.js", "offline.html"],
+    "files": [
+      "main.js", "keep-data.js", "ai.js", "preload.js", "offline.html", "voice.js", "voice-engine.js", "voice-words.js", "voice/**",
+      "!node_modules/onnxruntime-node/bin/napi-v6/linux${/*}",
+      "!node_modules/onnxruntime-node/bin/napi-v6/win32/arm64${/*}",
+      "!node_modules/onnxruntime-node/bin/napi-v6/darwin/arm64/libonnxruntime.1.31.1.dylib"
+    ],
+    "asarUnpack": ["node_modules/onnxruntime-node/bin/**"],
     "icon": "../icons/icon-512.png",
     "mac": {
+      "files": ["!node_modules/onnxruntime-node/bin/napi-v6/win32${/*}"],
       "category": "public.app-category.board-games",
       "target": [{ "target": "dmg", "arch": ["arm64"] }],
       "identity": "-",
@@ -30,6 +40,7 @@
       "artifactName": "Knight-Sky-mac.${ext}"
     },
     "win": {
+      "files": ["!node_modules/onnxruntime-node/bin/napi-v6/darwin${/*}"],
       "target": [{ "target": "nsis", "arch": ["x64"] }],
       "artifactName": "Knight-Sky-windows.${ext}"
     },
