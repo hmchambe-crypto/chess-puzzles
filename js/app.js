@@ -15,6 +15,8 @@ import { Badges } from './badges.js';
 import { Leagues } from './leagues.js';
 import * as gameStore from './game-store.js';
 import { ImportPage } from './import-page.js';
+import { ThinkClock, puzzleTimesHtml } from './puzzle-times.js';
+import * as sitePuzzles from './site-puzzles.js';
 import { SITES, ratingLines, importedRating } from './importer.js';
 import { DrillMode } from './drills.js';
 import { Explorer } from './explorer.js';
@@ -49,6 +51,7 @@ let chess = new Chess();
 let puzzle = null;
 let step = 0;          // index into puzzle.moves of the move the player must find
 let graded = false;    // has this puzzle already counted toward the rating?
+const thinkClock = new ThinkClock();   // how long the puzzle on the board has been thought about
 let usedHint = false;
 let hintLevel = 0;
 let finished = false;
@@ -577,6 +580,7 @@ async function startPuzzle(p, { rated = true } = {}) {
   board.setInteractive(true);
   setStatus('Your turn', prompt(), 'turn');
   updateButtons();
+  thinkClock.start();
 }
 
 function prompt() {
@@ -685,7 +689,8 @@ function lastMove() {
 
 function grade(result) {
   graded = true;
-  levelUp(skillOf(puzzle), learn.puzzleDone(puzzle, result));
+  // How long it took is kept with the result (only counted on the Progress page: it moves no rating).
+  levelUp(skillOf(puzzle), learn.puzzleDone(puzzle, result, Date.now(), thinkClock.stop()));
   if (puzzle.daily) dailyDone(learn, puzzle.daily, result);
   stepDone(result !== 'loss');
   if (!puzzleRated) return 0;
@@ -994,12 +999,13 @@ function renderProgress() {
   const sums = Object.entries(state.imports || {}).filter(([site]) => SITES[site]);
   ratingShown = report.renderProgress({
     learn, state, kind: ratingShown, play: gameStats, extra: ratingLines(state.imports), badges: leagues.cardHtml() + badges.cardHtml(),
+    times: puzzleTimesHtml({ site: gameStats.site, log: learn.d.log }),
     imported: sums.map(([site, sum]) => `${SITES[site].name}: ${sum.count.toLocaleString()} game${sum.count === 1 ? '' : 's'}`).join(' · '),
   });
 }
 
 /** The games behind "Your games" on the Progress page: null until they've been fetched, and which kind is counted. */
-const gameStats = { games: null, src: '' };
+const gameStats = { games: null, src: '', site: null };   // site: the Chess.com puzzles brought over (js/site-puzzles.js)
 
 /** The player's own finished games, as game store records (see js/play-stats.js). */
 async function statGames() {
@@ -1014,6 +1020,7 @@ async function statGames() {
 
 async function loadPlay() {
   await loadOpenings();  // openings are named from the moves
+  gameStats.site = await sitePuzzles.load().catch(() => []);
   gameStats.games = await statGames().catch((err) => { console.warn('Could not read the games', err); return []; });
   if (mode === 'progress') renderProgress();
 }

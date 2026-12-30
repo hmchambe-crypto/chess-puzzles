@@ -53,6 +53,7 @@ const SHELL = [
   'js/import-page.js',
   'js/ocr.js',
   'js/puzzle-shots.js',
+  'js/puzzle-times.js',
   'js/shot-digits.js',
   'js/shot-source.js',
   'js/site-puzzles.js',

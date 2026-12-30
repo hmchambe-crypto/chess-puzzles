@@ -261,7 +261,7 @@ function playHtml(list, src) {
  * play: { games: finished games or null while loading, src: which kind to count }.
  * badges: the Badges card (cardHtml in js/badges.js).
  */
-export function renderProgress({ learn, state, kind, play = { games: null, src: '' }, extra = [], imported = '', badges = '', now = Date.now() }) {
+export function renderProgress({ learn, state, kind, play = { games: null, src: '' }, extra = [], imported = '', badges = '', times = '', now = Date.now() }) {
   const panel = $('progress-panel');
   const d = learn.d;
   const words = summary(learn, now);
@@ -285,6 +285,7 @@ export function renderProgress({ learn, state, kind, play = { games: null, src: 
     <div class="card"><h3>Puzzles finished each week</h3><div class="chart" data-chart="weeks"></div>
       <h3>Right first try</h3><div class="chart" data-chart="right"></div>
       ${weeks.some((w) => w.tries) ? '' : '<p class="note">How often you get puzzles right first try shows up here, week by week.</p>'}</div>
+    ${times}
     <div class="card"><h3>Costly moves in your games</h3>
       ${games.length ? '<div class="chart" data-chart="games"></div><p class="note">One bar for each of your last games, oldest on the left. Shorter is better. W, L and D are how each one ended.</p>'
       : '<p class="note">Finish a game against the coach or a friend, and the moves that cost you are counted here, game by game.</p>'}</div>
