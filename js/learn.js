@@ -128,8 +128,8 @@ export class Learn {
 
   // ---------- Puzzles ----------
 
-  /** Records a puzzle's first result, and plans when it comes back. */
-  puzzleDone(puzzle, result, now = Date.now()) {
+  /** Records a puzzle's first result, and plans when it comes back. secs: how long it was thought about, when that was timed. */
+  puzzleDone(puzzle, result, now = Date.now(), secs = null) {
     const { back } = this.d;
     const waiting = back[puzzle.id];
     if (result !== 'win') {
@@ -142,7 +142,7 @@ export class Learn {
       if (step >= BACK_AFTER.length) back[puzzle.id] = { done: true, at: now, ...(waiting.p?.own ? { p: waiting.p, src: waiting.src } : {}) };
       else Object.assign(waiting, { step, due: startOfDay(dayFrom(now, BACK_AFTER[step])), at: now });
     }
-    return this.practice(skillOf(puzzle), result, { src: 'puzzle' }, now);
+    return this.practice(skillOf(puzzle), result, { src: 'puzzle', ...(secs ? { t: secs } : {}) }, now);
   }
 
   /** When a puzzle comes back, in words ("tomorrow"), or ''. */
