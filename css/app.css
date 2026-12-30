@@ -1389,6 +1389,14 @@ button.tile.picked { box-shadow: inset 0 0 0 2px var(--text); }
 .sp-table tbody tr { border-top: 1px solid color-mix(in srgb, var(--muted) 25%, transparent); }
 .sp-table tr.miss td:nth-child(3), .sp-table tr.miss td:last-child { color: var(--bad); }
 .sp-table td.fast { color: var(--good); font-weight: 700; }
+/* Puzzle times on the Progress page (js/puzzle-times.js). Nothing here is told apart by colour alone. */
+.pt-wrap { max-width: 620px; }
+.pt-chart { width: 100%; height: auto; display: block; }
+.pt-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pt-cell b i { margin-left: 4px; }
+.pt-skills th, .pt-skills td { padding-left: 4px; padding-right: 4px; }
+.pt-skills td:first-child { position: relative; padding-bottom: 12px; white-space: normal; }
+.pt-bar { position: absolute; left: 6px; bottom: 4px; height: 4px; border-radius: 2px; background: var(--accent); max-width: calc(100% - 12px); }
 
 @media (orientation: portrait) and (max-width: 560px), (orientation: landscape) and (max-height: 480px) {
   body:is(.coach-board, [data-mode="puzzles"], [data-mode="today"]) .material { flex-direction: column; justify-content: flex-start; gap: 2px; width: 100%; height: 44px; margin-top: 6px; padding: 0 6px; }
